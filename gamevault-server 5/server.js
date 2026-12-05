@@ -4,7 +4,7 @@
    · Every action is checked by lib/core.js on the server, so ranks and bans can't be faked
    · Passwords: scrypt with a per-user salt. Sessions: random tokens.
    · Data is saved to DATA_DIR/db.json (atomic writes)
-   Env: PORT, DATA_DIR, ADMIN_CODE, MOD_CODE, GAMEVAULT_PASSWORD, ETHAN_PASSWORD
+   Env: PORT, DATA_DIR, ADMIN_CODE, MOD_CODE, GAMEVAULT_PASSWORD, ETHAN_PASSWORD, DISCORD_TOKEN (optional bot)
    ══════════════════════════════════════════════════════════════════════ */
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
@@ -152,4 +152,9 @@ setInterval(() => { for (const c of conns) { if (!c.alive) { c.ws.terminate(); c
 
 server.listen(PORT, () => console.log(`GameVault running on http://localhost:${PORT}  (data: ${DATA_DIR})`));
 process.on('SIGTERM', () => { clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); fs.writeFileSync(SESS_FILE, JSON.stringify(sessions)); process.exit(0); });
+/* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
+if (process.env.DISCORD_TOKEN) {
+  try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
+  catch (e) { console.log('Discord bot could not start: ' + e.message); }
+}
 module.exports = { server };
