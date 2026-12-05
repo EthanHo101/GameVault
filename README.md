@@ -1,5 +1,3 @@
-[README.md](https://github.com/user-attachments/files/35922000/README.md)
-
 # 🎮 GameVault™
 
 **Free 3D games in your browser. Nothing to download or install.**
