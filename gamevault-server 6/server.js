@@ -62,7 +62,8 @@ persist();
 const TYPES = { '.html':'text/html; charset=utf-8', '.js':'application/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png', '.ico':'image/x-icon', '.json':'application/json' };
 const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
-  const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'X-Frame-Options':'SAMEORIGIN' };
+  // frame-ancestors lets GameVault run inside Discord (as a Discord Activity) but nowhere else
+  const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'Content-Security-Policy':"frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com" };
   if (url === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type':'application/json' }); return res.end(JSON.stringify({ ok:true, online:online().length, members:Object.keys(db.accounts).length })); }
   let file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403, headers); return res.end('Forbidden'); }
