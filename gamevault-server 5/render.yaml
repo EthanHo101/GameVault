@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: gamevault
+    runtime: node
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: DATA_DIR
+        value: /var/data
+      - key: ADMIN_CODE
+        sync: false
+      - key: MOD_CODE
+        sync: false
+      - key: GAMEVAULT_PASSWORD
+        sync: false
+      - key: ETHAN_PASSWORD
+        sync: false
+    disk:
+      name: gamevault-data
+      mountPath: /var/data
+      sizeGB: 1
