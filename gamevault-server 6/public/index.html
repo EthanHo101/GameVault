@@ -3263,7 +3263,59 @@ const Game3D = (() => {
   const box = (w, h, d) => new T.BoxGeometry(w, h, d);
 
   /* Smooth, rounded character: face, hair, hands, boots. Same rig for hero, goblins and golems. */
+  let gvLogoTex = null;
+  const gvTex = () => gvLogoTex || (gvLogoTex = new T.TextureLoader().load(GV_LOGO_URI));
+  function blockyHero(c) {
+    const g = new T.Group(), parts = {};
+    const fm = (col, o) => new T.MeshStandardMaterial(Object.assign({ color:col, roughness:0.85, metalness:0.0, flatShading:true }, o || {}));
+    const skin = fm(c.skin), pants = fm(c.pants), boot = fm(c.boots), shirtM = fm(c.shirt), dark = fm(0x111827);
+    parts.shirtM = shirtM;
+    const logoM = new T.MeshBasicMaterial({ map:gvTex(), transparent:true });
+    // torso
+    parts.body = new T.Group(); parts.body.position.y = 1.2;
+    parts.body.add(mesh(box(0.56, 0.8, 0.28), shirtM));
+    const chestLogo = new T.Mesh(new T.PlaneGeometry(0.3, 0.3), logoM); chestLogo.position.set(0, 0.08, 0.142); parts.body.add(chestLogo);
+    parts.belt = mesh(box(0.57, 0.08, 0.29), dark, 0, 0.82, 0);
+    parts.belt.add(mesh(box(0.09, 0.07, 0.02), fm(0xfbbf24, { metalness:0.6, roughness:0.35 }), 0, 0, 0.15));
+    // head
+    parts.head = new T.Group(); parts.head.position.y = 1.83;
+    parts.head.add(mesh(box(0.42, 0.42, 0.42), skin, 0, 0.02, 0));
+    parts.head.add(mesh(box(0.44, 0.1, 0.44), fm(c.hair || 0x111827), 0, 0.2, 0));
+    for (const sd of [-1, 1]) parts.head.add(mesh(box(0.05, 0.08, 0.02), dark, sd * 0.08, 0.05, 0.215));
+    const smile = new T.Mesh(new T.TorusGeometry(0.07, 0.012, 6, 14, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, -0.04, 0.215); parts.head.add(smile);
+    const th = GV_THEME[c.special] || GV_THEME.gv, hx3 = v => parseInt(v.slice(1), 16);
+    const gold = fm(hx3(th.crown), { metalness:0.85, roughness:0.25, flatShading:false });
+    if (th.shades) { parts.head.add(mesh(box(0.34, 0.09, 0.03), dark, 0, 0.05, 0.215)); for (const sd of [-1, 1]) parts.head.add(mesh(box(0.07, 0.025, 0.01), fm(hx3(th.glint), { emissive:hx3(th.glint), emissiveIntensity:0.5 }), sd * 0.08, 0.065, 0.232)); }
+    parts.head.add(mesh(new T.CylinderGeometry(0.22, 0.22, 0.1, 4, 1, true), gold, 0, 0.3, 0));
+    for (let i = 0; i < 4; i++) { const a = i / 4 * Math.PI * 2 + Math.PI / 4; parts.head.add(mesh(new T.ConeGeometry(0.05, 0.13, 4), gold, Math.cos(a) * 0.16, 0.41, Math.sin(a) * 0.16)); }
+    parts.head.add(mesh(new T.OctahedronGeometry(0.035), fm(hx3(th.gem), { emissive:hx3(th.gem), emissiveIntensity:0.6 }), 0, 0.31, 0.16));
+    // limbs (pivot at shoulder / hip so walking still works)
+    const arm = sd => {
+      const p = new T.Group(); p.position.set(sd * 0.4, 1.6, 0);
+      p.add(mesh(box(0.24, 0.3, 0.26), shirtM, 0, -0.15, 0), mesh(box(0.22, 0.5, 0.24), skin, 0, -0.55, 0)); return p;
+    };
+    const leg = sd => {
+      const p = new T.Group(); p.position.set(sd * 0.14, 0.8, 0);
+      p.add(mesh(box(0.27, 0.66, 0.27), pants, 0, -0.33, 0), mesh(box(0.28, 0.16, 0.3), boot, 0, -0.72, 0.01)); return p;
+    };
+    parts.armL = arm(-1); parts.armR = arm(1); parts.legL = leg(-1); parts.legR = leg(1);
+    parts.hand = new T.Group(); parts.hand.position.set(0, -0.78, 0.02); parts.armR.add(parts.hand);
+    // royal cape with the logo on the back
+    const capeG = new T.PlaneGeometry(0.62, 1.1, 4, 6); capeG.translate(0, -0.55, 0);
+    const pa = capeG.attributes.position; for (let i = 0; i < pa.count; i++) pa.setZ(i, -Math.abs(pa.getX(i)) * 0.2);
+    capeG.computeVertexNormals();
+    parts.cape = new T.Mesh(capeG, fm(c.cape, { side:T.DoubleSide, flatShading:false })); parts.cape.position.set(0, 1.58, -0.16); parts.cape.castShadow = true;
+    const trim = mesh(box(0.62, 0.05, 0.02), fm(hx3(th.trim), { metalness:0.6, roughness:0.3, flatShading:false }), 0, -1.08, -0.02); parts.cape.add(trim);
+    const backLogo = new T.Mesh(new T.PlaneGeometry(0.34, 0.34), logoM); backLogo.position.set(0, -0.45, -0.02); backLogo.rotation.y = Math.PI; parts.cape.add(backLogo);
+    parts.pads = new T.Group(); parts.pads.visible = false;
+    parts.padM = new T.MeshStandardMaterial({ color:0x94a3b8, roughness:0.35, metalness:0.6 });
+    for (const sd of [-1, 1]) parts.pads.add(mesh(box(0.3, 0.12, 0.32), parts.padM, sd * 0.4, 1.62, 0));
+    g.add(parts.body, parts.belt, parts.head, parts.armL, parts.armR, parts.legL, parts.legR, parts.pads, parts.cape);
+    g.scale.setScalar(c.scale || 1);
+    return { g, ...parts };
+  }
   function humanoid(c) {
+    if (c.blocky) return blockyHero(c);
     const g = new T.Group(), parts = {};
     const sm = (col, o) => new T.MeshStandardMaterial(Object.assign({ color:col, roughness:0.7, metalness:0.02 }, o || {}));
     const skin = sm(c.skin, { roughness:0.6 }), pants = sm(c.pants), boot = sm(c.boots || 0x3b2a1e, { roughness:0.5 });
@@ -3573,7 +3625,7 @@ const Game3D = (() => {
     const AVL = S.user ? avatarOf(S.user) : AV_DEFAULT, hx = v => parseInt(String(v).slice(1), 16);
     const heroShirt = hx(AVL.shirt);
     const hero = humanoid({ skin:hx(AVL.skin), shirt:heroShirt, pants:hx(AVL.pants), boots:hx(AVL.boots), hair:hx(AVL.hairColor), hairStyle:AVL.hair, eye:hx(AVL.eyes),
-                            cape:AVL.cape === 'none' ? null : hx(AVL.cape), hat:AVL.hat === 'none' ? null : AVL.hat, hoodColor:AVL.cape === 'none' ? 0x334155 : hx(AVL.cape) });
+                            cape:AVL.cape === 'none' ? null : hx(AVL.cape), hat:AVL.hat === 'none' ? null : AVL.hat, hoodColor:AVL.cape === 'none' ? 0x334155 : hx(AVL.cape), blocky:!!AVL.special, special:AVL.special });
     scene.add(hero.g);
     let weaponMesh = null;
     // first-person view model (hand + weapon) attached to the camera
@@ -4137,8 +4189,8 @@ const Game3D = (() => {
     function ghostFor(p) {
       let gh = ghosts.get(p.n);
       if (!gh) {
-        const av = Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n)), hx2 = v => parseInt(String(v).slice(1), 16);
-        const h = humanoid({ skin:hx2(av.skin), shirt:hx2(av.shirt), pants:hx2(av.pants), boots:hx2(av.boots), hair:hx2(av.hairColor), hairStyle:av.hair, eye:hx2(av.eyes), cape:av.cape === 'none' ? null : hx2(av.cape), hat:av.hat === 'none' ? null : av.hat, hoodColor:av.cape === 'none' ? 0x334155 : hx2(av.cape) });
+        const av = isGVAccount(p.n) ? avatarOf(p.n) : Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n)), hx2 = v => parseInt(String(v).slice(1), 16);
+        const h = humanoid({ skin:hx2(av.skin), shirt:hx2(av.shirt), pants:hx2(av.pants), boots:hx2(av.boots), hair:hx2(av.hairColor), hairStyle:av.hair, eye:hx2(av.eyes), cape:av.cape === 'none' ? null : hx2(av.cape), hat:av.hat === 'none' ? null : av.hat, hoodColor:av.cape === 'none' ? 0x334155 : hx2(av.cape), blocky:!!av.special, special:av.special });
         h.g.position.set(p.x, p.y, p.z); scene.add(h.g);
         gh = { h, x:p.x, y:p.y, z:p.z, f:p.f, tx:p.x, ty:p.y, tz:p.z, tf:p.f, walk:0, name:p.n, rank:p.r }; ghosts.set(p.n, gh);
       }
@@ -4500,16 +4552,61 @@ const Game3D = (() => {
    AVATARS: customise your hero. Used in the store, chat, moderation and in every 3D world.
    ══════════════════════════════════════════════ */
 const { AV_OPTS, AV_DEFAULT } = GVCore;
+/* The official GameVault account has its own one-of-a-kind look: a flat, blocky hero with the
+   GameVault logo on the chest and on a royal cape, plus a gold crown. Nobody else can pick it. */
+const GV_LOGO_URI = 'data:image/png;base64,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';
+const SPECIAL_ACCOUNTS = { gamevault:'gv', ethanh2905:'ethan' };
+const specialOf = n => (n && SPECIAL_ACCOUNTS[String(n).trim().toLowerCase()]) || null;
+const isGVAccount = n => !!specialOf(n);
+const GV_AVATARS = {
+  // GameVault: purple and gold, gold crown and shades
+  gv:    { special:'gv',    skin:'#f2c94c', hair:'short', hairColor:'#111827', eyes:'#111827', shirt:'#7c3aed', pants:'#1e1b4b', boots:'#0b0b12', cape:'#4c1d95', hat:'crown' },
+  // EthanH2905: cyan and black, diamond crown and shades
+  ethan: { special:'ethan', skin:'#f2c94c', hair:'short', hairColor:'#3b2417', eyes:'#111827', shirt:'#0891b2', pants:'#111827', boots:'#0b0b12', cape:'#0f172a', hat:'crown' },
+};
+const GV_THEME = {
+  gv:    { shirt:'#7c3aed', dark:'#5b21b6', pants:'#1e1b4b', hair:'#111827', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#a78bfa', ring:'#fbbf24', bg1:'#2e1065', bg2:'#0e7490', shades:true, glint:'#c4b5fd' },
+  ethan: { shirt:'#0891b2', dark:'#0f172a', pants:'#111827', hair:'#3b2417', trim:'#22d3ee', crown:'#e0f2fe', crownEdge:'#38bdf8', gem:'#22d3ee', ring:'#22d3ee', bg1:'#0f172a', bg2:'#0891b2', shades:true, glint:'#67e8f9' },
+};
+let gvSvgN = 0;
+function gvAvatarSVG(size, full, kind = 'gv') {
+  const th = GV_THEME[kind] || GV_THEME.gv;
+  const id = 'gv' + (++gvSvgN), S_ = '#f2c94c', P = th.shirt, PD = th.dark, N = th.pants, K = '#111827', G = th.trim, GD = th.crownEdge;
+  const head = `<rect x="19" y="14" width="26" height="24" rx="4" fill="${S_}" stroke="#d4a72c" stroke-width="1"/>
+    <rect x="19" y="12" width="26" height="7" rx="3" fill="${th.hair}"/>
+    ${th.shades ? `<rect x="22" y="22" width="9" height="6" rx="1.5" fill="${K}"/><rect x="33" y="22" width="9" height="6" rx="1.5" fill="${K}"/><rect x="30" y="23.5" width="4" height="1.6" fill="${K}"/><rect x="23.5" y="23" width="3" height="1.4" fill="${th.glint}" opacity=".85"/><rect x="34.5" y="23" width="3" height="1.4" fill="${th.glint}" opacity=".85"/>`
+      : `<rect x="25" y="23" width="4" height="6" rx="2" fill="${K}"/><rect x="35" y="23" width="4" height="6" rx="2" fill="${K}"/>`}
+    <path d="M26 31 Q32 36 38 31" stroke="${K}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+  const crown = `<path d="M21 13 L23 4 L27.5 9 L32 2 L36.5 9 L41 4 L43 13 Z" fill="${th.crown}" stroke="${GD}" stroke-width="1"/><circle cx="32" cy="8.5" r="1.6" fill="${th.gem}"/>`;
+  const logo = (x, y, w) => `<image href="${GV_LOGO_URI}" x="${x}" y="${y}" width="${w}" height="${w}"/>`;
+  if (!full) return `<svg class="av-svg" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${th.bg1}"/><stop offset="1" stop-color="${th.bg2}"/></linearGradient><clipPath id="${id}c"><circle cx="32" cy="32" r="32"/></clipPath></defs>
+    <circle cx="32" cy="32" r="32" fill="url(#${id}b)"/><g clip-path="url(#${id}c)">
+    <rect x="6" y="40" width="52" height="30" fill="${PD}"/><rect x="16" y="40" width="32" height="30" rx="3" fill="${P}"/>${logo(25, 44, 14)}
+    <rect x="28" y="36" width="8" height="5" fill="${S_}"/>${head}${crown}</g>
+    <circle cx="32" cy="32" r="31" fill="none" stroke="${th.ring}" stroke-width="2"/></svg>`;
+  return `<svg class="av-svg" width="${size}" height="${size * 2.2}" viewBox="0 -6 64 146" aria-hidden="true">
+    <path d="M14 40 L50 40 L57 124 L7 124 Z" fill="${PD}"/><path d="M7 124 L57 124 L56.5 119 L7.5 119 Z" fill="${G}"/>
+    <rect x="18" y="72" width="13" height="50" fill="${N}"/><rect x="33" y="72" width="13" height="50" fill="${N}"/>
+    <rect x="18" y="118" width="13" height="9" fill="${K}"/><rect x="33" y="118" width="13" height="9" fill="${K}"/>
+    <rect x="8" y="40" width="10" height="34" fill="${S_}"/><rect x="46" y="40" width="10" height="34" fill="${S_}"/>
+    <rect x="8" y="40" width="10" height="13" fill="${P}"/><rect x="46" y="40" width="10" height="13" fill="${P}"/>
+    <rect x="18" y="40" width="28" height="33" fill="${P}"/><rect x="18" y="40" width="28" height="33" fill="none" stroke="${PD}" stroke-width="1"/>
+    ${logo(23, 46, 18)}<rect x="18" y="68" width="28" height="4" fill="${K}"/><rect x="29.5" y="68" width="5" height="4" fill="${G}"/>
+    <rect x="28" y="37" width="8" height="4" fill="${S_}"/>${head}${crown}</svg>`;
+}
 const AV_LABELS = { skin:'Skin', hair:'Hair style', hairColor:'Hair colour', eyes:'Eyes', shirt:'Tunic', pants:'Trousers', boots:'Boots', cape:'Cape', hat:'Headwear' };
 const AV_NAMES = { short:'Short', long:'Long', ponytail:'Ponytail', mohawk:'Mohawk', bald:'Bald', none:'None', hood:'Hood', crown:'Crown', wizard:'Wizard hat', cap:'Cap' };
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 function avatarOf(name) {
+  if (specialOf(name)) return Object.assign({}, AV_DEFAULT, GV_AVATARS[specialOf(name)]);
   const acc = name && S ? (S.me && key(S.me.name) === key(name) ? S.me : S.accounts[key(name)]) : null, saved = acc && acc.avatar;
   if (saved) return Object.assign({}, AV_DEFAULT, saved);
   const h = hashStr(name || 'guest');   // members who never customised still look different from each other
   return Object.assign({}, AV_DEFAULT, { shirt:AV_OPTS.shirt[h % 10], hairColor:AV_OPTS.hairColor[(h >> 3) % 6], skin:AV_OPTS.skin[(h >> 5) % 6], hair:AV_OPTS.hair[(h >> 7) % 4] });
 }
 function avatarSVG(av, size = 32, full = false) {
+  if (av && av.special) return gvAvatarSVG(size, full, av.special);
   const hairBack = { long:`<path d="M17 28 Q16 50 22 54 L42 54 Q48 50 47 28 Z" fill="${av.hairColor}"/>`, ponytail:`<ellipse cx="44" cy="34" rx="5" ry="9" fill="${av.hairColor}"/>` }[av.hair] || '';
   const hairTop = av.hair === 'bald' ? '' : av.hair === 'mohawk' ? `<rect x="29" y="9" width="6" height="12" rx="3" fill="${av.hairColor}"/>`
     : `<path d="M18 28 Q18 12 32 12 Q46 12 46 28 Q42 20 32 20 Q22 20 18 28 Z" fill="${av.hairColor}"/>`;
@@ -4545,7 +4642,8 @@ function renderAvatarEditor() {
     if (v === 'none') return `<button class="av-opt ${on ? 'on' : ''}" title="No cape" onclick="avSet('${k}','none')">∅</button>`;
     return `<button class="av-opt ${on ? 'on' : ''}" style="background:${v}" title="${v}" aria-label="${AV_LABELS[k]} ${v}" onclick="avSet('${k}','${v}')"></button>`;
   };
-  $('avPreview').innerHTML = avatarSVG(avDraft, 120, true);
+  $('avPreview').innerHTML = avatarSVG(isGVAccount(S.user) ? avatarOf(S.user) : avDraft, 120, true);
+  if (isGVAccount(S.user)) { $('avOptions').innerHTML = '<div class="av-row"><div class="av-lab">👑 Official ' + (specialOf(S.user) === 'ethan' ? 'EthanH2905' : 'GameVault') + ' look</div><div style="font-size:13px;color:var(--muted);line-height:1.5">This account has its own one-of-a-kind avatar: a blocky hero with the GameVault logo on the chest and cape, and a crown. It shows everywhere: chat, profiles and every 3D world.</div></div>'; return; }
   $('avOptions').innerHTML = Object.keys(AV_OPTS).map(k => `<div class="av-row"><div class="av-lab">${AV_LABELS[k]}</div><div class="av-sw">${AV_OPTS[k].map(v => sw(k, v)).join('')}</div></div>`).join('');
 }
 function avSet(k, v) { avDraft[k] = v; renderAvatarEditor(); }
