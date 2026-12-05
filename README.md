@@ -4,7 +4,7 @@
 
 ## ▶️ Play now
 
-### 👉 https://gamevault-n9q1.onrender.com
+### 👉 https://gamevault-z516.onrender.com
 
 Open the link, create a free account and jump into a world. Works on PC, Mac and most phones and tablets.
 
