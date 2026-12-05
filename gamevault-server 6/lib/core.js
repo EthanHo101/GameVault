@@ -309,6 +309,7 @@
       },
       changePassword(db, actor, { old, pw }) {
         const w = who(db, actor); if (!w.acct) return E(needAcct(w)); const a = w.acct;
+        if (a.fixedPass) return E('This account’s password is fixed by the server and can’t be changed.');
         if (a.pass && !opt.checkPass(a.name, String(old || ''), a.pass)) return E('Your current password is wrong.');
         pw = String(pw || ''); if (pw.length < 6) return E('New passwords need at least 6 characters.');
         if (pw.toLowerCase() === key(a.name)) return E('Your password can’t be the same as your username.');
@@ -511,7 +512,10 @@
         return db.accounts[k];
       };
       const gvNew = !db.accounts[key('GameVault')];
-      ensure('GameVault', { rank:'owner', ...(gvNew && init.gamevaultPassword ? { tempPass:true } : {}) }, gvNew ? init.gamevaultPassword : null);
+      const gv = ensure('GameVault', { rank:'owner', ...(gvNew && init.gamevaultPassword && !init.gamevaultFixed ? { tempPass:true } : {}) }, gvNew ? init.gamevaultPassword : null);
+      // GameVault's password can be pinned by the server (GAMEVAULT_PASSWORD): re-applied on every start, never changeable.
+      if (init.gamevaultFixed && init.gamevaultPassword) { gv.pass = opt.hashPass(gv.name, init.gamevaultPassword); gv.tempPass = false; gv.fixedPass = true; }
+      else delete gv.fixedPass;
       const ethanNew = !db.accounts[key('EthanH2905')];
       ensure('EthanH2905', { rank:'owner', locked:true, ...(ethanNew && init.ethanPassword ? { tempPass:true } : {}) }, ethanNew ? init.ethanPassword : null);
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
