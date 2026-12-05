@@ -1,3 +1,5 @@
+[README.md](https://github.com/user-attachments/files/35922000/README.md)
+
 # 🎮 GameVault™
 
 **Free 3D games in your browser. Nothing to download or install.**
@@ -41,7 +43,7 @@ Get update pings, find people to play with, enter giveaways and talk to staff.
 
 ## 🆘 Help
 
-- 📧 Email: **ethanch2905@gmail.com**
+- 📧 Email: **ethanch8905@gmail.com**
 - 🎫 Or open a ticket in the Discord
 
 GameVault staff will **never** ask for your password.
