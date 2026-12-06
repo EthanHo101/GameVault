@@ -65,6 +65,12 @@
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
+    { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
+    { n:'unlink',   lvl:0, a:'',                          d:'Unlink your Discord account' },
+    { n:'training', lvl:0, a:'[request|list|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'pass',     lvl:0.3, a:'<name|#id>',              d:'Pass someone\'s training (promotes them here and on Discord)' },
+    { n:'fail',     lvl:0.3, a:'<name|#id> [feedback]',   d:'Mark someone\'s training as not passed yet' },
+    { n:'tc',       lvl:0, a:'',                          d:'Go to the Training Center' },
   ];
   const STRONG = ['fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'bastard', 'motherfucker', 'kys', 'retard'];
   const MILD = ['damn', 'crap', 'idiot', 'stupid', 'moron', 'dumb', 'trash', 'garbage', 'sucks', 'hate', 'scam', 'scammers', 'jail', 'pathetic', 'loser'];
@@ -263,6 +269,20 @@
         case 'warn': if (!name) return R('Usage: /warn <name> [reason]', 'warn'); { const r = M.warn(db, w, name, tail); if (!r.err) chatPush(db, { type:'system', text:`⚠️ ${db.accounts[key(name)].name} received a warning${tail ? `: ${tail}` : ''}.` }); return fromRes(r); }
         case 'unwarn': return name ? fromRes(M.unwarn(db, w, name)) : R('Usage: /unwarn <name>', 'warn');
         case 'kick': return name ? fromRes(M.kick(db, w, name)) : R('Usage: /kick <name>', 'warn');
+        case 'link': return name ? fromRes(ops.linkDiscord(db, { name:w.name }, { code:name })) : R('Type /link in Discord to get a 6-digit code, then type /link <code> here.' + (w.acct && w.acct.discordTag ? ` (Linked now: ${w.acct.discordTag})` : ''), 'info');
+        case 'unlink': return fromRes(ops.unlinkDiscord(db, { name:w.name }));
+        case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name)));
+          return okIn ? { ok:true, client:{ training:true } } : R('🔒 The Training Center is for Helpers+ and people with a training request (/training request trial).', 'bad'); }
+        case 'pass': case 'fail': { if (!name) return R(`Usage: /${cmd} <name|#id>${cmd === 'fail' ? ' [feedback]' : ''}`, 'warn'); if (!w.acct) return R('Please sign in first.', 'bad'); return fromRes(trAct(db, trActor(db, w), cmd, name, tail)); }
+        case 'training': {
+          const sub = (name || '').toLowerCase(), arg = parts[1], more = parts.slice(2).join(' ');
+          if (!w.acct && sub) return R('Please sign in first.', 'bad');
+          if (sub === 'request') return arg ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, arg, { ready:more })) : R('Usage: /training request <trial|ridealong|admin> [why you\'re ready]', 'warn');
+          if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
+          if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
+          const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
+          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Moderators → Admin)\n• /tc  go to the Training Center\nTrainers: /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+        }
         case 'ban': return name ? fromRes(M.ban(db, w, name, false, tail)) : R('Usage: /ban <name> [reason]', 'warn');
         case 'unban': return name ? fromRes(M.unban(db, w, name)) : R('Usage: /unban <name>', 'warn');
         case 'clear': return fromRes(M.clear(db, w));
@@ -462,6 +482,123 @@
     };
 
     /* ══ VIEW: what a given person is allowed to see ══ */
+    /* ── staff training: shared by the website and the Discord bot ──
+       trial: Helper → Trial Moderator · ridealong: Trial Moderator → Moderator · admin (optional): Moderator → Admin.
+       Hosts: Admins+ on the site (Superadmins+ for Admin Training), or a linked Discord Head Moderator+ (Superadmin+). */
+    const TR_TYPES = {
+      trial:     { label:'Trial',          emoji:'🎓', need:'helper',   to:'trialmod', host:2, hostD:5, dNeed:2, dTo:'Trial Moderator', hostName:'Head Moderator+' },
+      ridealong: { label:'Ride Along',     emoji:'🚓', need:'trialmod', to:'mod',      host:2, hostD:5, dNeed:3, dTo:'Moderator',       hostName:'Head Moderator+' },
+      admin:     { label:'Admin Training', emoji:'🛡️', need:'mod',      to:'admin',    host:3, hostD:7, dNeed:5, dTo:'Admin',           hostName:'Superadmin+', optional:true },
+    };
+    const TR_ALIAS = { trial:'trial', ridealong:'ridealong', ride:'ridealong', ra:'ridealong', admin:'admin', admintraining:'admin' };
+    const trList = db => db.training || (db.training = {});
+    const dLvl = id => (id && opt.discordLevel ? opt.discordLevel(id) || 0 : 0);
+    const trEmit = (evt, r, by) => { try { opt.onTraining && opt.onTraining(evt, r, by); } catch (_) {} };
+    // who is acting: { name (site account or null), label, siteLvl, dLvl, discordId, discordTag }
+    function trActor(db, w) { const a = w.acct; return { name:a ? a.name : null, label:w.label, siteLvl:w.lvl, discordId:a && a.discordId || null, discordTag:a && a.discordTag || null, dLvl:dLvl(a && a.discordId) }; }
+    const canHost = (t, a) => a.siteLvl >= t.host || a.dLvl >= t.hostD;
+    const sameReq = (r, who) => (who.name && r.user && key(r.user) === key(who.name)) || (who.discordId && r.discordId === who.discordId);
+    function trFind(db, ref, status) {
+      const all = Object.values(trList(db)), n = String(ref || '').replace(/^#/, '');
+      if (/^\d+$/.test(n) && trList(db)[n]) return trList(db)[n];
+      return all.filter(r => (!status || r.status === status) && ((r.user && key(r.user) === key(n)) || (r.discordTag && r.discordTag.toLowerCase() === n.toLowerCase()))).sort((x, y) => y.at - x.at)[0] || null;
+    }
+    // who: { name, discordId, discordTag }; opts.checked = the Discord bot already checked their Discord rank
+    function trCreate(db, who, type, form, opts = {}) {
+      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: trial, ridealong, admin.');
+      const tk = Object.keys(TR_TYPES).find(k => TR_TYPES[k] === t);
+      const acct = who.name ? db.accounts[key(who.name)] : null;
+      if (!opts.checked) {
+        if (!acct) return E('Please sign in first.');
+        if (acct.rank !== t.need) return E(`${t.emoji} ${t.label} is for ${RANKS[t.need].label}s only. You're ${RANKS[acct.rank].label}.`);
+      }
+      if (Object.values(trList(db)).some(r => r.type === tk && (r.status === 'open' || r.status === 'accepted') && sameReq(r, who))) return E(`You already have a ${t.label} request waiting.`);
+      db.trNext = (db.trNext || 0) + 1;
+      const r = trList(db)[db.trNext] = { id:db.trNext, type:tk, user:acct ? acct.name : (who.name || null), discordId:who.discordId || (acct && acct.discordId) || null, discordTag:who.discordTag || (acct && acct.discordTag) || null,
+        at:now(), status:'open', avail:String(form && form.avail || '').slice(0, 300), ready:String(form && form.ready || '').slice(0, 900), notes:String(form && form.notes || '').slice(0, 900), src:opts.src || 'site' };
+      log(db, { label:r.user || r.discordTag || 'Discord' }, t.emoji, `<strong>${esc(r.user || r.discordTag)}</strong> requested ${esc(t.label)} #${r.id}.`, 'staff');
+      trEmit('new', r);
+      return OK(`${t.emoji} Your ${t.label} request #${r.id} was sent! A ${t.hostName} will pick it up.`, { icon:t.emoji, data:{ id:r.id }, request:r });
+    }
+    // a: actor from trActor (or built by the bot). action: accept | deny | pass | fail | cancel
+    function trAct(db, a, action, ref, why) {
+      const want = { accept:'open', deny:'open', pass:'accepted', fail:'accepted', cancel:null }[action];
+      if (want === undefined) return E('Unknown training action.');
+      const r = trFind(db, ref, want || null); if (!r) return E(`No ${want ? want + ' ' : ''}training request for “${ref}”.`);
+      const t = TR_TYPES[r.type];
+      if (action === 'cancel') {
+        if (!sameReq(r, a) && !canHost(t, a)) return E('You can only cancel your own request.');
+        if (r.status !== 'open' && r.status !== 'accepted') return E('That request is already finished.');
+        r.status = 'cancelled'; r.doneAt = now(); r.by = a.label; trEmit('cancel', r, a); return OK(`Cancelled ${t.label} request #${r.id}.`);
+      }
+      if (r.status !== want) return E(`Request #${r.id} is ${r.status}, not ${want}.`);
+      if (!canHost(t, a)) return E(`Only ${t.hostName} can run ${t.label}s.`);
+      if (sameReq(r, a)) return E('You can\'t run your own training.');
+      const who = r.user || r.discordTag || 'them';
+      if (action === 'accept') {
+        const busy = new Set(Object.values(trList(db)).filter(x => x.status === 'accepted').map(x => x.room));
+        r.status = 'accepted'; r.trainer = a.label; r.trainerName = a.name; r.trainerDiscord = a.discordId || null; r.acceptedAt = now(); r.room = ['A', 'B', 'C'].find(x => !busy.has(x)) || 'A';
+        if (r.user) notify(db, r.user, t.emoji, `${a.label} accepted your ${t.label}! Meet them in Interview Room ${r.room} at the Training Center (/tc).`);
+        log(db, { label:a.label }, '✅', `Accepted ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong> (Room ${r.room}).`, 'staff');
+        trEmit('accept', r, a); return OK(`✅ You're running ${who}'s ${t.label}. Meet in Interview Room ${r.room} (/tc). Then /pass ${who} or /fail ${who} [feedback].`, { icon:'✅', request:r });
+      }
+      r.why = String(why || '').slice(0, 500); r.doneAt = now(); r.by = a.label;
+      if (action === 'deny' || action === 'fail') {
+        r.status = action === 'deny' ? 'denied' : 'failed';
+        if (r.user) notify(db, r.user, action === 'deny' ? '❌' : '📝', action === 'deny' ? `Your ${t.label} request was denied${r.why ? `: ${r.why}` : '.'}` : `You didn't pass your ${t.label} this time${r.why ? `. Feedback: ${r.why}` : ''}. You can request again whenever you're ready.`);
+        log(db, { label:a.label }, action === 'deny' ? '❌' : '📝', `${action === 'deny' ? 'Denied' : 'Not passed:'} ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong>.`, 'staff');
+        trEmit(action, r, a); return OK(action === 'deny' ? `❌ Denied ${who}'s ${t.label}.` : `📝 Marked ${who}'s ${t.label} as not passed. They got your feedback.`, { request:r });
+      }
+      // pass: promote on the site (Discord is promoted by the bot)
+      r.status = 'passed'; r.sitePromoted = false;
+      const acct = r.user && db.accounts[key(r.user)];
+      if (acct && acct.rank === t.need) {
+        acct.rank = t.to; r.sitePromoted = true;
+        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${RANKS[t.to].label}.`);
+        chatPush(db, { type:'system', text:`🎉 ${acct.name} passed their ${t.label} and is now ${RANKS[t.to].label}!` });
+      }
+      log(db, { label:a.label }, '🎉', `<strong>${esc(who)}</strong> passed ${esc(t.label)} #${r.id}${r.sitePromoted ? ` and is now ${RANKS[t.to].label}` : ''}.`, 'staff');
+      trEmit('pass', r, a);
+      return OK(`🎉 ${who} passed! ${r.sitePromoted ? `They're now ${RANKS[t.to].label} on the site` : 'Site rank unchanged (no matching site account)'}${r.discordId ? ' and Discord is being updated.' : '.'}`, { icon:'🎉', request:r });
+    }
+    /* account linking: the bot makes a code, the player types /link <code> on the site */
+    function linkCode(db, discordId, discordTag) {
+      const t = now(); db.linkCodes = Object.fromEntries(Object.entries(db.linkCodes || {}).filter(([, v]) => v.exp > t));
+      let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.linkCodes[code]);
+      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000 };
+      const linked = Object.values(db.accounts).find(a => a.discordId === String(discordId));
+      return { code, linkedTo:linked ? linked.name : null };
+    }
+    const siteNameFor = (db, discordId) => { const a = Object.values(db.accounts).find(x => x.discordId === String(discordId)); return a ? a.name : null; };
+    Object.assign(ops, {
+      linkDiscord(db, actor, { code }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        const c = (db.linkCodes || {})[String(code || '').replace(/\D/g, '')];
+        if (!c || c.exp < now()) return E('That code is wrong or expired. Type /link in Discord to get a new one.');
+        for (const a of Object.values(db.accounts)) if (a.discordId === c.discordId) { delete a.discordId; delete a.discordTag; }
+        w.acct.discordId = c.discordId; w.acct.discordTag = c.discordTag; delete db.linkCodes[String(code).replace(/\D/g, '')];
+        for (const r of Object.values(trList(db))) if (!r.user && r.discordId === c.discordId) r.user = w.acct.name;
+        log(db, w, '🔗', `<strong>${esc(w.acct.name)}</strong> linked Discord ${esc(c.discordTag)}.`, 'staff');
+        try { opt.onLink && opt.onLink(w.acct.name, c.discordId); } catch (_) {}
+        return OK(`🔗 Linked to Discord ${c.discordTag}! Training passes now update both.`, { icon:'🔗' });
+      },
+      unlinkDiscord(db, actor) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w)); if (!w.acct.discordId) return E('Your account isn\'t linked.');
+        delete w.acct.discordId; delete w.acct.discordTag; return OK('Unlinked from Discord.');
+      },
+      trainingRequest(db, actor, { type, avail, ready, notes }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        return trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, type, { avail, ready, notes });
+      },
+      trainingAct(db, actor, { action, id, why }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); return trAct(db, trActor(db, w), action, id, why); },
+    });
+    function trView(db, w) {
+      const staff = w.lvl >= 0.3, t = now(), mine = r => w.acct && ((r.user && key(r.user) === key(w.acct.name)) || (r.trainerName && key(r.trainerName) === key(w.acct.name)));
+      return Object.values(trList(db)).filter(r => (r.status === 'open' || r.status === 'accepted' || t - (r.doneAt || r.at) < 7 * 864e5) && (staff || mine(r)))
+        .map(r => ({ id:r.id, type:r.type, user:r.user || r.discordTag, trainer:r.trainer || null, trainerName:r.trainerName || null, status:r.status, room:r.room || null, at:r.at, avail:staff ? r.avail : '' }))
+        .sort((a, b) => b.at - a.at).slice(0, 40);
+    }
+
     function view(db, actor, extra) {
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, t = now();
@@ -492,7 +629,7 @@
         stats:{ owners, plays, best, members:Object.keys(db.accounts).length, reviews:db.reviews.filter(r => r.status === 'published').length,
                 messages:db.chat.filter(m => m.type === 'msg').length, beaten:Object.values(db.accounts).reduce((s, a) => s + Object.values(a.saves).filter(x => x && x.won).length, 0),
                 signups:staff ? db.stats.signups : [], chatTimes:staff ? db.chat.filter(m => m.type === 'msg').map(m => m.at) : [] },
-        online:extra.online || [], server:!!extra.server, now:t,
+        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), linkedDiscord:w.acct && w.acct.discordTag || null,
       };
     }
 
@@ -524,7 +661,7 @@
       ensure('EthanH2905', { rank:'owner', locked:true, ...(ethanNew && init.ethanPassword ? { tempPass:true } : {}) }, ethanNew ? init.ethanPassword : null);
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { run, view, who, ops, newDb, migrate, seed };
+    return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, linkCode, siteNameFor, TR_TYPES };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
