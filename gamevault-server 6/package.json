@@ -5,7 +5,7 @@
   "description": "GameVault: free 3D games, chat and moderation, with a real server.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    "start": "node boot.js",
     "build": "mkdir -p public/vendor && cp node_modules/three/build/three.min.js public/vendor/three.min.js && esbuild discord-entry.js --bundle --format=iife --minify --outfile=public/vendor/discord-sdk.js"
   },
   "engines": {

@@ -3,7 +3,7 @@
    · Serves the site (public/index.html) and a WebSocket API at /ws
    · Every action is checked by lib/core.js on the server, so ranks and bans can't be faked
    · Passwords: scrypt with a per-user salt. Sessions: random tokens.
-   · Data is saved to DATA_DIR/db.json (atomic writes)
+   · Data is saved to DATA_DIR/db.json (atomic writes), and to a private GitHub Gist when GITHUB_TOKEN is set (cloud-save.js)
    Env: PORT, DATA_DIR, ADMIN_CODE, MOD_CODE, GAMEVAULT_PASSWORD, ETHAN_PASSWORD, DISCORD_TOKEN (optional bot)
    ══════════════════════════════════════════════════════════════════════ */
 'use strict';
@@ -57,6 +57,9 @@ function persist() {
   }, 400);
 }
 persist();
+/* cloud save: keeps members safe when Render wipes the disk (see cloud-save.js) */
+const cloud = require('./cloud-save.js');
+cloud.start(() => ({ db, sessions }));
 
 /* ── HTTP ── */
 const TYPES = { '.html':'text/html; charset=utf-8', '.js':'application/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png', '.ico':'image/x-icon', '.json':'application/json' };
@@ -152,7 +155,12 @@ setInterval(() => {
 setInterval(() => { for (const c of conns) { if (!c.alive) { c.ws.terminate(); conns.delete(c); continue; } c.alive = false; try { c.ws.ping(); } catch (_) {} } pushAll(); }, 30000);
 
 server.listen(PORT, () => console.log(`GameVault running on http://localhost:${PORT}  (data: ${DATA_DIR})`));
-process.on('SIGTERM', () => { clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); fs.writeFileSync(SESS_FILE, JSON.stringify(sessions)); process.exit(0); });
+process.on('SIGTERM', async () => {
+  clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); fs.writeFileSync(SESS_FILE, JSON.stringify(sessions));
+  setTimeout(() => process.exit(0), 20000).unref();          // never hang a shutdown
+  await cloud.save(() => ({ db, sessions }), 'shutting down');
+  process.exit(0);
+});
 /* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
 if (process.env.DISCORD_TOKEN) {
   try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
