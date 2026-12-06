@@ -997,11 +997,32 @@
   .tc-pick { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(480px,92vw); background:rgba(10,11,14,.97); border:1px solid rgba(255,255,255,.1); border-top:3px solid #c9a227; box-shadow:0 30px 80px rgba(0,0,0,.65); border-radius:14px; padding:18px 20px; display:flex; flex-direction:column; gap:12px; backdrop-filter:blur(12px); }
   .tc-pick[hidden], .tc-chat[hidden] { display:none; }
   .tc-dlg-h { font-size:16px; font-weight:800; display:flex; align-items:center; gap:8px; }
-  .tc-dlg-b { font-size:13.5px; line-height:1.55; color:#d4d4d8; display:flex; flex-direction:column; gap:6px; }
-  .tc-row { padding:7px 10px; background:rgba(255,255,255,.05); border-radius:8px; font-size:13px; }
+  .tc-dlg-b { font-size:13.5px; line-height:1.55; color:#d4d4d8; }
+  .tc-row { padding:7px 10px; margin-top:6px; background:rgba(255,255,255,.05); border-radius:8px; font-size:13px; }
+  .tc-pick:not([hidden]) ~ .tc-touch { display:none !important; }
   .tc-quote { padding:10px 13px; background:rgba(255,255,255,.05); border-left:3px solid #e2c46c; border-radius:8px; font-style:italic; }
   .tc-pick-b { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
   .tc-sub { font-size:11.5px; color:#71717a; text-align:center; }
+  .tc-touch { display:none; }
+  .tc-mobile .tc-touch { display:block; position:absolute; left:0; right:0; bottom:0; height:0; pointer-events:none; }
+  .tc-joy { position:absolute; left:22px; bottom:calc(28px + env(safe-area-inset-bottom)); width:128px; height:128px; border-radius:50%; background:rgba(8,9,12,.45); border:2px solid rgba(255,255,255,.14); pointer-events:auto; touch-action:none; backdrop-filter:blur(6px); }
+  .tc-knob { position:absolute; left:50%; top:50%; width:56px; height:56px; margin:-28px 0 0 -28px; border-radius:50%; background:rgba(245,245,244,.85); box-shadow:0 4px 14px rgba(0,0,0,.5); transition:transform .05s; }
+  .tc-tbtns { position:absolute; right:18px; bottom:calc(26px + env(safe-area-inset-bottom)); display:grid; grid-template-columns:repeat(2, 58px); gap:10px; pointer-events:auto; }
+  .tc-tb { width:58px; height:58px; border-radius:50%; border:1.5px solid rgba(255,255,255,.18); background:rgba(8,9,12,.6); color:#f5f5f4; font:800 20px Inter, system-ui; touch-action:none; backdrop-filter:blur(6px); }
+  .tc-tb.big { grid-column:span 2; width:100%; border-radius:16px; height:58px; border-color:rgba(201,162,39,.6); }
+  .tc-tb.big.ready { background:rgba(201,162,39,.85); color:#0b0c0f; }
+  .tc-tb.on { background:rgba(201,162,39,.8); color:#0b0c0f; }
+  .tc-mobile .tc-hint { bottom:auto; top:64px; font-size:11px; white-space:normal; max-width:92vw; text-align:center; }
+  .tc-mobile .tc-prompt { bottom:200px; }
+  .tc-mobile .tc-chat { bottom:auto; top:110px; }
+  @media (max-width: 700px) {
+    .tc-tl { left:10px; top:10px; padding:7px 10px; max-width:50vw; } .tc-tl b { font-size:10px; letter-spacing:.08em; }
+    .tc-tr { right:10px; top:10px; gap:6px; } .tc-tr span { padding:6px 9px; font-size:11.5px; } .tc-tr .tc-btn { padding:6px 10px; font-size:12px; }
+    .tc-pick { width:94vw; padding:14px; } .tc-pick-b { grid-template-columns:1fr; }
+    .tc-toast { top:auto; bottom:210px; font-size:12.5px; }
+    .tc-help { right:10px; top:56px; width:min(280px,90vw); }
+  }
+  body.no-scroll .tp-pill { bottom:auto; top:64px; }
   .tc-lvl { display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.06em; padding:2px 7px; border-radius:6px; margin-left:6px; vertical-align:middle; }
   .tc-lvl.easy { background:#14532d; color:#86efac; } .tc-lvl.medium { background:#713f12; color:#fde68a; } .tc-lvl.hard { background:#7f1d1d; color:#fca5a5; }
   .tc-chat { position:absolute; left:50%; bottom:60px; transform:translateX(-50%); width:min(520px,92vw); }
@@ -5160,6 +5181,16 @@ const Game3D = (() => {
         <div><kbd>E</kbd> talk / interact · <kbd>Enter</kbd> chat · <kbd>Tab</kbd> training panel</div></div>
       <form class="tc-chat" id="tcChat" hidden><input id="tcChatIn" maxlength="300" placeholder="Say something… (Enter to send, Esc to close)" autocomplete="off"></form>
       <div class="tc-tags" id="tcTags"></div>
+      <div class="tc-touch" id="tcTouch">
+        <div class="tc-joy" id="tcJoy"><div class="tc-knob" id="tcKnob"></div></div>
+        <div class="tc-tbtns">
+          <button class="tc-tb big" id="tcAct">E</button>
+          <button class="tc-tb" id="tcJump">⤒</button>
+          <button class="tc-tb" id="tcRun">🏃</button>
+          <button class="tc-tb" id="tcTalk">💬</button>
+          <button class="tc-tb" id="tcPanelBtn">📋</button>
+        </div>
+      </div>
     </div>`;
     root.prepend(renderer.domElement);
     const el = id => $(id);
@@ -5560,8 +5591,33 @@ const Game3D = (() => {
     document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
     // touch: drag to look
     let tch = null;
-    canvas.addEventListener('touchstart', e => { const t = e.touches[0]; tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
-    canvas.addEventListener('touchmove', e => { const t = e.touches[0]; if (!tch) return; yaw -= (t.clientX - tch.x) * 0.006; pitch = clamp(pitch + (t.clientY - tch.y) * 0.004, -0.35, 1.2); tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
+    canvas.addEventListener('touchstart', e => { const t = e.targetTouches[0]; if (t) tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
+    canvas.addEventListener('touchend', e => { if (!e.targetTouches.length) tch = null; }, { passive:true });
+    canvas.addEventListener('touchmove', e => { const t = e.targetTouches[0]; if (!tch || !t) return; yaw -= (t.clientX - tch.x) * 0.006; pitch = clamp(pitch + (t.clientY - tch.y) * 0.004, -0.35, 1.2); tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
+    // phones / tablets: on-screen joystick + buttons
+    const touchUI = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+    root.classList.toggle('tc-mobile', !!touchUI);
+    const joy = { on:false, x:0, y:0, id:null }, runT = { on:false };
+    if (touchUI) {
+      const jz = el('tcJoy'), kn = el('tcKnob');
+      const setJ = t => { const r = jz.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = r.width / 2;
+        let dx = (t.clientX - cx) / R, dy = (t.clientY - cy) / R; const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+        joy.x = dx; joy.y = dy; kn.style.transform = `translate(${dx * R * 0.6}px, ${dy * R * 0.6}px)`; };
+      jz.addEventListener('touchstart', e => { e.preventDefault(); const t = e.changedTouches[0]; joy.on = true; joy.id = t.identifier; setJ(t); }, { passive:false });
+      jz.addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === joy.id) setJ(t); }, { passive:false });
+      const endJ = e => { for (const t of e.changedTouches) if (t.identifier === joy.id) { joy.on = false; joy.x = joy.y = 0; kn.style.transform = ''; } };
+      jz.addEventListener('touchend', endJ); jz.addEventListener('touchcancel', endJ);
+      const tap = (id, f) => { const b = el(id); b.addEventListener('touchstart', e => { e.preventDefault(); f(); }, { passive:false }); b.addEventListener('click', f); };
+      tap('tcAct', () => { if (picking || dialog) return; interact(); });
+      tap('tcJump', () => { if (pl.ground) { pl.vy = 5.4; pl.ground = false; } });
+      tap('tcRun', () => { runT.on = !runT.on; el('tcRun').classList.toggle('on', runT.on); });
+      tap('tcTalk', () => openChatBox());
+      tap('tcPanelBtn', () => { if (S.session) { TP.open ? closeTrPanel() : openTrPanel(false); } else talkAva(); });
+      // two-finger pinch zooms the camera
+      let pinch = null;
+      canvas.addEventListener('touchmove', e => { if (e.targetTouches.length === 2) { const a = e.targetTouches[0], b = e.targetTouches[1], d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) dist = clamp(dist - (d - pinch) * 0.02, 2.2, 10); pinch = d; } }, { passive:true });
+      canvas.addEventListener('touchend', () => { pinch = null; }, { passive:true });
+    }
     const onResize = () => { const w = root.clientWidth, h = root.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     window.addEventListener('resize', onResize); onResize();
     const onBlur = () => { for (const k in keys) keys[k] = false; };
@@ -5593,8 +5649,10 @@ const Game3D = (() => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
       // movement: camera-relative, eased
       const busy = picking || dialog || !el('tcChat').hidden;
-      const fwd = busy ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = busy ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      const run = keys.ShiftLeft || keys.ShiftRight, speed = run ? 8.5 : 4.6;
+      let fwd = busy ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = busy ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      let amt = 1;
+      if (!busy && joy.on && Math.hypot(joy.x, joy.y) > 0.15) { fwd = -joy.y; side = joy.x; amt = Math.min(1, Math.hypot(joy.x, joy.y)); }
+      const run = keys.ShiftLeft || keys.ShiftRight || runT.on, speed = (run ? 8.5 : 4.6) * amt;
       let tvx = 0, tvz = 0;
       if (fwd || side) { const len = Math.hypot(fwd, side); tvx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) / len * speed; tvz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) / len * speed; }
       const acc = 1 - Math.exp(-dt * (fwd || side ? 12 : 16)); pl.vx += (tvx - pl.vx) * acc; pl.vz += (tvz - pl.vz) * acc;
@@ -5656,8 +5714,9 @@ const Game3D = (() => {
       // prompt + hint + HUD
       const nb = nearBot(), ns = !nb && nearSpot();
       const pr = el('tcPrompt'), ptxt = busy ? '' : nb ? (nb.done ? `${nb.name} is thinking…` : `<kbd>E</kbd> Deal with ${esc(nb.name)}`) : ns ? `<kbd>E</kbd> ${ns.label}` : '';
+      if (touchUI) el('tcAct').classList.toggle('ready', !!(nb && !nb.done) || !!ns);
       if (pr.dataset.t !== ptxt) { pr.dataset.t = ptxt; pr.innerHTML = ptxt; pr.hidden = !ptxt; }
-      const hint = picking ? 'Press 1–4 to choose' : locked() ? 'Mouse locked · Esc to free it · ? for controls' : 'Click to look around · WASD to move · Shift run · Space jump · ? for controls';
+      const hint = touchUI ? (picking ? 'Tap an answer' : 'Left stick to move · drag to look · pinch to zoom · E to talk') : picking ? 'Press 1–4 to choose' : locked() ? 'Mouse locked · Esc to free it · ? for controls' : 'Click to look around · WASD to move · Shift run · Space jump · ? for controls';
       if (el('tcHint').textContent !== hint) el('tcHint').textContent = hint;
       const an = areaName() + ` · ${{ host:'Host', trainer:'Trainer', trainee:'Trainee' }[heroLook.role] || 'Owner'}`;
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
