@@ -64,6 +64,8 @@
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
+    { n:'duty',     lvl:0.3, a:'',                          d:'Start or end your staff shift (shows 🟢 On duty on the site and on Discord)' },
+    { n:'tp',       lvl:0.3, a:'<name>',                    d:'Teleport to a player in your game (staff, on duty only)' },
     { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
     { n:'mgmt',     lvl:0.3, a:'<name> <hos|sm|cm|mt> [on|off]', d:'Give or remove a management role (Head of Staff can give sm, cm, mt)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
@@ -308,6 +310,15 @@
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
         case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
+        case 'duty': return fromRes(setDuty(db, w.acct, undefined, 'site'));
+        case 'tp': {
+          if (!w.acct || w.lvl < 0.3) return R('Only staff can teleport.', 'warn');
+          if (!w.acct.onDuty) return R('Go on duty first: type /duty', 'warn');
+          const t = name && db.accounts[key(name)]; if (!t) return R(name ? `No member called “${name}”.` : 'Usage: /tp <name>', 'warn');
+          if (t === w.acct) return R('You can\'t teleport to yourself.', 'warn');
+          log(db, w, '🌀', `Teleported to <strong>${esc(t.name)}</strong>.`, 'mod');
+          return { ok:true, reply:`🌀 Teleporting to ${t.name}…`, client:{ tp:t.name } };
+        }
         case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
         case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <hos|sm|cm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
@@ -894,6 +905,43 @@
       if (want) chatPush(db, { type:'system', text:`${M2.icon} ${a.name} is now ${M2.label}.` });
       return OK(`${M2.icon} ${a.name} ${want ? 'is now' : 'is no longer'} ${M2.label}.`, { icon:M2.icon });
     }
+    /* ── staff duty: /duty on the site or on Discord (they stay in sync) ── */
+    function setDuty(db, acct, on, src) {
+      if (!acct) return E('Please sign in first.');
+      if (lvlOf(acct.rank) < 0.3) return E('Only staff can go on duty.');
+      const want = on === undefined ? !acct.onDuty : !!on;
+      if (want === !!acct.onDuty) return OK(want ? '🟢 You\'re already on duty.' : '🔴 You\'re already off duty.');
+      let mins = 0;
+      if (want) acct.onDuty = now(); else { mins = Math.round((now() - acct.onDuty) / 60000); acct.dutyTotal = (acct.dutyTotal || 0) + mins; delete acct.onDuty; }
+      log(db, { name:acct.name, label:acct.name, lvl:lvlOf(acct.rank) }, want ? '🟢' : '🔴', `<strong>${esc(acct.name)}</strong> is ${want ? 'on duty' : `off duty after ${mins} min`}${src === 'discord' ? ' (from Discord)' : ''}.`, 'mod');
+      if (src !== 'discord') { try { opt.onDuty && opt.onDuty(acct.name, want, acct.discordId || null, mins); } catch (_) {} }
+      return OK(want ? '🟢 You\'re on duty. Staff tools like /tp are unlocked.' : `🔴 You're off duty after ${mins} min.`, { icon:want ? '🟢' : '🔴', onDuty:want });
+    }
+    /* ── Discord verification: code shown in the website account's notifications ── */
+    function verifyStart(db, name, discordId, discordTag) {
+      const a = db.accounts[key(name || '')]; if (!a) return E(`No website account called “${name || ''}”.`);
+      const t = now(); db.verifyCodes = Object.fromEntries(Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t));
+      for (const [c, v] of Object.entries(db.verifyCodes)) if (v.discordId === String(discordId)) delete db.verifyCodes[c];
+      let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.verifyCodes[code]);
+      db.verifyCodes[code] = { name:a.name, discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000, tries:0 };
+      notify(db, a.name, '🔐', `Discord verification code: ${code} · Someone (${String(discordTag || 'a Discord user').slice(0, 40)}) wants to link this account. Only type the code in Discord if it was you. It expires in 10 minutes.`);
+      return OK('Code sent.', { name:a.name });
+    }
+    function verifyFinish(db, discordId, code) {
+      const t = now(), c = (db.verifyCodes || {})[String(code || '').replace(/\D/g, '')];
+      if (!c || c.exp < t || c.discordId !== String(discordId)) {
+        for (const v of Object.values(db.verifyCodes || {})) if (v.discordId === String(discordId)) { v.tries++; if (v.tries >= 5) v.exp = 0; }
+        return E('That code is wrong or expired. Use /verify again to get a new one.');
+      }
+      const a = db.accounts[key(c.name)]; if (!a) return E('That account no longer exists.');
+      for (const x of Object.values(db.accounts)) if (x.discordId === c.discordId) { delete x.discordId; delete x.discordTag; }
+      a.discordId = c.discordId; a.discordTag = c.discordTag;
+      for (const k of Object.keys(db.verifyCodes)) if (db.verifyCodes[k].discordId === c.discordId) delete db.verifyCodes[k];
+      for (const r of Object.values(trList(db))) if (!r.user && r.discordId === c.discordId) r.user = a.name;
+      notify(db, a.name, '✅', `Your account is now verified and linked to Discord (${c.discordTag}).`);
+      try { opt.onLink && opt.onLink(a.name, c.discordId); } catch (_) {}
+      return OK(`✅ Verified! Discord is linked to ${a.name}.`, { name:a.name });
+    }
     /* ── statuses: a little tag next to someone's name, given by Management+ ── */
     const STATUSES = {
       vip:'⭐ VIP', mvp:'🏆 MVP', og:'🧡 OG', builder:'🧱 Builder', artist:'🎨 Artist', eventwinner:'🎉 Event Winner',
@@ -958,10 +1006,10 @@
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
@@ -1021,7 +1069,7 @@
       else delete eth.fixedPass;
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, linkCode, siteNameFor, TR_TYPES };
+    return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
