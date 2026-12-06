@@ -42,7 +42,7 @@ let db = Core.migrate(readJSON(DB_FILE, null));
 let sessions = readJSON(SESS_FILE, {});                 // token -> { name, at }
 const oneTime = () => crypto.randomBytes(6).toString('base64url');
 const ethanPassword = process.env.ETHAN_PASSWORD || oneTime(), gamevaultPassword = process.env.GAMEVAULT_PASSWORD || oneTime();
-const seeded = core.seed(db, { ethanPassword, gamevaultPassword, gamevaultFixed:!!process.env.GAMEVAULT_PASSWORD });
+const seeded = core.seed(db, { ethanPassword, gamevaultPassword, gamevaultFixed:!!process.env.GAMEVAULT_PASSWORD, ethanFixed:!!process.env.ETHAN_PASSWORD });
 if (seeded.ethanCreated || seeded.gamevaultCreated) {
   // Only shown the very first time the accounts are created. Both must be changed at first sign-in.
   let msg = 'First sign-in passwords (each account is asked to change it straight away):\n';
