@@ -999,6 +999,29 @@
   .gfx-fps { position:fixed; top:8px; left:8px; z-index:100001; font:700 12px/1 ui-monospace,monospace; padding:5px 8px; border-radius:7px; background:rgba(0,0,0,.65); color:#4ade80; pointer-events:none; }
   .gfx-fps.ok { color:#fbbf24; } .gfx-fps.bad { color:#f87171; }
   @media (max-width:560px) { .gfx-qs { grid-template-columns:repeat(3,1fr); } .gfx-row input[type=range] { width:110px; } }
+
+
+  .gc { position:absolute; left:14px; bottom:120px; width:min(380px,70vw); z-index:15; pointer-events:none; font-size:13px; }
+  .gc-log { display:flex; flex-direction:column; gap:3px; max-height:230px; overflow:hidden; }
+  .gc.open .gc-log { overflow-y:auto; pointer-events:auto; background:rgba(5,7,12,.55); border-radius:10px; padding:6px; max-height:300px; }
+  .gc-l { background:rgba(5,7,12,.55); color:#e2e8f0; padding:4px 8px; border-radius:8px; line-height:1.35; word-break:break-word; transition:opacity .6s; text-shadow:0 1px 2px rgba(0,0,0,.6); }
+  .gc.open .gc-l { background:none; }
+  .gc-l.old { opacity:0; }
+  .gc-l b { font-weight:700; } .gc-l span { color:#f1f5f9; }
+  .gc-rk, .gc-st { font-style:normal; font-size:9.5px; font-weight:800; padding:1px 5px; border-radius:5px; margin-left:4px; vertical-align:1px; }
+  .gc-st { background:rgba(245,179,0,.22); color:#fde68a; }
+  .gc-sys { color:#a5b4fc; font-style:italic; } .gc-sys.bad { color:#fca5a5; } .gc-ann { color:#fde68a; }
+  .gc-form { display:flex; gap:6px; margin-top:6px; pointer-events:auto; background:rgba(5,7,12,.85); border:1px solid rgba(167,139,250,.5); border-radius:10px; padding:5px; align-items:center; }
+  .gc-form input { flex:1; min-width:0; background:transparent; border:none; color:#fff; font-size:14px; outline:none; padding:5px; }
+  .gc-ch { padding-left:4px; } .gc-send { border:none; background:#7c3aed; color:#fff; font-weight:700; border-radius:8px; padding:6px 10px; cursor:pointer; }
+  @media (pointer: coarse) { .gc { bottom:auto; top:118px; width:min(300px,48vw); font-size:12px; } .gc-log { max-height:120px; } .gc.open { width:calc(100vw - 28px); } }
+  #g3d.g3-ftouch .gc { bottom:auto; top:118px; width:min(300px,48vw); }
+  .tc-mobile .gc { bottom:auto; top:150px; width:min(300px,56vw); }
+  .st-chip { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:linear-gradient(90deg,rgba(245,179,0,.18),rgba(236,72,153,.18)); color:#fde68a; border:1px solid rgba(245,179,0,.4); margin-left:4px; vertical-align:middle; white-space:nowrap; }
+  .st-chip.big { font-size:12.5px; padding:3px 10px; }
+  .st-form { display:grid; grid-template-columns:1fr 1fr; gap:8px; } .st-form .btn-primary { grid-column:1 / -1; } .st-form #stCustom { grid-column:1 / -1; }
+  .st-list { display:grid; gap:6px; margin-top:10px; } .st-row { display:flex; align-items:center; gap:8px; padding:6px 9px; border-radius:10px; background:rgba(148,163,184,.05); } .st-row .small-btn { margin-left:auto; }
+  .g3-tag i.st-tag { background:rgba(245,179,0,.25); color:#fde68a; border:1px solid rgba(245,179,0,.5); }
   .mg-chip { display:inline-block; font-size:10.5px; font-weight:700; padding:2px 7px; border-radius:999px; background:rgba(14,165,233,.15); color:#7dd3fc; border:1px solid rgba(14,165,233,.35); margin-left:3px; vertical-align:middle; }
   .mg-chip.big { font-size:13px; padding:5px 11px; }
   .mg-hero { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
@@ -1592,6 +1615,7 @@
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
+    { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
     { n:'mgmt',     lvl:0.3, a:'<name> <hos|sm|cm|mt> [on|off]', d:'Give or remove a management role (Head of Staff can give sm, cm, mt)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
@@ -1835,6 +1859,7 @@
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
         case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
+        case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
         case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <hos|sm|cm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
@@ -2420,9 +2445,35 @@
       if (want) chatPush(db, { type:'system', text:`${M2.icon} ${a.name} is now ${M2.label}.` });
       return OK(`${M2.icon} ${a.name} ${want ? 'is now' : 'is no longer'} ${M2.label}.`, { icon:M2.icon });
     }
+    /* ── statuses: a little tag next to someone's name, given by Management+ ── */
+    const STATUSES = {
+      vip:'⭐ VIP', mvp:'🏆 MVP', og:'🧡 OG', builder:'🧱 Builder', artist:'🎨 Artist', eventwinner:'🎉 Event Winner',
+      champion:'👑 Champion', creator:'🎬 Creator', supporter:'💜 Supporter', bughunter:'🐞 Bug Hunter',
+    };
+    const canGiveStatus = w => !!w.acct && (mgmtOf(w.acct).length > 0 || w.lvl >= 2);
+    function setStatus(db, w, name, status) {
+      if (!canGiveStatus(w)) return E('Only Management and Admins+ can give statuses.');
+      const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
+      if (a !== w.acct && lvlOf(a.rank) > w.lvl && w.lvl < 5) return E(`${a.name} is ranked above you.`);
+      let raw = String(status || '').trim();
+      if (!raw || /^(clear|none|remove|off|reset)$/i.test(raw)) {
+        if (!a.badge) return E(`${a.name} doesn't have a status.`);
+        const old = a.badge.text; delete a.badge;
+        log(db, w, '🏷️', `Removed the status <strong>${esc(old)}</strong> from <strong>${esc(a.name)}</strong>.`, 'rank');
+        return OK(`🏷️ Removed ${a.name}'s status.`, { icon:'🏷️' });
+      }
+      const text = STATUSES[raw.toLowerCase().replace(/[\s_-]/g, '')] || raw.replace(/[<>]/g, '').replace(/\s+/g, ' ').slice(0, 24);
+      if (!text.trim()) return E('Write a status first.');
+      if (/(owner|admin|moderator|\bmod\b|staff|management|helper)/i.test(text) && !STATUSES[raw.toLowerCase()]) return E('Statuses can\'t look like a staff rank. Use /rank or /mgmt for that.');
+      a.badge = { text, by:w.acct.name, at:now() };
+      log(db, w, '🏷️', `Gave <strong>${esc(a.name)}</strong> the status <strong>${esc(text)}</strong>.`, 'rank');
+      notify(db, a.name, '🏷️', `${w.acct.name} gave you the status “${text}”. It shows next to your name.`);
+      return OK(`🏷️ ${a.name} now has the status “${text}”.`, { icon:'🏷️' });
+    }
     const NOTE_KINDS = { note:'📝', promo:'⬆️', demote:'⬇️', concern:'⚠️', idea:'💡' };
     Object.assign(ops, {
       setMgmt(db, actor, { name, role, on }) { return setMgmt(db, who(db, actor), name, role, on); },
+      setStatus(db, actor, { name, status }) { return setStatus(db, who(db, actor), name, status); },
       mgmtNote(db, actor, { kind, text, about }) {
         const w = who(db, actor); if (!isMgmt(w)) return E('Management only.');
         text = String(text || '').trim().slice(0, 600); if (!text) return E('Write something first.');
@@ -2458,10 +2509,10 @@
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
@@ -2477,7 +2528,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, mgmtRoles:MGMT, sessRoles:SROLES,
+        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
@@ -3478,6 +3529,7 @@ const isMuted = name => { const a = S.accounts[key(name)] || (S.me && key(S.me.n
 const fmtDur = m => m >= 1440 ? `${Math.round(m / 1440)}d` : m >= 60 ? `${Math.round(m / 60)}h` : `${m}m`;
 function canTouch(name) { const a = S.accounts[key(name)]; if (!a || a.locked) return false; if (S.user && key(name) === key(S.user)) return false; return myLvl() > lvlOf(a.rank); }
 function assignableRanks() { return RANK_ORDER.filter(r => r !== 'owner' && lvlOf(r) < myLvl() && (myLvl() >= 3 || lvlOf(r) <= 1)); }
+function statusChip(name, big) { const a = S && S.accounts[key(name || '')]; return a && a.badge ? `<span class="st-chip ${big ? 'big' : ''}" title="Status">${esc(a.badge)}</span>` : ''; }
 function rankBadge(r, small) { const x = RANKS[r]; if (!x || !x.lvl) return ''; return `<span class="rk ${small ? 'sm' : ''}" style="background:${x.bg};color:${x.color};border-color:${x.border}">${x.short}</span>`; }
 const pendingTotal = () => S.reports.length + S.reviews.filter(r => r.status === 'pending').length;
 function staffAlert(text) { if (S.settings.alerts !== false) toast('🛎️', `${text}: ${pendingTotal()} in the queue.`, 'warn'); }
@@ -3530,6 +3582,54 @@ const deleteMsg = id => run('deleteMsg', { id });
 /* ══ PANEL ══ */
 let modTab = 'dash', userSel = null, userFilter = 'all', userQ = '', logFilter = 'all', logQ = '', annEdit = null;
 function renderModBadge() { const n = pendingTotal(), b = $('modBadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('show', n > 0 && isStaff()); }
+/* ── in-game chat: the same community chat, shown inside every 3D game ── */
+const GC = { open:false, sig:'', local:[], iv:0, opts:{} };
+function gcMount(root, opts) {
+  const old = $('gcBox'); if (old) old.remove();
+  const d = document.createElement('div'); d.className = 'gc'; d.id = 'gcBox';
+  d.innerHTML = `<div class="gc-log" id="gcLog"></div><form class="gc-form" id="gcForm" hidden autocomplete="off"><span class="gc-ch">💬</span><input id="gcIn" maxlength="300" autocomplete="off" placeholder="Chat with everyone… Enter to send · Esc to close"><button type="submit" class="gc-send">Send</button></form>`;
+  root.appendChild(d); GC.open = false; GC.sig = ''; GC.local = []; GC.opts = opts || {};
+  $('gcForm').onsubmit = async e => {
+    e.preventDefault(); const i = $('gcIn'), v = i.value.trim(); i.value = '';
+    if (!v) return gcClose();
+    if (!S.user) { gcLocal('Sign in to chat.', 'bad'); return; }
+    const r = await act('chat', { text:v });
+    if (r.err) gcLocal(r.err, 'bad'); else if (r.reply) gcLocal(r.reply.split('\n').slice(0, 4).join(' · '), r.replyKind === 'bad' ? 'bad' : '');
+    if (r.client) handleClient(r.client);
+    gcRender(true); gcClose();
+  };
+  $('gcIn').onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); gcClose(); } };
+  clearInterval(GC.iv); GC.iv = setInterval(() => { if (!$('gcLog')) { clearInterval(GC.iv); GC.open = false; return; } gcRender(); }, 500);
+  gcRender(true);
+}
+function gcLocal(text, kind) { GC.local.push({ id:'l' + Date.now(), at:Date.now(), local:true, text, kind }); GC.local = GC.local.slice(-3); }
+function gcOpen() {
+  if (!$('gcForm')) return; GC.open = true; $('gcBox').classList.add('open'); $('gcForm').hidden = false;
+  if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (_) {} }
+  if (GC.opts.onOpen) GC.opts.onOpen();
+  setTimeout(() => $('gcIn') && $('gcIn').focus(), 0); gcRender(true);
+}
+function gcClose() {
+  if (!$('gcForm')) return; GC.open = false; $('gcBox').classList.remove('open'); $('gcForm').hidden = true;
+  const i = $('gcIn'); if (i) i.blur(); if (GC.opts.onClose) GC.opts.onClose(); gcRender(true);
+}
+function gcRender(force) {
+  const box = $('gcLog'); if (!box || !S) return;
+  const t = Date.now();
+  const msgs = [...(S.chat || []).filter(m => ['msg', 'me', 'announce', 'system'].includes(m.type) && !m.deleted), ...GC.local].sort((a, b) => a.at - b.at).slice(GC.open ? -14 : -6);
+  const sig = msgs.map(m => m.id + (t - m.at > 12000 ? 'o' : '')).join() + GC.open;
+  if (sig === GC.sig && !force) return; GC.sig = sig;
+  box.innerHTML = msgs.map(m => {
+    const old = !GC.open && t - m.at > 12000;
+    if (m.local) return `<div class="gc-l gc-sys ${m.kind || ''} ${old ? 'old' : ''}">${esc(m.text)}</div>`;
+    if (m.type === 'system') return `<div class="gc-l gc-sys ${old ? 'old' : ''}">${esc(m.text)}</div>`;
+    if (m.type === 'announce') return `<div class="gc-l gc-ann ${old ? 'old' : ''}">📣 ${esc(m.text)}</div>`;
+    const R = RANKS[rankOf(m.user)] || RANKS.member, a = S.accounts[key(m.user || '')];
+    const who = `<b style="color:${R.lvl ? R.color : '#e2e8f0'}">${esc(m.user)}</b>${R.lvl ? `<i class="gc-rk" style="background:${R.bg};color:${R.color}">${R.short}</i>` : ''}${a && a.badge ? `<i class="gc-st">${esc(a.badge)}</i>` : ''}`;
+    return `<div class="gc-l ${old ? 'old' : ''}">${m.type === 'me' ? `✦ ${who} ${esc(m.text)}` : `${who}<span>: ${esc(m.text)}</span>`}</div>`;
+  }).join('');
+  box.scrollTop = box.scrollHeight;
+}
 /* ── Graphics & device settings (used by every 3D world and the Training Center) ── */
 const GFX_Q = {
   low:    { label:'Low',    pr:0.75, shadows:false, aa:false, smap:512,  seg:100, props:0.5,  dist:0.65, water:'simple' },
@@ -3623,7 +3723,7 @@ function renderMod() {
   }).join('') + `<div class="mp-me">${S.user ? `${avatarSVG(avatarOf(S.user), 26)}<div><b>${esc(S.user)}</b>${rankBadge(r, true)}</div>` : `<div class="mp-note">Signed in with a code. <a href="#" onclick="closeMod();openAuth('signin');return false;">Sign in</a> to chat as staff.</div>`}</div>`;
   const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
   const body = $('mpBody'), y = body.scrollTop, f = document.activeElement, fid = f && body.contains(f) && f.id, sel = fid && f.selectionStart;
-  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
+  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
     refreshModLive(); return;
   }
   body.innerHTML = views[modTab](); body.dataset.tab = modTab; body.scrollTop = y;
@@ -3879,9 +3979,24 @@ function viewMgmt() {
         <div class="mp-note" style="margin-top:8px">⬆️ Promote / ⬇️ Demote go to the Superadmins to approve. Chat: <code>/mgmt Name sm</code> gives a management role.</div>`)}
       ${mpCard('Team by rank', byRank.map(([r, n]) => `<div class="mp-row"><span>${rankBadge(r)} ${RANKS[r].label}</span><b>${n}</b></div>`).join('') || '<div class="mod-empty">No staff yet.</div>')}
     </div>
+    ${S.canStatus ? statusCardHTML() : ''}
     ${mpCard(`Board (${notes.length})`, notes.map(noteHTML).join('') || '<div class="mod-empty">Nothing posted yet.</div>')}
     ${mpCard('Staff roster', `<div class="mg-roster">${staff.map(a => `<div class="mg-r">${avatarSVG(avatarOf(a.name), 28)}<div class="mg-rn"><b>${esc(a.name)}</b> ${rankBadge(a.rank, true)} ${mgChips(a)}<small>${seenTxt(a)}</small></div>
       <button class="small-btn" onclick="$('mgAbout').value=${esc(JSON.stringify(a.name))};$('mgText').focus();$('mpBody').scrollTop=0">📝</button></div>`).join('') || '<div class="mod-empty">No staff yet.</div>'}</div>`)}`;
+}
+function statusCardHTML() {
+  const have = Object.values(S.accounts).filter(a => a.badge).sort((a, b) => a.name.localeCompare(b.name));
+  return mpCard('🏷️ Statuses', `<div class="mp-note" style="margin-bottom:8px">Give anyone a status. It shows next to their name in chat, on their profile and above their head in every game. Chat: <code>/status Name vip</code> · <code>/status Name clear</code></div>
+    <div class="st-form"><input class="input" id="stName" maxlength="40" placeholder="Name" list="stNames"><datalist id="stNames">${Object.values(S.accounts).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist>
+      <select class="select" id="stPreset" onchange="$('stCustom').hidden=this.value!=='custom'">${Object.entries(S.statuses || {}).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}<option value="custom">✏️ Custom…</option></select>
+      <input class="input" id="stCustom" maxlength="24" placeholder="Custom status (max 24)" hidden>
+      <button class="btn-primary" onclick="stGive()">Give status</button></div>
+    <div class="st-list">${have.map(a => `<div class="st-row">${avatarSVG(avatarOf(a.name), 24)}<b>${esc(a.name)}</b> ${rankBadge(a.rank, true)}<span class="st-chip">${esc(a.badge)}</span><button class="small-btn danger" onclick="run('setStatus',{name:${esc(JSON.stringify(a.name))},status:'clear'})">Remove</button></div>`).join('') || '<div class="mod-empty">Nobody has a status yet.</div>'}</div>`);
+}
+async function stGive() {
+  const name = $('stName').value.trim(), pre = $('stPreset').value, status = pre === 'custom' ? $('stCustom').value.trim() : pre;
+  if (!name) return toast('⚠️', 'Who should get it?', 'warn'); if (!status) return toast('⚠️', 'Write a status.', 'warn');
+  const r = await run('setStatus', { name, status }); if (!r.err) { $('stName').value = ''; $('stCustom').value = ''; }
 }
 function viewSuper() {
   const staff = staffList(), recs = (S.mgmtNotes || []).filter(n => n.status === 'pending'), M = S.mgmtRoles || {};
@@ -3896,6 +4011,7 @@ function viewSuper() {
       ${n.about && canTouch(n.about) ? `<select class="select mg-sel" id="rk_${n.id}">${opts.map(r => `<option value="${r}" ${r === nextRank(n.about, n.kind) ? 'selected' : ''}>${RANKS[r].label}</option>`).join('')}</select>
         <button class="small-btn" style="background:#16a34a;color:#fff" onclick="(async()=>{const r=await run('rank',{name:${esc(JSON.stringify(n.about))},rank:$('rk_${n.id}').value});if(!r.err)run('mgmtDecide',{id:'${n.id}',decision:'approve'})})()">✅ Approve & set rank</button>` : ''}
       <button class="small-btn" onclick="run('mgmtDecide',{id:'${n.id}',decision:'approve'})">✔ Approve</button><button class="small-btn danger" onclick="run('mgmtDecide',{id:'${n.id}',decision:'decline'})">Decline</button></div></div>`).join('') || '<div class="mod-empty">No requests waiting. 🎉</div>')}
+    ${S.canStatus ? statusCardHTML() : ''}
     ${mpCard('Management roles', `<div class="mp-note" style="margin-bottom:8px">${Object.values(M).map(m => `${m.icon} <b>${esc(m.label)}</b>`).join(' · ')}. Giving any role also adds Management Team. Only staff can get them.</div><div class="mg-roster">${staff.map(row).join('') || '<div class="mod-empty">No staff yet.</div>'}</div>`)}`;
 }
 function nextRank(name, kind) { const i = RANK_ORDER.indexOf(rankOf(name)); return RANK_ORDER[Math.max(0, Math.min(RANK_ORDER.length - 2, i + (kind === 'demote' ? -1 : 1)))]; }
@@ -4401,6 +4517,7 @@ const Game3D = (() => {
     const set = settings(), GR = gfxResolved();
     const root = $('g3d');
     root.innerHTML = HUD_HTML; root.classList.toggle('g3-ftouch', GR.touch); root.classList.toggle('g3-notouch', !GR.touch);
+    gcMount(root);
     const R = rng(W.seed), noise = makeNoise(W.seed);
     const ruinA = (() => { const a = R() * Math.PI * 2; return W.islands ? { x:60, z:-80 } : { x:Math.cos(a) * 85, z:Math.sin(a) * 85 }; })();
     const rawH = (x, z) => {
@@ -5104,7 +5221,7 @@ const Game3D = (() => {
       const settingsHTML = `<div class="g3-set"><label>Look sensitivity <input type="range" min="0.3" max="2.5" step="0.1" value="${st.sens}" oninput="Game3D.setting('sens',+this.value)"></label>
         <label><input type="checkbox" ${st.invert ? 'checked' : ''} onchange="Game3D.setting('invert',this.checked)"> Invert look up/down</label>
         <button class="btn-details" onclick="openGfx()">⚙️ Graphics &amp; device settings · ${esc(gfxResolved().label)}</button></div>`;
-      const keys = `<div class="g3-keys"><span><b>W A S D</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span><span><b>Click / F</b> attack</span><span><b>E</b> interact</span><span><b>I / Tab</b> inventory</span><span><b>1–6</b> hotbar</span><span><b>Q</b> quick heal</span><span><b>R</b> spin attack</span><span><b>C</b> dodge roll</span>${W.lava ? '' : '<span><b>Space / C</b> swim up / dive</span>'}<span><b>V</b> 1st / 3rd person</span><span><b>Esc</b> pause</span></div>`;
+      const keys = `<div class="g3-keys"><span><b>W A S D</b> move</span><span><b>Mouse</b> look</span><span><b>Shift</b> sprint</span><span><b>Space</b> jump</span><span><b>Click / F</b> attack</span><span><b>E</b> interact</span><span><b>I / Tab</b> inventory</span><span><b>1–6</b> hotbar</span><span><b>Q</b> quick heal</span><span><b>R</b> spin attack</span><span><b>C</b> dodge roll</span>${W.lava ? '' : '<span><b>Space / C</b> swim up / dive</span>'}<span><b>V</b> 1st / 3rd person</span><span><b>Enter / T</b> chat</span><span><b>Esc</b> pause</span></div>`;
       if (kind === 'start') m.innerHTML = `<div class="g3-card"><div class="g3-kicker">${esc(byId[id].title)}</div><h2>${esc(W.name)}</h2><p>${esc(W.story)}</p>${keys}
           <div class="g3-row">${saved ? `<button class="btn-buy" id="g3Go" onclick="Game3D.begin(true)">▶ Continue · Level ${saved.lvl}${saved.won ? ' · Completed' : ''}</button><button class="btn-details" onclick="Game3D.begin(false)">New Game</button>`
                                      : `<button class="btn-buy" id="g3Go" onclick="Game3D.begin(false)">▶ Start Adventure</button>`}
@@ -5157,6 +5274,7 @@ const Game3D = (() => {
     G.onKey = (e, down) => {
       if (!G) return false;
       const k = e.code;
+      if (GC.open) { if (down && k === 'Escape') { gcClose(); return true; } return false; }   // typing in the game chat
       if (down && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') && k !== 'Escape') return false;
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ShiftLeft', 'ShiftRight', 'Space', 'KeyC', 'ControlLeft'].includes(k)) { G.keys[k] = down; e.preventDefault(); }
       if (!down) return true;
@@ -5165,6 +5283,7 @@ const Game3D = (() => {
       if (G.paused && !el('Inv').classList.contains('open')) return true;
       if (k === 'KeyI' || k === 'Tab') { e.preventDefault(); if (!G.paused || el('Inv').classList.contains('open')) toggleInv(); return true; }
       if (el('Inv').classList.contains('open')) return true;
+      if ((k === 'Enter' || k === 'KeyT') && G.started && !G.ended) { e.preventDefault(); G.keys = {}; gcOpen(); return true; }
       if (k === 'KeyM') { toggleBigMap(); return true; }
       if (k === 'Equal' || k === 'NumpadAdd') { MAPS.zoom = clamp(MAPS.zoom * 1.25, 0.8, 5); drawMap(); }
       if (k === 'Minus' || k === 'NumpadSubtract') { MAPS.zoom = clamp(MAPS.zoom / 1.25, 0.8, 5); drawMap(); }
@@ -5178,7 +5297,7 @@ const Game3D = (() => {
       if (k === 'Space' && pl.onGround && !G.paused) { pl.vy = 8.5; pl.onGround = false; }
       return true;
     };
-    G.onLockChange = () => { if (!locked() && !G.paused && !el('Inv').classList.contains('open') && !el('Shop').classList.contains('open') && G.started && !G.ended && lockOK && G.hadLock) pause(); G.hadLock = locked(); };
+    G.onLockChange = () => { if (!locked() && !GC.open && !G.paused && !el('Inv').classList.contains('open') && !el('Shop').classList.contains('open') && G.started && !G.ended && lockOK && G.hadLock) pause(); G.hadLock = locked(); };
     G.onResize = () => { const v = $('g3View'), w = v.clientWidth, h = v.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     G.onBlur = () => { G.keys = {}; };
     document.addEventListener('mousemove', G.onMouseMove);
@@ -5204,7 +5323,7 @@ const Game3D = (() => {
     lookPad.addEventListener('pointerup', () => lp = null);
     root.querySelectorAll('[data-g3btn="jump"], [data-g3btn="roll"]').forEach(b => ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => b.addEventListener(ev, () => { if (b.dataset.g3btn === 'jump') G.keys.Space = false; else G.keys.KeyC = false; })));
     root.querySelectorAll('[data-g3btn]').forEach(b => b.addEventListener('pointerdown', e => { e.preventDefault(); const a = b.dataset.g3btn;
-      if (a === 'jump') G.keys.Space = true; if (a === 'roll' && pl.swim) G.keys.KeyC = true; if (a === 'atk') attack(); if (a === 'spin') spin(); if (a === 'roll') dodge(); if (a === 'jump' && pl.onGround) { pl.vy = 8.5; pl.onGround = false; } if (a === 'use') interact(); if (a === 'inv') toggleInv(); if (a === 'map') toggleBigMap(); if (a === 'pause') pause(); if (a === 'view') setView(!fp); if (a === 'sprint') G.keys.ShiftLeft = !G.keys.ShiftLeft; }));
+      if (a === 'jump') G.keys.Space = true; if (a === 'roll' && pl.swim) G.keys.KeyC = true; if (a === 'atk') attack(); if (a === 'spin') spin(); if (a === 'roll') dodge(); if (a === 'jump' && pl.onGround) { pl.vy = 8.5; pl.onGround = false; } if (a === 'use') interact(); if (a === 'inv') toggleInv(); if (a === 'map') toggleBigMap(); if (a === 'chat') gcOpen(); if (a === 'pause') pause(); if (a === 'view') setView(!fp); if (a === 'sprint') G.keys.ShiftLeft = !G.keys.ShiftLeft; }));
 
     /* ── MULTIPLAYER: other people in this world (server mode) ── */
     const ghosts = new Map();
@@ -5243,7 +5362,7 @@ const Game3D = (() => {
       for (const gh of ghosts.values()) {
         tmpV.set(gh.x, gh.y + 2.35, gh.z).project(camera); if (tmpV.z > 1 || Math.hypot(gh.x - pl.x, gh.z - pl.z) > 60) continue;
         const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop();
-        html += `<div class="g3-tag" style="left:${(tmpV.x * 0.5 + 0.5) * w}px;top:${(-tmpV.y * 0.5 + 0.5) * h}px">${said ? `<div class="g3-bub">${esc(said.text)}</div>` : ''}<span style="color:${R.lvl ? R.color : '#fff'}">${esc(gh.name)}</span>${R.lvl ? `<i style="background:${R.bg};color:${R.color}">${R.short}</i>` : ''}</div>`;
+        html += `<div class="g3-tag" style="left:${(tmpV.x * 0.5 + 0.5) * w}px;top:${(-tmpV.y * 0.5 + 0.5) * h}px">${said ? `<div class="g3-bub">${esc(said.text)}</div>` : ''}<span style="color:${R.lvl ? R.color : '#fff'}">${esc(gh.name)}</span>${R.lvl ? `<i style="background:${R.bg};color:${R.color}">${R.short}</i>` : ''}${S.accounts[key(gh.name)] && S.accounts[key(gh.name)].badge ? `<i class="st-tag">${esc(S.accounts[key(gh.name)].badge)}</i>` : ''}</div>`;
       }
       box.innerHTML = html;
     }
@@ -5604,7 +5723,7 @@ const Game3D = (() => {
     <button class="g3-pausebtn" onclick="Game3D.pause()" aria-label="Pause">⏸</button>
     <button class="g3-viewbtn" id="g3View2" onclick="Game3D.view()" title="Switch view (V)"><span id="g3ViewLbl"></span></button>
     <div class="g3-touch"><div class="g3-joy" id="g3Joy"><div class="g3-knob" id="g3Knob"></div></div><div class="g3-lookpad" id="g3LookPad"></div>
-      <div class="g3-tbtns"><button data-g3btn="atk">⚔️</button><button data-g3btn="spin">🌀</button><button data-g3btn="roll">💨</button><button data-g3btn="jump">⤒</button><button data-g3btn="use">✋</button><button data-g3btn="sprint">🏃</button><button data-g3btn="inv">🎒</button><button data-g3btn="map">🗺️</button><button data-g3btn="view">👁</button></div></div>
+      <div class="g3-tbtns"><button data-g3btn="atk">⚔️</button><button data-g3btn="spin">🌀</button><button data-g3btn="roll">💨</button><button data-g3btn="jump">⤒</button><button data-g3btn="use">✋</button><button data-g3btn="sprint">🏃</button><button data-g3btn="inv">🎒</button><button data-g3btn="map">🗺️</button><button data-g3btn="chat">💬</button><button data-g3btn="view">👁</button></div></div>
     <div class="g3-inv" id="g3Inv"><div class="g3-invcard">
       <div class="g3-invhead"><h3>🎒 Inventory</h3><div><button class="btn-details" id="g3InvSort">Sort</button> <button class="mod-close-btn" onclick="Game3D.inv(false)" aria-label="Close inventory">✕</button></div></div>
       <div class="g3-invbody"><div class="g3-equip" id="g3Equip"></div><div><div class="g3-grid" id="g3InvGrid"></div></div><div class="g3-detail" id="g3InvDetail"></div></div>
@@ -6056,7 +6175,7 @@ const Game3D = (() => {
       for (const gh of ghosts.values()) {
         if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 40) continue;
         const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop();
-        tag(gh.x, 2.45, gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, ({ host:'Host · ', trainee:'Trainee · ', trainer:'Trainer · ' }[gh.role] || '👑 ') + R.label);
+        tag(gh.x, 2.45, gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, ({ host:'Host · ', trainee:'Trainee · ', trainer:'Trainer · ' }[gh.role] || '👑 ') + R.label + (S.accounts[key(gh.name)] && S.accounts[key(gh.name)].badge ? ' · ' + S.accounts[key(gh.name)].badge : ''));
       }
       const mine = recent.filter(m => S.me && key(m.user) === key(S.me.name)).pop();
       if (mine) tag(pl.x, pl.y + 2.45, pl.z, '', '#fff', mine.text);
@@ -6145,7 +6264,7 @@ const Game3D = (() => {
     }
 
     /* ── chat + toast ── */
-    function openChatBox() { const f = el('tcChat'); f.hidden = false; const i = el('tcChatIn'); i.value = ''; setTimeout(() => i.focus(), 0); releaseLock(); }
+    function openChatBox() { releaseLock(); gcOpen(); }
     el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; const res = await act('chat', { text:v }); if (res.err) toast(res.err, 4000); if (res.reply) toast(res.reply.split('\n').slice(0, 3).join(' · '), 6000); if (res.client) handleClient(res.client); };
     el('tcChatIn').onkeydown = e => { if (e.key === 'Escape') { el('tcChat').hidden = true; e.stopPropagation(); } };
     let toastT = null;
@@ -6235,7 +6354,7 @@ const Game3D = (() => {
       G.raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
       // movement: camera-relative, eased
-      const busy = picking || dialog || !el('tcChat').hidden;
+      const busy = picking || dialog || GC.open;
       let fwd = busy ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = busy ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let amt = 1;
       if (!busy && joy.on && Math.hypot(joy.x, joy.y) > 0.15) { fwd = -joy.y; side = joy.x; amt = Math.min(1, Math.hypot(joy.x, joy.y)); }
@@ -6318,6 +6437,7 @@ const Game3D = (() => {
       gfxTick(dt);
       renderer.render(scene, camera);
     }
+    gcMount(root, { onOpen:() => { for (const k in keys) keys[k] = false; } });
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
       tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava, rex }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     G.applyGfx = () => { const n = gfxResolved(); Object.assign(GR, { adaptive:n.adaptive, pr:n.pr }); maxPR = pixR = n.adaptive ? maxPR : n.pr; renderer.setPixelRatio(pixR); camera.fov = n.fov - 2; camera.updateProjectionMatrix(); onResize(); };
@@ -6670,7 +6790,7 @@ function msgHTML(m, compact) {
     : esc(m.text).replace(/@([A-Za-z0-9_\-]{3,20})/g, (x, n) => S.accounts[key(n)] ? `<span class="cm-at ${S.user && key(n) === key(S.user) ? 'me' : ''}">@${esc(S.accounts[key(n)].name)}</span>` : x);
   if (m.type === 'me') return `<div class="cm cm-me">✦ <b style="color:${R.lvl ? R.color : '#e2e8f0'}">${esc(m.user)}</b> ${text}</div>`;
   return `<div class="cm ${mine ? 'mine' : ''}"><span class="cm-avb" onclick="openProfile('${esc(m.user)}')">${avatarSVG(avatarOf(m.user), compact ? 24 : 30)}</span><div class="cm-b">
-      <div class="cm-h"><b style="color:${R.lvl ? R.color : '#e2e8f0'}" class="cm-n" onclick="chatMention('${esc(m.user)}')">${esc(m.user)}</b>${rankBadge(r, true)}<span class="cm-t">${timeAgo(m.at)}</span>
+      <div class="cm-h"><b style="color:${R.lvl ? R.color : '#e2e8f0'}" class="cm-n" onclick="chatMention('${esc(m.user)}')">${esc(m.user)}</b>${rankBadge(r, true)}${statusChip(m.user)}<span class="cm-t">${timeAgo(m.at)}</span>
       ${!compact && can('chatDelete') && !m.deleted && !mine ? `<button class="cm-x" onclick="deleteMsg('${m.id}')" title="Delete message" aria-label="Delete message">🗑</button>` : ''}</div>
       <div class="cm-txt">${text}</div></div></div>`;
 }
@@ -6828,7 +6948,7 @@ function renderProfile() {
   const reviews = S.reviews.filter(r => key(r.user) === key(a.name) && r.status === 'published').sort((x, y) => y.at - x.at);
   const best = Object.entries(a.best || {}).sort((x, y) => y[1] - x[1]).slice(0, 5), on = S.online.find(o => key(o.name) === key(a.name));
   $('profileBody').innerHTML = `<div class="pf-top"><div class="pf-av">${avatarSVG(avatarOf(a.name), 70, true)}</div>
-      <div><div class="pf-name">${esc(a.name)} ${rankBadge(a.rank)}${a.locked ? ' <span title="Protected Owner account">🔐</span>' : ''}</div>
+      <div><div class="pf-name">${esc(a.name)} ${rankBadge(a.rank)}${statusChip(a.name, true)}${a.locked ? ' <span title="Protected Owner account">🔐</span>' : ''}</div>
       <div class="pf-sub">${on ? `<b style="color:#22c55e">● Online</b>${on.where && byId[on.where] ? ` · playing ${esc(byId[on.where].title)}` : ''} · ` : ''}Joined ${fmtDate(a.created)} · ${a.games} games</div>
       ${a.status !== 'active' ? '<div class="pc-warn">🚫 Banned</div>' : ''}
       <div class="pf-acts">${S.me && key(S.me.name) !== key(a.name) ? `<button class="btn-ghost" onclick="closeAll();chatMention('${esc(a.name)}')">💬 Mention in chat</button>` : ''}${isStaff() && key(a.name) !== key(S.user || '') ? `<button class="btn-ghost" onclick="closeAll();userSel='${esc(a.name)}';openMod('users')">🛡️ Moderate</button>` : ''}${S.me && key(S.me.name) === key(a.name) ? `<button class="btn-primary" onclick="openAvatar()">🎨 Edit avatar</button>` : ''}</div></div></div>
