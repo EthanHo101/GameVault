@@ -106,6 +106,11 @@ const GAMES = [
     cover:{ g:'linear-gradient(135deg,#9a3412,#f97316 50%,#fde68a)', icon:'🌴' },
     blurb:'A sunny desert city with palm trees, a pool club and an airport.',
     desc:'Roleplay in a warm desert city full of palm trees and skyscrapers. Fly planes from the airport, guard the pool club, drive a taxi, cook at the diner or keep the peace as the sheriff. Claim a house and cruise the strip at sunset.' },
+  { id:'turbo-circuit', title:'Turbo Circuit', dev:'GameVault Studios', genres:['Racing'], tags:['Cars','Racing','Nitro','Upgrades'],
+    released:'2026-12-06', platforms:['PC'], featured:true,
+    cover:{ g:'linear-gradient(135deg,#0f172a,#dc2626 55%,#facc15)', icon:'🏎️' },
+    blurb:'Race 5 rivals across 3 tracks. Win them all for the Turbo Cup.',
+    desc:'A racing game you can beat. Speed around Sunny Speedway, Canyon Run and the neon-lit Neon City against 5 CPU rivals. Use nitro, earn coins, and upgrade your engine, tyres and nitro tank in the garage. Finish in the top 3 to unlock the next track, and win on all 3 to take the Turbo Cup and see the ending.' },
   { id:'hundred-nights', title:'100 Nights', dev:'GameVault Studios', genres:['Survival','Horror'], tags:['Forest','Campfire','Crafting','Co-op'],
     released:'2026-12-06', platforms:['PC'], featured:true,
     cover:{ g:'linear-gradient(135deg,#020617,#14532d 55%,#f97316)', icon:'🔥' },
@@ -135,7 +140,7 @@ const GAMES = [
 
 const CATEGORIES = [
   { name:'RPG', icon:'⚔️' }, { name:'Adventure', icon:'🗺️' }, { name:'Action', icon:'💥' },
-  { name:'Exploration', icon:'🧭' }, { name:'Horror', icon:'👻' }, { name:'Collections', icon:'🎁' },
+  { name:'Exploration', icon:'🧭' }, { name:'Horror', icon:'👻' }, { name:'Roleplay', icon:'🎭' }, { name:'Survival', icon:'🔥' }, { name:'Racing', icon:'🏎️' }, { name:'Collections', icon:'🎁' },
 ];
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { GAMES, CATEGORIES };
