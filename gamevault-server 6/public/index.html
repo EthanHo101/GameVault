@@ -5157,15 +5157,18 @@ const Game3D = (() => {
   function startTC() {
     const root = $('g3d');
     if (!tcAllowed()) return fail('🔒 The Training Center is for Helpers+ and people with a training request. Type /training in chat to learn more.');
-    const renderer = new T.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    // phones / tablets get a lighter version: no shadows, lower resolution, fewer lights and props
+    const LOW = !!((window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window);
+    const renderer = new T.WebGLRenderer({ antialias:!LOW, powerPreference:'high-performance' });
+    let pixR = LOW ? Math.min(devicePixelRatio, 1.25) : Math.min(devicePixelRatio, 2);
+    renderer.setPixelRatio(pixR); renderer.shadowMap.enabled = !LOW; renderer.shadowMap.type = T.PCFSoftShadowMap;
     renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
     const scene = new T.Scene(); scene.background = new T.Color(0x050608); scene.fog = new T.Fog(0x050608, 55, 130);
     const camera = new T.PerspectiveCamera(60, 16 / 9, 0.1, 300);
     const H = 6;                                    // ceiling height
-    scene.add(new T.HemisphereLight(0xb8c2d6, 0x0a0b0e, 0.42));
+    scene.add(new T.HemisphereLight(0xb8c2d6, 0x0a0b0e, LOW ? 0.75 : 0.42));
     const sun = new T.DirectionalLight(0xfff1e0, 0.55); sun.position.set(8, 40, 14); sun.castShadow = true; sun.shadow.bias = -0.0004;
-    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left:-46, right:46, top:36, bottom:-36, near:1, far:90 }); scene.add(sun);
+    sun.shadow.mapSize.set(LOW ? 512 : 2048, LOW ? 512 : 2048); Object.assign(sun.shadow.camera, { left:-46, right:46, top:36, bottom:-36, near:1, far:90 }); scene.add(sun);
 
     root.innerHTML = `<div class="tc-hud">
       <div class="tc-tl"><b>GAMEVAULT<span>™</span> TRAINING CENTER</b><span id="tcArea">Lobby</span></div>
@@ -5248,7 +5251,7 @@ const Game3D = (() => {
     /* ── shell: floor, ceiling with light panels, outer walls, windows ── */
     const floor = new T.Mesh(new T.PlaneGeometry(84, 64), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
     const ceil = new T.Mesh(new T.PlaneGeometry(84, 64), sm(0x0b0c10, { roughness:0.9 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
-    for (let x = -36; x <= 36; x += 8) for (let z = -26; z <= 26; z += 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
+    for (let x = -36; x <= 36; x += LOW ? 16 : 8) for (let z = -26; z <= 26; z += LOW ? 16 : 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
     wall(-42, -32, 42, -32); wall(-42, 32, 42, 32); wall(-42, -32, -42, 32); wall(42, -32, 42, 32);
     // a violet accent line along the top of every outer wall
     for (const [w, d, x, z] of [[84, 0.06, 0, -31.76], [84, 0.06, 0, 31.76], [0.06, 64, -41.76, 0], [0.06, 64, 41.76, 0]]) { const l = new T.Mesh(box(w, 0.05, d), new T.MeshBasicMaterial({ color:0x6d28d9 })); l.position.set(x, H - 0.3, z); scene.add(l); }
@@ -5287,7 +5290,7 @@ const Game3D = (() => {
     function plant(x, z, s = 1) {
       scene.add(mesh(new T.CylinderGeometry(0.38 * s, 0.3 * s, 0.75 * s, 20), blackM, x, 0.38 * s, z));
       const leafM = sm(0x1f5136, { roughness:0.8 });
-      for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, l = mesh(new T.SphereGeometry(0.22 * s, 10, 8), leafM, x + Math.cos(a) * 0.18 * s, (0.95 + (i % 3) * 0.22) * s, z + Math.sin(a) * 0.18 * s); l.scale.set(0.7, 1.4, 0.7); scene.add(l); }
+      for (let i = 0, nL = LOW ? 4 : 9; i < nL; i++) { const a = i / nL * Math.PI * 2, l = mesh(new T.SphereGeometry(0.22 * s, LOW ? 6 : 10, LOW ? 5 : 8), leafM, x + Math.cos(a) * 0.18 * s, (0.95 + (i % 3) * 0.22) * s, z + Math.sin(a) * 0.18 * s); l.scale.set(0.7, 1.4, 0.7); scene.add(l); }
       solid(x - 0.42 * s, x + 0.42 * s, z - 0.42 * s, z + 0.42 * s, 1.2);
     }
     for (const [x, z] of [[-15, 30.5], [15, 30.5], [-15, 14.5], [15, 14.5], [-40.5, 30.5], [40.5, 30.5], [21.5, -30.5], [-16.5, -30.5], [16.5, 16.5]]) plant(x, z);
@@ -5308,8 +5311,8 @@ const Game3D = (() => {
       for (const side of [-1, 1]) {
         for (let k = 0; k < 6; k++) {
           const x = side * (1.6 + k * 1.3);
-          addBox(0.9, 0.12, 0.8, seatM, x, 0.48, z); addBox(0.9, 0.7, 0.1, seatM, x, 0.85, z + 0.38); addBox(0.92, 0.08, 0.04, seatAccM, x, 1.18, z + 0.38, false);
-          addBox(0.06, 0.45, 0.06, blackM, x - 0.38, 0.22, z - 0.3, false); addBox(0.06, 0.45, 0.06, blackM, x + 0.38, 0.22, z - 0.3, false);
+          addBox(0.9, 0.12, 0.8, seatM, x, 0.48, z); addBox(0.9, 0.7, 0.1, seatM, x, 0.85, z + 0.38);
+          if (!LOW) { addBox(0.92, 0.08, 0.04, seatAccM, x, 1.18, z + 0.38, false); addBox(0.06, 0.45, 0.06, blackM, x - 0.38, 0.22, z - 0.3, false); addBox(0.06, 0.45, 0.06, blackM, x + 0.38, 0.22, z - 0.3, false); }
         }
         walls.push({ x1:side < 0 ? -9.1 : 1, x2:side < 0 ? -1 : 9.1, z1:z - 0.45, z2:z + 0.5, h:1.2 });
       }
@@ -5359,7 +5362,7 @@ const Game3D = (() => {
       plant(41, z1 + 1.2, 0.8);
       const sign = label(`INTERVIEW ROOM ${name}`, RX - 0.22, 3.6, zc, 4.6, 0.9, '#f5f5f4', 'rgba(8,9,12,.98)', -Math.PI / 2);
       roomBits[name] = { door, frame, gate, sign, zc, open:0 };
-      const lamp = new T.PointLight(0xffe2b8, 1.1, 18, 1.6); lamp.position.set(33, H - 0.6, zc); scene.add(lamp);
+      if (!LOW) { const lamp = new T.PointLight(0xffe2b8, 1.1, 18, 1.6); lamp.position.set(33, H - 0.6, zc); scene.add(lamp); }
       const lp = new T.Mesh(new T.PlaneGeometry(4, 0.5), panelM); lp.rotation.x = Math.PI / 2; lp.position.set(33, H - 0.03, zc); scene.add(lp);
     }
     wall(RX, -32, RX, -28); wall(RX, 14, RX, 32); wall(RX, 14, 42, 14);
@@ -5381,7 +5384,7 @@ const Game3D = (() => {
       const len = Math.hypot(x2 - x1, z2 - z1), cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, ang = Math.atan2(x2 - x1, z2 - z1);
       const top = mesh(box(0.08, 0.08, len), goldM, cx, 1.05, cz); top.rotation.y = ang; scene.add(top);
       const mid = mesh(box(0.04, 0.04, len), blackM, cx, 0.55, cz); mid.rotation.y = ang; scene.add(mid);
-      const n = Math.max(2, Math.round(len / 2)); for (let i = 0; i <= n; i++) scene.add(mesh(box(0.07, 1.05, 0.07), blackM, x1 + (x2 - x1) * i / n, 0.52, z1 + (z2 - z1) * i / n));
+      const n = Math.max(2, Math.round(len / (LOW ? 5 : 2))); for (let i = 0; i <= n; i++) scene.add(mesh(box(0.07, 1.05, 0.07), blackM, x1 + (x2 - x1) * i / n, 0.52, z1 + (z2 - z1) * i / n));
       walls.push({ x1:Math.min(x1, x2) - 0.15, x2:Math.max(x1, x2) + 0.15, z1:Math.min(z1, z2) - 0.15, z2:Math.max(z1, z2) + 0.15, h:1.1 });
     }
     rail(PX2, PZ1, PX2, -9.3); rail(PX2, -4.7, PX2, PZ2); rail(PX1, PZ2, PX2, PZ2); rail(PX1, PZ1, PX2, PZ1);
@@ -5389,7 +5392,7 @@ const Game3D = (() => {
 
     /* ── lights ── */
     for (const [x, z, c, i, d] of [[0, 22, 0xffe7c2, 0.9, 30], [0, -2, 0xf4f1ff, 1.0, 32], [-29, -7, 0xe6fff0, 0.85, 30]]) { const p = new T.PointLight(c, i, d, 2); p.position.set(x, H - 0.4, z); scene.add(p); }
-    const stageSpot = new T.SpotLight(0xffffff, 0.9, 22, 0.5, 0.6, 1.5); stageSpot.position.set(0, H - 0.3, -2); stageSpot.target.position.set(0, 0, -8.5); scene.add(stageSpot, stageSpot.target);
+    if (!LOW) { const stageSpot = new T.SpotLight(0xffffff, 0.9, 22, 0.5, 0.6, 1.5); stageSpot.position.set(0, H - 0.3, -2); stageSpot.target.position.set(0, 0, -8.5); scene.add(stageSpot, stageSpot.target); }
 
     /* ── characters ── */
     const hx = v => typeof v === 'number' ? v : parseInt(String(v).slice(1), 16);
@@ -5595,7 +5598,7 @@ const Game3D = (() => {
     canvas.addEventListener('touchend', e => { if (!e.targetTouches.length) tch = null; }, { passive:true });
     canvas.addEventListener('touchmove', e => { const t = e.targetTouches[0]; if (!tch || !t) return; yaw -= (t.clientX - tch.x) * 0.006; pitch = clamp(pitch + (t.clientY - tch.y) * 0.004, -0.35, 1.2); tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
     // phones / tablets: on-screen joystick + buttons
-    const touchUI = (window.matchMedia && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
+    const touchUI = LOW;
     root.classList.toggle('tc-mobile', !!touchUI);
     const joy = { on:false, x:0, y:0, id:null }, runT = { on:false };
     if (touchUI) {
@@ -5642,7 +5645,7 @@ const Game3D = (() => {
     function help(show) { el('tcHelp').hidden = show === undefined ? !el('tcHelp').hidden : !show; }
 
     /* ── loop ── */
-    let clock = 0, last = performance.now(), posT = 0, boardT = 99;
+    let clock = 0, last = performance.now(), posT = 0, boardT = 99, tagT = 0, fpsT = 0, fpsN = 0;
     const camTarget = new T.Vector3(), look = new T.Vector3();
     function frame(now) {
       G.raf = requestAnimationFrame(frame);
@@ -5722,7 +5725,12 @@ const Game3D = (() => {
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
       boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); refreshLooks(); }
       posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
-      drawTags();
+      tagT += dt; if (tagT > (LOW ? 0.066 : 0.033)) { tagT = 0; drawTags(); }
+      // adaptive resolution: if the device can't keep up, render fewer pixels
+      fpsT += dt; fpsN++;
+      if (fpsT > 1.5) { const fps = fpsN / fpsT; fpsT = 0; fpsN = 0;
+        if (fps < 40 && pixR > 0.6) { pixR = Math.max(0.6, pixR - 0.15); renderer.setPixelRatio(pixR); onResize(); }
+        else if (fps > 57 && pixR < (LOW ? 1.25 : Math.min(devicePixelRatio, 2)) - 0.01) { pixR = Math.min(LOW ? 1.25 : Math.min(devicePixelRatio, 2), pixR + 0.1); renderer.setPixelRatio(pixR); onResize(); } }
       renderer.render(scene, camera);
     }
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
