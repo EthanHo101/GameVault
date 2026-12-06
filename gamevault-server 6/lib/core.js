@@ -700,7 +700,7 @@
       if (key(s.hostName) === key(w.acct.name)) return E('You\'re the host of that session.');
       if (!t) return E('There\'s no training for your rank in that session.');
       if (w.acct.rank !== t.need) return E(`${t.label} sessions are for ${RANKS[t.need].label}s.`);
-      if (s.trainees[w.acct.name]) return OK('You\'re already in this session.', { client:{ trPanel:true } });
+      if (s.trainees[w.acct.name]) return OK('You\'re already in this session. Taking you to the Training Center…', { client:{ trPanel:true, training:true } });
       const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session.');
       let req = Object.values(trList(db)).find(r => r.type === ty && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
       if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
@@ -708,7 +708,7 @@
       if (s.type === 'all') req.room = ALL_ROOMS[ty];
       s.trainees[w.acct.name] = { joinedAt:now(), req:req.id, type:ty };
       notify(db, s.hostName, '🙋', `${w.acct.name} joined your ${t.label} session.`);
-      return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session!`, { icon:t.emoji, client:{ trPanel:true } });
+      return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session! Taking you to the Training Center…`, { icon:t.emoji, client:{ trPanel:true, training:true } });
     }
     function sessOwn(db, w) {
       const s = w.acct && liveSessionOf(db, w.acct.name);
