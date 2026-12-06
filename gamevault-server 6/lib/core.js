@@ -64,6 +64,7 @@
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
+    { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
     { n:'mgmt',     lvl:0.3, a:'<name> <hos|sm|cm|mt> [on|off]', d:'Give or remove a management role (Head of Staff can give sm, cm, mt)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
@@ -307,6 +308,7 @@
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
         case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
+        case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
         case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <hos|sm|cm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
@@ -892,9 +894,35 @@
       if (want) chatPush(db, { type:'system', text:`${M2.icon} ${a.name} is now ${M2.label}.` });
       return OK(`${M2.icon} ${a.name} ${want ? 'is now' : 'is no longer'} ${M2.label}.`, { icon:M2.icon });
     }
+    /* ── statuses: a little tag next to someone's name, given by Management+ ── */
+    const STATUSES = {
+      vip:'⭐ VIP', mvp:'🏆 MVP', og:'🧡 OG', builder:'🧱 Builder', artist:'🎨 Artist', eventwinner:'🎉 Event Winner',
+      champion:'👑 Champion', creator:'🎬 Creator', supporter:'💜 Supporter', bughunter:'🐞 Bug Hunter',
+    };
+    const canGiveStatus = w => !!w.acct && (mgmtOf(w.acct).length > 0 || w.lvl >= 2);
+    function setStatus(db, w, name, status) {
+      if (!canGiveStatus(w)) return E('Only Management and Admins+ can give statuses.');
+      const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
+      if (a !== w.acct && lvlOf(a.rank) > w.lvl && w.lvl < 5) return E(`${a.name} is ranked above you.`);
+      let raw = String(status || '').trim();
+      if (!raw || /^(clear|none|remove|off|reset)$/i.test(raw)) {
+        if (!a.badge) return E(`${a.name} doesn't have a status.`);
+        const old = a.badge.text; delete a.badge;
+        log(db, w, '🏷️', `Removed the status <strong>${esc(old)}</strong> from <strong>${esc(a.name)}</strong>.`, 'rank');
+        return OK(`🏷️ Removed ${a.name}'s status.`, { icon:'🏷️' });
+      }
+      const text = STATUSES[raw.toLowerCase().replace(/[\s_-]/g, '')] || raw.replace(/[<>]/g, '').replace(/\s+/g, ' ').slice(0, 24);
+      if (!text.trim()) return E('Write a status first.');
+      if (/(owner|admin|moderator|\bmod\b|staff|management|helper)/i.test(text) && !STATUSES[raw.toLowerCase()]) return E('Statuses can\'t look like a staff rank. Use /rank or /mgmt for that.');
+      a.badge = { text, by:w.acct.name, at:now() };
+      log(db, w, '🏷️', `Gave <strong>${esc(a.name)}</strong> the status <strong>${esc(text)}</strong>.`, 'rank');
+      notify(db, a.name, '🏷️', `${w.acct.name} gave you the status “${text}”. It shows next to your name.`);
+      return OK(`🏷️ ${a.name} now has the status “${text}”.`, { icon:'🏷️' });
+    }
     const NOTE_KINDS = { note:'📝', promo:'⬆️', demote:'⬇️', concern:'⚠️', idea:'💡' };
     Object.assign(ops, {
       setMgmt(db, actor, { name, role, on }) { return setMgmt(db, who(db, actor), name, role, on); },
+      setStatus(db, actor, { name, status }) { return setStatus(db, who(db, actor), name, status); },
       mgmtNote(db, actor, { kind, text, about }) {
         const w = who(db, actor); if (!isMgmt(w)) return E('Management only.');
         text = String(text || '').trim().slice(0, 600); if (!text) return E('Write something first.');
@@ -930,10 +958,10 @@
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
@@ -949,7 +977,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, mgmtRoles:MGMT, sessRoles:SROLES,
+        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
