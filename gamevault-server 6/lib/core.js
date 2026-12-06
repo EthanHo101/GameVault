@@ -328,6 +328,7 @@
       avatar(db, actor, { av }) {
         const w = who(db, actor); if (!w.acct) return E(needAcct(w));
         const clean = {}; for (const k of Object.keys(AV_OPTS)) clean[k] = AV_OPTS[k].includes(av && av[k]) ? av[k] : AV_DEFAULT[k];
+        if (av && av.uniform && lvlOf(w.acct.rank) >= 0.3) clean.uniform = true;   // staff uniform: Helper and up can choose to wear it
         w.acct.avatar = clean; return OK('Avatar saved. Your hero will look like this in every world.', { icon:'🎨' });
       },
       notifRead(db, actor, { id }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); w.acct.notifs.forEach(n => { if (!id || n.id === id) n.read = true; }); return { ok:true }; },
