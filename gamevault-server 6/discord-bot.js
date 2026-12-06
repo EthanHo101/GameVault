@@ -870,6 +870,8 @@ i => reply(i, `🏓 Pong! ${Math.round(i.client.ws.ping)} ms · online for ${fmt
 /* Dyno (moderation), Appy (applications) and Tickety (tickets) handle these, so they're switched off here */
 /* ── staff training: Trial (Helper → Trial Moderator), Ride Along (Trial Moderator → Moderator), optional Admin Training (Head Moderator → Admin)
    Panel in #training-request, or /request-training. Requests go to #training-requests (Head Moderators+, or Superadmins+ for Admin Training). */
+// every new training request pings the host rank AND @Management Team
+function trPings(g, hostRole) { return [roleByWord(g, hostRole), roleByWord(g, 'Management Team')].filter((r, k, a) => r && a.findIndex(x => x && x.id === r.id) === k); }
 const TRAINING = {
   trial:     { label:'Trial',          emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+' },
   ridealong: { label:'Ride Along',     emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate' },
@@ -935,12 +937,12 @@ async function onTraining(i) {
     if (!out) return reply(i, '❌ Staff haven\'t set up #training-requests yet. Ask a Head Moderator.');
     DB.trNext = (DB.trNext || 0) + 1; const id = DB.trNext;
     const r = (DB.training ||= {})[id] = { id, type:a, user:i.user.id, at:Date.now(), status:'open', avail:f('avail'), ready:f('ready'), notes:f('notes') };
-    const head = roleByWord(i.guild, t.hostRole);
+    const pings = trPings(i.guild, t.hostRole);
     const e = emb(`${t.emoji} ${t.label} request #${id}`, `${i.user} (**${t.from}**) wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}`, BLUE)
       .addFields({ name:'🕒 Free', value:r.avail.slice(0, 1000) || '-' }, { name:'💬 Why they\'re ready', value:r.ready.slice(0, 1000) || '-' })
       .setThumbnail(i.user.displayAvatarURL()).setFooter({ text:`${t.hostName} can accept` });
     if (r.notes) e.addFields({ name:'📝 Notes', value:r.notes.slice(0, 1000) });
-    const m = await out.send({ content:head ? `${head}` : undefined, embeds:[e], components:[trButtons(id, 'open')], allowedMentions:{ roles:head ? [head.id] : [] } });
+    const m = await out.send({ content:pings.length ? pings.join(' ') : undefined, embeds:[e], components:[trButtons(id, 'open')], allowedMentions:{ roles:pings.map(r => r.id) } });
     r.ch = m.channel.id; r.msg = m.id; save();
     return reply(i, `✅ Your ${t.label} request was sent! A ${t.hostName} will message you to set a time.`);
   }
@@ -1017,8 +1019,8 @@ async function trSync(evt, r) {
   let m = r.msg ? await trMessage(g, r) : null;
   if (!m) {
     const out = chanByWord(g, 'training-requests'); if (!out) return;
-    const host = roleByWord(g, st.hostRole);
-    m = await out.send({ content:host ? `${host}` : undefined, embeds:[trEmbed(g, r)], components:comps, allowedMentions:{ roles:host ? [host.id] : [] } }).catch(() => null);
+    const pings = trPings(g, st.hostRole);
+    m = await out.send({ content:pings.length ? pings.join(' ') : undefined, embeds:[trEmbed(g, r)], components:comps, allowedMentions:{ roles:pings.map(x => x.id) } }).catch(() => null);
     if (m) { r.ch = m.channel.id; r.msg = m.id; HOOKS.persist(); }
   } else await m.edit({ embeds:[trEmbed(g, r)], components:comps }).catch(() => {});
   const u = r.discordId && await BOT_CLIENT.users.fetch(r.discordId).catch(() => null);
