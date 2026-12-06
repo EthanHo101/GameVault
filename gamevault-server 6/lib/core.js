@@ -846,7 +846,10 @@
       if (init.gamevaultFixed && init.gamevaultPassword) { gv.pass = opt.hashPass(gv.name, init.gamevaultPassword); gv.tempPass = false; gv.fixedPass = true; }
       else delete gv.fixedPass;
       const ethanNew = !db.accounts[key('EthanH2905')];
-      ensure('EthanH2905', { rank:'owner', locked:true, ...(ethanNew && init.ethanPassword ? { tempPass:true } : {}) }, ethanNew ? init.ethanPassword : null);
+      const eth = ensure('EthanH2905', { rank:'owner', locked:true, ...(ethanNew && init.ethanPassword && !init.ethanFixed ? { tempPass:true } : {}) }, ethanNew ? init.ethanPassword : null);
+      // EthanH2905's password can be pinned the same way (ETHAN_PASSWORD).
+      if (init.ethanFixed && init.ethanPassword) { eth.pass = opt.hashPass(eth.name, init.ethanPassword); eth.tempPass = false; eth.fixedPass = true; }
+      else delete eth.fixedPass;
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
     return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, linkCode, siteNameFor, TR_TYPES };
