@@ -992,7 +992,7 @@ async function onTraining(i) {
 /* ── website sync: when the bot runs inside the GameVault server (Render), training and /link are shared with the site ── */
 const SITE_TR = { trial:{ need:2, to:'Trial Moderator', hostRole:'Head Moderator' }, ridealong:{ need:3, to:'Moderator', hostRole:'Head Moderator' }, admin:{ need:5, to:'Admin', hostRole:'Superadmin' } };
 const siteAcct = id => HOOKS && Object.values(HOOKS.db.accounts).find(a => a.discordId === String(id)) || null;
-const SITE_LVL = { member:0, helper:0.3, trialmod:0.6, mod:1, admin:2, superadmin:3, coowner:4, owner:5 };
+const SITE_LVL = { member:0, helper:0.3, trialmod:0.6, mod:1, headmod:1.5, admin:2, superadmin:3, coowner:4, owner:5 };
 function sharedActor(i) {
   const a = siteAcct(i.user.id);
   return { name:a ? a.name : null, label:a ? a.name : (i.member && i.member.displayName) || i.user.username, siteLvl:a && a.status === 'active' ? SITE_LVL[a.rank] || 0 : 0, dLvl:levelOf(i.member), discordId:i.user.id, discordTag:i.user.username };
@@ -1047,10 +1047,10 @@ const SEC_NAMES = { intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:
 async function sessSync(evt, s) {
   const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
   const out = chanByWord(g, 'training-requests'); if (!out) return;
-  const t = TRAINING[s.type], names = Object.keys(s.trainees || {});
+  const t = s.type === 'all' ? { emoji:'🎓', label:'All Training' } : TRAINING[s.type], names = Object.keys(s.trainees || {});
   if (evt === 'session_start') {
-    const st = SITE_TR[s.type], need = RANKS.find(x => x.lvl === st.need), role = need && roleByWord(g, need.word);
-    const e = emb(`${t.emoji} ${t.label} session #${s.id} is live!`, `**${s.hostName}** is hosting a **${t.label}** ${s.mode === 'group' ? 'group session' : '1-on-1'} on the website right now.` +
+    const st = s.type === 'all' ? SITE_TR.trial : SITE_TR[s.type], need = RANKS.find(x => x.lvl === st.need), role = s.type === 'all' ? null : need && roleByWord(g, need.word);
+    const e = emb(`${t.emoji} ${t.label} session #${s.id} is live!`, `**${s.hostName}** is hosting a **${t.label}** ${s.mode === 'group' ? 'group session' : '1-on-1'} on the website right now.${s.type === 'all' ? '\nRooms: **A** Trial · **B** Ride Along · **C** Admin. Helpers, Trial Moderators and Head Moderators can join.' : ''}` +
       (s.mode === 'group' ? `\n\n**Want to join?** Sign in on the website and type \`/training join\` in the chat.` : names.length ? `\nTrainee: **${names.join(', ')}**` : '') +
       `\n\n**Sections:** ${Object.values(SEC_NAMES).join(' · ')}`, BLUE);
     return out.send({ content:s.mode === 'group' && role ? `${role}` : undefined, embeds:[e], allowedMentions:{ roles:s.mode === 'group' && role ? [role.id] : [] } }).catch(() => {});
@@ -1088,6 +1088,53 @@ i => {
   const { code, linkedTo } = HOOKS.core.linkCode(HOOKS.db, i.user.id, i.user.username); HOOKS.persist();
   return reply(i, `🔗 Your code: **${code}** (works for 10 minutes)\n\nOn ${SITE}, open the chat and type:\n\`/link ${code}\`${linkedTo ? `\n\nYou're currently linked to **${linkedTo}**; using a new code moves the link.` : ''}`);
 });
+
+/* ── live training sessions from Discord (shared with the website) ── */
+const TYPE_CHOICES = [{ name:'ALL TRAINING (Trial, Ride Along and Admin rooms)', value:'all' }, { name:'Trial (Helper → Trial Moderator)', value:'trial' }, { name:'Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'Admin Training (Head Moderator → Admin)', value:'admin' }];
+const SEC_CHOICES = [{ name:'👋 Introduction', value:'intro' }, { name:'📝 Rules quiz', value:'quiz' }, { name:'🎯 Practice yard', value:'practice' }, { name:'🧭 Situations', value:'situations' }, { name:'🎤 Interview', value:'interview' }];
+function siteRun(i, op, args) {
+  if (!HOOKS) return { err:'This works when the bot runs on the GameVault website server.' };
+  const name = siteAcct(i.user.id) && siteAcct(i.user.id).name;
+  if (!name) return { err:'Link your website account first: use `/link` here, then type the code in the site chat.' };
+  const r = HOOKS.core.run(HOOKS.db, { name }, op, args || {}); HOOKS.persist(); return r;
+}
+const siteOut = r => r.err ? '❌ ' + r.err : r.reply ? r.reply : r.msg || '✅ Done.';
+cmd(LV.head, new SlashCommandBuilder().setName('training-host').setDescription('Host a live training session on the website')
+  .addStringOption(o => o.setName('type').setDescription('Group session for this training type').addChoices(...TYPE_CHOICES))
+  .addIntegerOption(o => o.setName('request').setDescription('Or: a request number for a 1-on-1')),
+i => {
+  const type = i.options.getString('type'), req = i.options.getInteger('request');
+  if (!type && !req) return reply(i, 'Pick a **type** for a group session, or a **request** number for a 1-on-1.');
+  return reply(i, siteOut(siteRun(i, 'trainingHost', { ref:req ? '#' + req : type })) + `\n\nRun it from the website's training panel, or here with \`/training-section\`, \`/training-grade\` and \`/training-cancel\`.`);
+});
+cmd(LV.helper, new SlashCommandBuilder().setName('training-join').setDescription('Join the live training session for your rank'),
+i => reply(i, siteOut(siteRun(i, 'trainingJoin', {})) + `\n\nOpen ${SITE} and type \`/training panel\` in the chat to answer the quiz.`));
+cmd(LV.head, new SlashCommandBuilder().setName('training-section').setDescription('Start or end a section of the session you are hosting')
+  .addStringOption(o => o.setName('section').setDescription('Section').setRequired(true).addChoices(...SEC_CHOICES))
+  .addStringOption(o => o.setName('action').setDescription('Start or end').setRequired(true).addChoices({ name:'Start', value:'start' }, { name:'End', value:'end' })),
+i => reply(i, siteOut(siteRun(i, 'trainingSection', { section:i.options.getString('section'), start:i.options.getString('action') === 'start' }))));
+cmd(LV.head, new SlashCommandBuilder().setName('training-grade').setDescription('Grade a trainee in the session you are hosting')
+  .addUserOption(o => o.setName('member').setDescription('Trainee (linked account)').setRequired(true))
+  .addStringOption(o => o.setName('result').setDescription('Result').setRequired(true).addChoices({ name:'🎉 Pass', value:'pass' }, { name:'📝 Not yet', value:'fail' }))
+  .addStringOption(o => o.setName('feedback').setDescription('Feedback for them').setMaxLength(400)),
+i => {
+  const t = siteAcct(i.options.getUser('member').id);
+  if (!t) return reply(i, '❌ That member hasn\'t linked their website account (`/link`). Grade them on the website instead.');
+  return reply(i, siteOut(siteRun(i, 'trainingGrade', { results:[{ name:t.name, result:i.options.getString('result'), feedback:i.options.getString('feedback') || '' }] })));
+});
+cmd(LV.helper, new SlashCommandBuilder().setName('training-cancel').setDescription('Cancel the session you host (or leave the one you joined)'),
+i => reply(i, siteOut(siteRun(i, 'trainingCancelSession', {}))));
+cmd(0, new SlashCommandBuilder().setName('training-status').setDescription('Live training sessions and waiting requests'),
+i => {
+  if (!HOOKS) return reply(i, 'This works when the bot runs on the GameVault website server.');
+  const db = HOOKS.db, live = Object.values(db.sessions || {}).filter(x => x.status === 'live' || x.status === 'grading'), wait = Object.values(db.training || {}).filter(r => r.status === 'open' || r.status === 'accepted');
+  const e = emb('🎓 Training status', (live.length ? '**Live sessions**\n' + live.map(x => `${(TRAINING[x.type] || { emoji:'🎓' }).emoji} #${x.id} **${(TRAINING[x.type] || { label:'All Training' }).label}** · host **${x.hostName}** · ${Object.keys(x.trainees).length} trainee(s)${x.section ? ` · now ${SEC_NAMES[x.section]}` : ''}`).join('\n') : '*No live sessions.*') +
+    '\n\n' + (wait.length ? '**Requests**\n' + wait.slice(0, 15).map(r => `${TRAINING[r.type].emoji} #${r.id} ${r.user || r.discordTag} · ${r.status === 'accepted' ? `with ${r.trainer} (Room ${r.room})` : 'waiting'}`).join('\n') : '*No requests waiting.*'), BLUE);
+  return reply(i, { embeds:[e] });
+});
+cmd(LV.helper, new SlashCommandBuilder().setName('staffchat').setDescription('Send a message to the website staff chat')
+  .addStringOption(o => o.setName('message').setDescription('Message').setRequired(true).setMaxLength(500)),
+i => { const r = siteRun(i, 'staffChat', { text:i.options.getString('message') }); return reply(i, r.err ? '❌ ' + r.err : '🛡️ Sent to the website staff chat.'); });
 
 const HANDLED_BY_OTHER_BOTS = new Set(["warn", "warnings", "unwarn", "timeout", "untimeout", "kick", "ban", "unban", "purge", "slowmode", "lock", "unlock", "lockdown", "note", "notes", "history", "case", "reason", "nick", "restrict", "clearwarnings", "modstats", "voicekick", "role", "report", "appeal", "apply", "userinfo", "serverinfo", "avatar", "afk", "announce", "poll", "remind", "8ball", "coinflip", "roll"]);
 for (let k = C.length - 1; k >= 0; k--) if (HANDLED_BY_OTHER_BOTS.has(C[k].data.name)) C.splice(k, 1);
