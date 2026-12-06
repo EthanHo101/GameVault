@@ -21,11 +21,16 @@ const PURPLE = 0x7C3AED, GREEN = 0x2ECC71, RED = 0xE74C3C, ORANGE = 0xF39C12, BL
 /* ── storage (data.json, safe writes) ── */
 const DATA_FILE = path.join(process.env.DATA_DIR || __dirname, 'bot-data.json');
 const blank = () => ({ cases:[], nextCase:1, notes:{}, duty:{}, loa:{}, reports:{}, apps:{}, xp:{}, lastXp:{} });
+// HOOKS is set when the bot runs inside the GameVault website server (Render): then its data lives in the site's
+// database (so the cloud save keeps it) and training / /link are shared with the website.
+const HOOKS = global.GV_HOOKS || null;
+let BOT_CLIENT = null;
 let DB = blank();
-try { DB = Object.assign(blank(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (_) {}
+if (HOOKS) DB = HOOKS.db.bot = Object.assign(blank(), HOOKS.db.bot || {});
+else try { DB = Object.assign(blank(), JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'))); } catch (_) {}
 let saveT = null;
-const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { const t = DATA_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(DB, null, 1)); fs.renameSync(t, DATA_FILE); }, 500); };
-const flush = () => { clearTimeout(saveT); fs.writeFileSync(DATA_FILE, JSON.stringify(DB, null, 1)); };
+const save = HOOKS ? () => HOOKS.persist() : () => { clearTimeout(saveT); saveT = setTimeout(() => { const t = DATA_FILE + '.tmp'; fs.writeFileSync(t, JSON.stringify(DB, null, 1)); fs.renameSync(t, DATA_FILE); }, 500); };
+const flush = HOOKS ? () => HOOKS.persist() : () => { clearTimeout(saveT); fs.writeFileSync(DATA_FILE, JSON.stringify(DB, null, 1)); };
 
 /* ── ranks (match the builder) ── */
 const RANKS = [                     // low → high
@@ -466,6 +471,64 @@ async i => {
   reply(i, '✏️ Edited.');
 });
 
+/* ── /pingsay and /pingedit: like /say and /sayedit, but mentions really ping ── */
+function pingAllowed(i, text, extraRoles = [], extraUsers = [], everyone = false) {
+  const admin = levelOf(i.member) >= LV.admin;
+  const roles = [...new Set([...[...text.matchAll(/<@&(\d+)>/g)].map(m => m[1]), ...extraRoles])];
+  const users = [...new Set([...[...text.matchAll(/<@!?(\d+)>/g)].map(m => m[1]), ...extraUsers])];
+  const wantsAll = everyone || /@(everyone|here)\b/.test(text);
+  if ((roles.length || wantsAll) && !admin) return { err:'Only Admin+ can ping roles, @everyone or @here. You can still ping people.' };
+  return { allowedMentions:{ parse:wantsAll ? ['everyone'] : [], roles, users } };
+}
+cmd(LV.mod, new SlashCommandBuilder().setName('pingsay').setDescription('Post a message as the bot that PINGS the people/roles in it (logged)')
+  .addStringOption(o => o.setName('message').setDescription('Text. Type @someone or @role to ping them. \\n = new line').setRequired(true).setMaxLength(1900))
+  .addChannelOption(o => o.setName('channel').setDescription('Where (default: here)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+  .addRoleOption(o => o.setName('ping_role').setDescription('Also ping this role (Admin+)'))
+  .addUserOption(o => o.setName('ping_user').setDescription('Also ping this person'))
+  .addBooleanOption(o => o.setName('everyone').setDescription('Ping @everyone (Admin+)'))
+  .addStringOption(o => o.setName('title').setDescription('Add a title to post it as a fancy embed (pings go above it)').setMaxLength(256))
+  .addStringOption(o => o.setName('color').setDescription('Embed colour').addChoices(...Object.keys(COLORS).map(k => ({ name:k, value:k }))))
+  .addBooleanOption(o => o.setName('pin').setDescription('Pin it')),
+async i => {
+  const ch = i.options.getChannel('channel') || i.channel;
+  const text = i.options.getString('message').replace(/\\n/g, '\n');
+  const role = i.options.getRole('ping_role'), usr = i.options.getUser('ping_user'), all = !!i.options.getBoolean('everyone');
+  if (!ch.permissionsFor(i.member).has(PermissionFlagsBits.SendMessages)) return reply(i, 'You can\'t post in that channel yourself.');
+  const ok = pingAllowed(i, text, role ? [role.id] : [], usr ? [usr.id] : [], all); if (ok.err) return reply(i, ok.err);
+  const extra = [all ? '@everyone' : '', role ? `${role}` : '', usr ? `${usr}` : ''].filter(Boolean).join(' ');
+  const title = i.options.getString('title'), color = i.options.getString('color');
+  const payload = { allowedMentions:ok.allowedMentions };
+  if (title || color) {
+    const pings = [extra, ...text.match(/<@[!&]?\d+>|@everyone|@here/g) || []].filter(Boolean).join(' ');   // embeds can't ping, so pings go in the message above
+    const e = new EmbedBuilder().setColor(COLORS[color] || PURPLE).setDescription(text); if (title) e.setTitle(title);
+    payload.embeds = [e]; if (pings) payload.content = pings;
+  } else payload.content = (extra ? extra + ' ' : '') + text;
+  const sent = await ch.send(payload);
+  if (i.options.getBoolean('pin')) await sent.pin().catch(() => {});
+  const log = chanByWord(i.guild, 'mod-log'); if (log) log.send({ embeds:[emb('📣 /pingsay used', `${i.user} in ${ch} · [jump](${sent.url})\n> ${(extra + ' ' + text).trim().slice(0, 300)}`, GREY)], allowedMentions:{ parse:[] } }).catch(() => {});
+  reply(i, `✅ Posted in ${ch} with pings. [Jump](${sent.url}) · ID \`${sent.id}\` (use it with /pingedit)`);
+});
+cmd(LV.mod, new SlashCommandBuilder().setName('pingedit').setDescription('Edit a bot message; anyone newly @mentioned gets pinged')
+  .addStringOption(o => o.setName('message_id').setDescription('ID of the bot\'s message').setRequired(true))
+  .addStringOption(o => o.setName('text').setDescription('New text. Type @someone or @role to ping them. \\n = new line').setRequired(true).setMaxLength(1900))
+  .addChannelOption(o => o.setName('channel').setDescription('Where it is (default: here)').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)),
+async i => {
+  const ch = i.options.getChannel('channel') || i.channel;
+  const msg = await ch.messages.fetch(i.options.getString('message_id').replace(/\D/g, '')).catch(() => null);
+  if (!msg) return reply(i, 'Couldn\'t find that message in this channel. Pick the right channel.');
+  if (msg.author.id !== i.client.user.id) return reply(i, 'I can only edit my own messages.');
+  const text = i.options.getString('text').replace(/\\n/g, '\n');
+  const ok = pingAllowed(i, text); if (ok.err) return reply(i, ok.err);
+  const before = (msg.embeds[0] && msg.embeds[0].description || '') + ' ' + (msg.content || '');
+  if (msg.embeds.length) await msg.edit({ embeds:[EmbedBuilder.from(msg.embeds[0]).setDescription(text)], allowedMentions:ok.allowedMentions });
+  else await msg.edit({ content:text, allowedMentions:ok.allowedMentions });
+  // Discord never notifies people added by an edit, so newly mentioned people/roles get a short reply that pings them
+  const fresh = (text.match(/<@[!&]?\d+>|@everyone|@here/g) || []).filter(m => !before.includes(m));
+  if (fresh.length) await msg.reply({ content:`📣 Updated: ${[...new Set(fresh)].join(' ')}`, allowedMentions:{ ...ok.allowedMentions, repliedUser:false } }).catch(() => {});
+  const log = chanByWord(i.guild, 'mod-log'); if (log) log.send({ embeds:[emb('✏️ /pingedit used', `${i.user} in ${ch} · [jump](${msg.url})\n> ${text.slice(0, 300)}`, GREY)], allowedMentions:{ parse:[] } }).catch(() => {});
+  reply(i, fresh.length ? `✏️ Edited, and pinged ${fresh.length} new mention(s) in a reply.` : '✏️ Edited. (No new mentions to ping.)');
+});
+
 /* ── reports, appeals, applications (everyone) with staff buttons ── */
 function modal(id, title, fields) {
   const md = new ModalBuilder().setCustomId(id).setTitle(title);
@@ -805,8 +868,212 @@ cmd(0, new SlashCommandBuilder().setName('ping').setDescription('Bot speed and u
 i => reply(i, `🏓 Pong! ${Math.round(i.client.ws.ping)} ms · online for ${fmtDur(process.uptime() * 1000)}`, false));
 
 /* Dyno (moderation), Appy (applications) and Tickety (tickets) handle these, so they're switched off here */
+/* ── staff training: Trial (Helper → Trial Moderator), Ride Along (Trial Moderator → Moderator), optional Admin Training (Head Moderator → Admin)
+   Panel in #training-request, or /request-training. Requests go to #training-requests (Head Moderators+, or Superadmins+ for Admin Training). */
+const TRAINING = {
+  trial:     { label:'Trial',          emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+' },
+  ridealong: { label:'Ride Along',     emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate' },
+  admin:     { label:'Admin Training', emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
+};
+function trainingPanel() {
+  return {
+    embeds:[emb('🎓 Staff training', 'Ready for the next step? Request your training here.\n\n' +
+      `🎓 **Trial**: for **Helpers**. ${TRAINING.trial.what[0].toUpperCase() + TRAINING.trial.what.slice(1)}. Pass it to become a 🔰 **Trial Moderator**.\n\n` +
+      `🚓 **Ride Along**: for **Trial Moderators**. ${TRAINING.ridealong.what[0].toUpperCase() + TRAINING.ridealong.what.slice(1)}. Pass it to become a ⚔️ **Moderator**.\n\n` +
+      `🛡️ **Admin Training** *(optional)*: for **Head Moderators**. ${TRAINING.admin.what[0].toUpperCase() + TRAINING.admin.what.slice(1)}. Pass it to become a 🛡️ **Admin**. You don't need it: Head Moderators who do great work can also get noticed and promoted.\n\n` +
+      'Someone who runs that training will pick up your request and message you to set a time. You can also use `/request-training`.', BLUE)],
+    components:[new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('tr:open:trial').setLabel('Request a Trial').setEmoji('🎓').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('tr:open:ridealong').setLabel('Request a Ride Along').setEmoji('🚓').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('tr:open:admin').setLabel('Request Admin Training').setEmoji('🛡️').setStyle(ButtonStyle.Secondary))],
+  };
+}
+async function postTrainingPanel(g, force) {
+  const ch = chanByWord(g, 'training-request'); if (!ch) return null;
+  if (!force) {
+    const recent = await ch.messages.fetch({ limit:25 }).catch(() => null);
+    const old = recent && recent.find(m => m.author.id === g.client.user.id && m.components.some(r => r.components.some(c => (c.customId || '').startsWith('tr:open:'))));
+    if (old) { await old.edit(trainingPanel()).catch(() => {}); return null; }   // keep the existing panel up to date
+  }
+  return ch.send(trainingPanel());
+}
+function startTraining(i, type) {
+  const t = TRAINING[type]; if (!t) return reply(i, 'Unknown training type.');
+  const lvl = levelOf(i.member);
+  if (lvl !== t.need) return reply(i, `🔒 ${t.emoji} **${t.label}** requests are for **${t.from}s** only. You're **${rankName(lvl)}**.`);
+  const mine = HOOKS ? Object.values(HOOKS.db.training || {}).filter(r => r.discordId === i.user.id && r.type === type) : Object.values(DB.training ||= {}).filter(r => r.user === i.user.id && r.type === type);
+  if (mine.some(r => r.status === 'open' || r.status === 'accepted')) return reply(i, `⏳ You already have a ${t.label} request waiting. A ${t.hostName} will get back to you.`);
+  return i.showModal(modal(`tr_m:${type}`, `Request a ${t.label}`, [
+    ['avail', 'When are you free? (days, times, time zone)', false, true, 'e.g. Weekdays after 4pm EST'],
+    ['ready', `Why are you ready to be a ${t.to}?`, true],
+    ['notes', 'Anything else? (optional)', true, false],
+  ]));
+}
+cmd(0, new SlashCommandBuilder().setName('request-training').setDescription('Request a Trial, Ride Along or Admin Training')
+  .addStringOption(o => o.setName('type').setDescription('Which training').setRequired(true).addChoices({ name:'🎓 Trial (Helper → Trial Moderator)', value:'trial' }, { name:'🚓 Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'🛡️ Admin Training, optional (Head Moderator → Admin)', value:'admin' })),
+i => startTraining(i, i.options.getString('type')));
+cmd(LV.head, new SlashCommandBuilder().setName('trainingpanel').setDescription('Post the staff training panel in #training-request'),
+async i => { const m = await postTrainingPanel(i.guild, true); reply(i, m ? `Posted in ${m.channel}. ✅` : '❌ No #training-request channel found. Make a text channel called training-request (emoji in front is fine).'); });
+
+const trButtons = (id, stage) => new ActionRowBuilder().addComponents(...(stage === 'open'
+  ? [new ButtonBuilder().setCustomId(`tr:accept:${id}`).setLabel('Accept').setEmoji('✅').setStyle(ButtonStyle.Success),
+     new ButtonBuilder().setCustomId(`tr:deny:${id}`).setLabel('Deny').setEmoji('❌').setStyle(ButtonStyle.Danger)]
+  : [new ButtonBuilder().setCustomId(`tr:pass:${id}`).setLabel('Passed (promote)').setEmoji('🎉').setStyle(ButtonStyle.Success),
+     new ButtonBuilder().setCustomId(`tr:fail:${id}`).setLabel('Not yet').setEmoji('📝').setStyle(ButtonStyle.Secondary)]));
+async function trMessage(g, r) {
+  const ch = g.channels.cache.get(r.ch); if (!ch) return null;
+  return ch.messages.fetch(r.msg).catch(() => null);
+}
+async function onTraining(i) {
+  if (HOOKS) return onTrainingShared(i);
+  const f = k => { try { return i.fields.getTextInputValue(k); } catch (_) { return ''; } };
+  const [act, a, b] = i.customId.split(':');
+  if (act === 'tr' && a === 'open') return startTraining(i, b);
+  if (act === 'tr_m') {                                            // request form sent
+    const t = TRAINING[a]; if (!t) return;
+    const out = chanByWord(i.guild, 'training-requests');
+    if (!out) return reply(i, '❌ Staff haven\'t set up #training-requests yet. Ask a Head Moderator.');
+    DB.trNext = (DB.trNext || 0) + 1; const id = DB.trNext;
+    const r = (DB.training ||= {})[id] = { id, type:a, user:i.user.id, at:Date.now(), status:'open', avail:f('avail'), ready:f('ready'), notes:f('notes') };
+    const head = roleByWord(i.guild, t.hostRole);
+    const e = emb(`${t.emoji} ${t.label} request #${id}`, `${i.user} (**${t.from}**) wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}`, BLUE)
+      .addFields({ name:'🕒 Free', value:r.avail.slice(0, 1000) || '-' }, { name:'💬 Why they\'re ready', value:r.ready.slice(0, 1000) || '-' })
+      .setThumbnail(i.user.displayAvatarURL()).setFooter({ text:`${t.hostName} can accept` });
+    if (r.notes) e.addFields({ name:'📝 Notes', value:r.notes.slice(0, 1000) });
+    const m = await out.send({ content:head ? `${head}` : undefined, embeds:[e], components:[trButtons(id, 'open')], allowedMentions:{ roles:head ? [head.id] : [] } });
+    r.ch = m.channel.id; r.msg = m.id; save();
+    return reply(i, `✅ Your ${t.label} request was sent! A ${t.hostName} will message you to set a time.`);
+  }
+  if (act === 'tr_dm') {                                           // deny / not-yet reason sent
+    const r = (DB.training || {})[b]; if (!r) return reply(i, 'That request no longer exists.');
+    const t = TRAINING[r.type], why = f('why'), failed = a === 'fail';
+    r.status = failed ? 'failed' : 'denied'; r.doneAt = Date.now(); r.by = i.user.id; r.why = why; save();
+    const m = await trMessage(i.guild, r);
+    if (m) await m.edit({ embeds:[EmbedBuilder.from(m.embeds[0]).setColor(failed ? ORANGE : RED).addFields({ name:failed ? '📝 Not yet' : '❌ Denied', value:`By ${i.user}${why ? `\n> ${why.slice(0, 900)}` : ''}` })], components:[] }).catch(() => {});
+    const u = await i.client.users.fetch(r.user).catch(() => null);
+    if (u) dm(u, emb(failed ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`,
+      (failed ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (why ? `\n\n**Feedback:** ${why}` : '') + `\n\nYou can request again whenever you're ready.`, failed ? ORANGE : RED));
+    return reply(i, failed ? '📝 Marked as not passed. They got your feedback by DM.' : '❌ Denied. They got your reason by DM.');
+  }
+  if (act !== 'tr') return;
+  const r = (DB.training || {})[b]; if (!r) return reply(i, 'That request no longer exists.');
+  const t = TRAINING[r.type];
+  if (levelOf(i.member) < t.host) return reply(i, `🔒 Only ${t.hostName.replace('+', 's')} and above can handle ${t.label} requests.`);
+  if (a === 'accept') {
+    if (r.status !== 'open') return reply(i, 'Someone already picked this up.');
+    r.status = 'accepted'; r.trainer = i.user.id; r.acceptedAt = Date.now(); save();
+    await i.update({ embeds:[EmbedBuilder.from(i.message.embeds[0]).setColor(GREEN).addFields({ name:'✅ Accepted', value:`Trainer: ${i.user}` })], components:[trButtons(r.id, 'accepted')] });
+    const u = await i.client.users.fetch(r.user).catch(() => null);
+    if (u) dm(u, emb(`✅ ${t.label} accepted!`, `${i.user} will run your **${t.label}** and will message you to set a time. Good luck!`, GREEN));
+    return;
+  }
+  if (a === 'deny' || a === 'fail') {
+    if (a === 'deny' && r.status !== 'open') return reply(i, 'This request was already handled.');
+    if (a === 'fail' && r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
+    return i.showModal(modal(`tr_dm:${a}:${r.id}`, a === 'deny' ? 'Deny request' : 'Not passed yet', [['why', a === 'deny' ? 'Reason (sent to them)' : 'Feedback (sent to them)', true, false]]));
+  }
+  if (a === 'pass') {
+    if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
+    const m = await i.guild.members.fetch(r.user).catch(() => null); if (!m) return reply(i, 'They aren\'t in the server any more.');
+    if (levelOf(m) !== t.need) return reply(i, `They're **${rankName(levelOf(m))}** now, not ${t.from}, so I didn't change their rank.`);
+    const next = RANKS.find(x => x.word === t.to), role = roleByWord(i.guild, t.to);
+    if (!role) return reply(i, `❌ No **${t.to}** role found.`);
+    for (const x of RANKS) { const rr = roleByWord(i.guild, x.word); if (rr && m.roles.cache.has(rr.id)) await m.roles.remove(rr).catch(() => {}); }
+    await m.roles.add(role);
+    const staffRole = roleByWord(i.guild, 'Staff Team'); if (staffRole) await m.roles.add(staffRole).catch(() => {});
+    r.status = 'passed'; r.doneAt = Date.now(); r.by = i.user.id; save();
+    await i.update({ embeds:[EmbedBuilder.from(i.message.embeds[0]).setColor(GREEN).addFields({ name:'🎉 Passed', value:`Promoted to **${next.word}** by ${i.user}` })], components:[] });
+    const pc = chanByWord(i.guild, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${m} passed their **${t.label}** and is now **${next.word}**!\nTrainer: ${i.user}`, GREEN)] }).catch(() => {});
+    const sa = chanByWord(i.guild, 'staff-announcements'); if (sa) sa.send(`🎉 Congrats ${m} on passing your ${t.label} and becoming **${next.word}**!`).catch(() => {});
+    dm(m.user, emb(`🎉 You passed your ${t.label}!`, `You're now **${next.word}** in GameVault. Check #staff-handbook for your new duties.`, GREEN));
+  }
+}
+
+/* ── website sync: when the bot runs inside the GameVault server (Render), training and /link are shared with the site ── */
+const SITE_TR = { trial:{ need:2, to:'Trial Moderator', hostRole:'Head Moderator' }, ridealong:{ need:3, to:'Moderator', hostRole:'Head Moderator' }, admin:{ need:5, to:'Admin', hostRole:'Superadmin' } };
+const siteAcct = id => HOOKS && Object.values(HOOKS.db.accounts).find(a => a.discordId === String(id)) || null;
+const SITE_LVL = { member:0, helper:0.3, trialmod:0.6, mod:1, admin:2, superadmin:3, coowner:4, owner:5 };
+function sharedActor(i) {
+  const a = siteAcct(i.user.id);
+  return { name:a ? a.name : null, label:a ? a.name : (i.member && i.member.displayName) || i.user.username, siteLvl:a && a.status === 'active' ? SITE_LVL[a.rank] || 0 : 0, dLvl:levelOf(i.member), discordId:i.user.id, discordTag:i.user.username };
+}
+function trEmbed(g, r) {
+  const t = TRAINING[r.type], who = r.discordId ? `<@${r.discordId}>` : `**${r.user}**`;
+  const e = emb(`${t.emoji} ${t.label} request #${r.id}`, `${who}${r.user && r.discordId ? ` (site: **${r.user}**)` : ''} wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}\n*Requested on ${r.src === 'site' ? 'the website' : 'Discord'}.*`,
+    { open:BLUE, accepted:GREEN, passed:GREEN, failed:ORANGE, denied:RED, cancelled:GREY }[r.status] || BLUE)
+    .addFields({ name:'🕒 Free', value:(r.avail || '-').slice(0, 1000) }, { name:'💬 Why they\'re ready', value:(r.ready || '-').slice(0, 1000) })
+    .setFooter({ text:`${t.hostName} can accept · on the website: /training accept ${r.id}` });
+  if (r.notes) e.addFields({ name:'📝 Notes', value:r.notes.slice(0, 1000) });
+  if (r.trainer) e.addFields({ name:'✅ Accepted', value:`Trainer: **${r.trainer}** · Interview Room ${r.room} (Training Center)` });
+  if (r.status === 'passed') e.addFields({ name:'🎉 Passed', value:`By **${r.by}** · promoted to **${t.to}**` });
+  if (r.status === 'failed' || r.status === 'denied') e.addFields({ name:r.status === 'denied' ? '❌ Denied' : '📝 Not yet', value:`By **${r.by}**${r.why ? `\n> ${r.why.slice(0, 900)}` : ''}` });
+  if (r.status === 'cancelled') e.addFields({ name:'🚫 Cancelled', value:`By **${r.by}**` });
+  return e;
+}
+async function trSync(evt, r) {
+  const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
+  const t = TRAINING[r.type], st = SITE_TR[r.type];
+  const comps = r.status === 'open' ? [trButtons(r.id, 'open')] : r.status === 'accepted' ? [trButtons(r.id, 'accepted')] : [];
+  let m = r.msg ? await trMessage(g, r) : null;
+  if (!m) {
+    const out = chanByWord(g, 'training-requests'); if (!out) return;
+    const host = roleByWord(g, st.hostRole);
+    m = await out.send({ content:host ? `${host}` : undefined, embeds:[trEmbed(g, r)], components:comps, allowedMentions:{ roles:host ? [host.id] : [] } }).catch(() => null);
+    if (m) { r.ch = m.channel.id; r.msg = m.id; HOOKS.persist(); }
+  } else await m.edit({ embeds:[trEmbed(g, r)], components:comps }).catch(() => {});
+  const u = r.discordId && await BOT_CLIENT.users.fetch(r.discordId).catch(() => null);
+  if (evt === 'accept' && u) dm(u, emb(`✅ ${t.label} accepted!`, `**${r.trainer}** will run your **${t.label}**. Meet them in **Interview Room ${r.room}** at the Training Center on the website (type \`/tc\` in the site chat), or wait for them to message you.`, GREEN));
+  if ((evt === 'deny' || evt === 'fail') && u) dm(u, emb(evt === 'fail' ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`, (evt === 'fail' ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (r.why ? `\n\n**Feedback:** ${r.why}` : '') + '\n\nYou can request again whenever you\'re ready.', evt === 'fail' ? ORANGE : RED));
+  if (evt === 'pass') {
+    let promoted = false;
+    const mem = r.discordId && await g.members.fetch(r.discordId).catch(() => null);
+    if (mem && levelOf(mem) === st.need) {
+      const role = roleByWord(g, st.to);
+      if (role) {
+        for (const x of RANKS) { const rr = roleByWord(g, x.word); if (rr && mem.roles.cache.has(rr.id)) await mem.roles.remove(rr).catch(() => {}); }
+        await mem.roles.add(role).catch(() => {}); const sr = roleByWord(g, 'Staff Team'); if (sr) await mem.roles.add(sr).catch(() => {});
+        promoted = true;
+      }
+    }
+    r.discordPromoted = promoted; HOOKS.persist();
+    const who = mem ? `${mem}` : `**${r.user}**`;
+    const pc = chanByWord(g, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${who} passed their **${t.label}** and is now **${t.to}**!\nTrainer: **${r.by}**`, GREEN)] }).catch(() => {});
+    const sa = chanByWord(g, 'staff-announcements'); if (sa) sa.send({ content:`🎉 Congrats ${who} on passing your ${t.label} and becoming **${t.to}**!`, allowedMentions:{ parse:[] } }).catch(() => {});
+    if (u) dm(u, emb(`🎉 You passed your ${t.label}!`, `You're now **${t.to}**${promoted ? ' on Discord' : ''}${r.sitePromoted ? ' and on the website' : ''}. Check #staff-handbook for your new duties.`, GREEN));
+  }
+}
+async function onTrainingShared(i) {
+  const f = k => { try { return i.fields.getTextInputValue(k); } catch (_) { return ''; } };
+  const [act, a, b] = i.customId.split(':');
+  const db = HOOKS.db, core = HOOKS.core;
+  if (act === 'tr' && a === 'open') return startTraining(i, b);
+  if (act === 'tr_m') {
+    const site = siteAcct(i.user.id);
+    const res = core.trCreate(db, { name:site ? site.name : null, discordId:i.user.id, discordTag:i.user.username }, a, { avail:f('avail'), ready:f('ready'), notes:f('notes') }, { checked:true, src:'discord' });
+    HOOKS.persist();
+    return reply(i, res.err ? '❌ ' + res.err : `✅ Your ${TRAINING[a].label} request was sent! A ${TRAINING[a].hostName} will message you to set a time.${site ? '' : '\n💡 Tip: link your website account with `/link` so a pass promotes you there too.'}`);
+  }
+  if (act === 'tr_dm') {
+    const res = core.trAct(db, sharedActor(i), a, b, f('why')); HOOKS.persist();
+    return reply(i, res.err ? '❌ ' + res.err : res.msg);
+  }
+  if (act !== 'tr') return;
+  if (a === 'deny' || a === 'fail') return i.showModal(modal(`tr_dm:${a}:${b}`, a === 'deny' ? 'Deny request' : 'Not passed yet', [['why', a === 'deny' ? 'Reason (sent to them)' : 'Feedback (sent to them)', true, false]]));
+  const res = core.trAct(db, sharedActor(i), a, b); HOOKS.persist();
+  return reply(i, res.err ? '❌ ' + res.err : res.msg);
+}
+cmd(0, new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your GameVault website account'),
+i => {
+  if (!HOOKS) return reply(i, 'Linking works when the bot runs on the GameVault website server. Ask an admin.');
+  const { code, linkedTo } = HOOKS.core.linkCode(HOOKS.db, i.user.id, i.user.username); HOOKS.persist();
+  return reply(i, `🔗 Your code: **${code}** (works for 10 minutes)\n\nOn ${SITE}, open the chat and type:\n\`/link ${code}\`${linkedTo ? `\n\nYou're currently linked to **${linkedTo}**; using a new code moves the link.` : ''}`);
+});
+
 const HANDLED_BY_OTHER_BOTS = new Set(["warn", "warnings", "unwarn", "timeout", "untimeout", "kick", "ban", "unban", "purge", "slowmode", "lock", "unlock", "lockdown", "note", "notes", "history", "case", "reason", "nick", "restrict", "clearwarnings", "modstats", "voicekick", "role", "report", "appeal", "apply", "userinfo", "serverinfo", "avatar", "afk", "announce", "poll", "remind", "8ball", "coinflip", "roll"]);
 for (let k = C.length - 1; k >= 0; k--) if (HANDLED_BY_OTHER_BOTS.has(C[k].data.name)) C.splice(k, 1);
+// levels/XP turned off (Dec 2026): /rank and /leaderboard removed, no XP from chat. Saved XP data is kept.
+const LEVELS_OFF = new Set(['rank', 'leaderboard']);
+for (let k = C.length - 1; k >= 0; k--) if (LEVELS_OFF.has(C[k].data.name)) C.splice(k, 1);
 
 /* ── XP from chat (needs no message content) ── */
 const LEVEL_ROLES = [[5, 'Active Player'], [10, 'Level 10'], [15, 'Veteran'], [30, 'Legend'], [50, 'Level 50'], [100, 'Level 100']];
@@ -838,6 +1105,15 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
 
   client.once('ready', async () => {
     console.log(`✅ Online as ${client.user.tag} in ${client.guilds.cache.size} server(s).`);
+    BOT_CLIENT = client;
+    if (HOOKS) {   // let the website ask for Discord ranks and tell us about training
+      for (const g of client.guilds.cache.values()) await g.members.fetch().catch(() => {});
+      global.GV_BOT = {
+        levelOf: id => { const g = client.guilds.cache.first(), m = g && g.members.cache.get(String(id)); return m ? levelOf(m) : 0; },
+        onTraining: (evt, r) => { trSync(evt, r).catch(e => console.log('training sync: ' + e.message)); },
+      };
+      console.log('   🔗 Synced with the GameVault website (training + /link).');
+    }
     try { fs.writeFileSync(path.join(__dirname, '.bot-started'), String(Date.now())); } catch (_) {}   // tells dm-setup.js to stop
     client.user.setActivity('GameVault · /help', { type:ActivityType.Playing });
     const logo = ['logo.png', 'GameVault logo.png'].map(f => path.join(__dirname, f)).find(f => fs.existsSync(f));
@@ -850,6 +1126,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
     }
     for (const id of Object.keys(DB.giveaways || {})) scheduleGiveaway(client, id);
     scheduleReminders(client);
+    for (const g of client.guilds.cache.values()) postTrainingPanel(g, false).then(m => m && console.log('   🎓 Training panel posted in #' + m.channel.name)).catch(() => {});
     startKeepAlive();
     console.log(process.env.RENDER ? 'Running on Render.' : 'Leave this window open to keep the bot online. Press Ctrl + C to stop.');
   });
@@ -862,6 +1139,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
         if (levelOf(i.member) < c.need) return reply(i, `🔒 That's for **${rankName(c.need)}** and above.`);
         return await c.run(i);
       }
+      if ((i.isButton() || i.isModalSubmit()) && /^tr(_m|_dm)?:/.test(i.customId)) return await onTraining(i);
       if (i.isModalSubmit()) return await onModal(i);
       if (i.isButton() && /^(claim|close):/.test(i.customId)) return await onStaffButton(i);
       if (i.isStringSelectMenu() && i.customId.startsWith('selfrole:')) return await onSelfRole(i);
@@ -905,21 +1183,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
       `🛡️ **Stay safe:** staff will never DM you first asking for your password, account or money. If someone does, report them in ${link('report-a-player', '#report-a-player')}.`));
   });
 
-  /* XP: 15–25 per message, once a minute */
-  client.on('messageCreate', async msg => {
-    if (!msg.guild || msg.author.bot) return;
-    const id = msg.author.id, now = Date.now();
-    if (now - (DB.lastXp[id] || 0) < 60000) return;
-    DB.lastXp[id] = now;
-    const before = levelFromXp(DB.xp[id] || 0).lvl;
-    DB.xp[id] = (DB.xp[id] || 0) + 15 + Math.floor(Math.random() * 11); save();
-    const after = levelFromXp(DB.xp[id]).lvl;
-    if (after > before) {
-      const bc = chanByWord(msg.guild, 'bot-commands') || msg.channel;
-      bc.send(`🎉 ${msg.author} reached **level ${after}**!`).catch(() => {});
-      for (const [lv, word] of LEVEL_ROLES) if (after >= lv) { const r = roleByWord(msg.guild, word); if (r && !msg.member.roles.cache.has(r.id)) msg.member.roles.add(r).catch(() => {}); }
-    }
-  });
+  /* chat XP / levels are turned off */
 
   if (require.main === module) process.on('SIGINT', () => { flush(); console.log('\nBot stopped. Data saved.'); process.exit(0); });
   process.prependListener('SIGTERM', () => { try { flush(); } catch (_) {} });

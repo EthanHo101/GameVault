@@ -30,7 +30,10 @@ function checkPass(name, pw, stored) {
   const [, salt, hash] = stored.split('$'), test = crypto.scryptSync(String(pw), salt, 32);
   return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'));
 }
-const core = Core.createCore({ games:GAMES, hashPass, checkPass, codeHash, codeHashes:CODE_HASHES, uid:() => crypto.randomBytes(8).toString('hex') });
+const core = Core.createCore({ games:GAMES, hashPass, checkPass, codeHash, codeHashes:CODE_HASHES, uid:() => crypto.randomBytes(8).toString('hex'),
+  // Discord sync (filled in by discord-bot.js when it runs inside this server)
+  discordLevel: id => (global.GV_BOT && global.GV_BOT.levelOf ? global.GV_BOT.levelOf(id) : 0),
+  onTraining: (evt, r, by) => { if (global.GV_BOT && global.GV_BOT.onTraining) global.GV_BOT.onTraining(evt, r, by); } });
 
 /* ── storage ── */
 const DB_FILE = path.join(DATA_DIR, 'db.json'), SESS_FILE = path.join(DATA_DIR, 'sessions.json');
@@ -163,6 +166,7 @@ process.on('SIGTERM', async () => {
 });
 /* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
 if (process.env.DISCORD_TOKEN) {
+  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); } };   // lets the bot share training, /link and its data with the site
   try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
   catch (e) { console.log('Discord bot could not start: ' + e.message); }
 }
