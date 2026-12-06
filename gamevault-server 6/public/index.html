@@ -1017,6 +1017,8 @@
   .mg-t.on { background:rgba(14,165,233,.2); border-color:rgba(14,165,233,.5); color:#bae6fd; } .mg-t:disabled { opacity:.4; cursor:not-allowed; }
   .mg-sel { width:auto; padding:5px 8px; font-size:12.5px; }
   .mg-rec { margin-bottom:10px; } .mg-acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:-2px; }
+  .tc-guide { max-height:46vh; overflow:auto; text-align:left; } .tc-guide .tc-row small { color:#cbd5e1; } .tc-ol { margin:6px 0 8px 18px; padding:0; } .tc-ol li { margin:3px 0; }
+  .tc-chip { display:block; width:100%; margin:4px 0; }
   .tp-tabs { display:flex; gap:4px; background:rgba(148,163,184,.08); padding:4px; border-radius:12px; }
   .tp-tabs button { flex:1; border:none; background:none; color:#cbd5e1; font-weight:700; font-size:12px; padding:7px 4px; border-radius:9px; cursor:pointer; }
   .tp-tabs button.on { background:#7c3aed; color:#fff; }
@@ -2536,62 +2538,62 @@ const GAMES = [
     released:'2025-03-14', platforms:['PC'], featured:true,
     cover:{ g:'linear-gradient(135deg,#1a0533,#3d0066 55%,#12002a)', icon:'🐉' },
     blurb:'Gather the Ember Shards and face the Ember Drake.',
-    desc:'A green valley full of slimes and goblins. Loot chests, upgrade your sword and armour, level up and take back the Lost Crown from the Ember Drake.' },
+    desc:'A green valley full of slimes and goblins. Loot chests, upgrade your sword and armour, level up and take back the Lost Crown from the Ember Drake. New in v1.1: swim the valley\'s lakes, plan your route on the full world map (M) and drop waypoints.' },
   { id:'echoes-of-aether', title:'Echoes of Aether', dev:'Lumen Arc', genres:['RPG','Action'], tags:['Fantasy','Magic','Crystals'],
     released:'2026-11-07', platforms:['PC'], featured:true,
     cover:{ g:'linear-gradient(135deg,#0b1d3a,#3b2a7a 50%,#a855f7)', icon:'🔮' },
     blurb:'A crystal forest humming with wisps and golems.',
-    desc:'Explore a purple crystal forest at dusk. Wisps drift between glowing trees and stone golems guard the way to the Aether Colossus.' },
+    desc:'Explore a purple crystal forest at dusk. Wisps drift between glowing trees and stone golems guard the way to the Aether Colossus. Dive into the glowing pools and track the golems on the world map (M).' },
   { id:'frostfall-saga', title:'Frostfall Saga', dev:'Emberforge Studios', genres:['RPG','Adventure'], tags:['Snow','Wolves','Open World'],
     released:'2026-12-01', platforms:['PC'], featured:true,
     cover:{ g:'linear-gradient(135deg,#0c1a2e,#1e3a8a 50%,#bfdbfe)', icon:'🏔️' },
     blurb:'A frozen open world and a sleeping Ice Titan.',
-    desc:'Snowy peaks, frost wolves and golems. Climb, loot and level up before you wake the Ice Titan in the ancient ruins.' },
+    desc:'Snowy peaks, frost wolves and golems. Climb, loot and level up before you wake the Ice Titan in the ancient ruins. Swim the icy lakes (watch your air!) and find the ruins on the world map (M).' },
   { id:'sunken-isles', title:'Sunken Isles', dev:'Saltglass Games', genres:['Adventure','Action'], tags:['Islands','Pirates','Sunny'],
     released:'2026-11-21', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#083344,#0e7490 50%,#fde68a)', icon:'🏝️' },
     blurb:'Island-hop, plunder pirates and slay the Sea Wyrm.',
-    desc:'A sunny archipelago full of reef crabs, pirates and buried loot. Cross sandbars between islands and claim the Royal Chest from the Sea Wyrm.' },
+    desc:'A sunny archipelago full of reef crabs, pirates and buried loot. Cross sandbars between islands and claim the Royal Chest from the Sea Wyrm. Swim between the islands, dive the reefs and see every island on the world map (M).' },
   { id:'ashen-reach', title:'Ashen Reach', dev:'Emberforge Studios', genres:['RPG','Action'], tags:['Volcanic','Lava','Boss Fight'],
     released:'2026-11-27', platforms:['PC'], featured:true,
     cover:{ g:'linear-gradient(135deg,#1c1917,#7c2d12 50%,#f97316)', icon:'🌋' },
     blurb:'Cross rivers of lava to dethrone the Cinder King.',
-    desc:'A volcanic wasteland of ash and lava. Gear up, fight through goblins and magma golems, and face the Cinder King.' },
+    desc:'A volcanic wasteland of ash and lava. Gear up, fight through goblins and magma golems, and face the Cinder King. No swimming here: the rivers are lava! Use the world map (M) to find a safe path.' },
   { id:'dune-sovereign', title:'Dune Sovereign', dev:'Sunbaked', genres:['Adventure','Exploration'], tags:['Desert','Bandits','Ruins'],
     released:'2026-11-12', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#78350f,#d97706 50%,#fde68a)', icon:'🏜️' },
     blurb:'Bandits, scorpions and a colossus buried in the sand.',
-    desc:'Rolling dunes and oasis ruins. Collect the Sun Shards and wake the Sand Colossus.' },
+    desc:'Rolling dunes and oasis ruins. Collect the Sun Shards and wake the Sand Colossus. Cool off in any deep water you find and use the world map (M) to cross the sands.' },
   { id:'hollow-pines', title:'Hollow Pines', dev:'Nightjar', genres:['Horror','Adventure'], tags:['Night','Survival','Atmospheric'],
     released:'2026-10-13', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#0b0f0c,#1f3326 55%,#3b4d3a)', icon:'🌲' },
     blurb:'Endless night in a forest that watches back.',
-    desc:'The sun never rises in Hollow Pines. Shade wolves hunt between the trees, and something called the Hollow King waits in the old ruins.' },
+    desc:'The sun never rises in Hollow Pines. Shade wolves hunt between the trees, and something called the Hollow King waits in the old ruins. Swim the dark lakes and keep your bearings with the world map (M).' },
   { id:'tidecaller', title:'Tidecaller', dev:'Saltglass Games', genres:['Exploration','Adventure'], tags:['Islands','Sunset','Treasure'],
     released:'2026-10-22', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#023047,#0e7490 55%,#fb923c)', icon:'🌊' },
     blurb:'Golden-hour islands, buried treasure and a Leviathan.',
-    desc:'A different chain of islands under an endless sunset. Hunt treasure, beat back pirates and face the Leviathan.' },
+    desc:'A different chain of islands under an endless sunset. Hunt treasure, beat back pirates and face the Leviathan. Swim from island to island at sunset and mark waypoints on the world map (M).' },
   { id:'skyborne', title:'Skyborne Highlands', dev:'Saltglass Games', genres:['Exploration','RPG'], tags:['Mountains','Wisps','Open World'],
     released:'2025-05-22', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#0c4a6e,#38bdf8 60%,#e0f2fe)', icon:'⛰️' },
     blurb:'Towering peaks and a Storm Roc above the clouds.',
-    desc:'The tallest terrain on GameVault. Climb the highlands, chase wisps across the ridges and bring down the Storm Roc.' },
+    desc:'The tallest terrain on GameVault. Climb the highlands, chase wisps across the ridges and bring down the Storm Roc. Swim the mountain lakes and spot every peak on the world map (M).' },
   { id:'mystic-quest', title:'Mystic Quest', dev:'Moonleaf', genres:['RPG','Adventure'], tags:['Autumn','Fantasy','Cozy'],
     released:'2025-09-12', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#431407,#c2410c 55%,#fde68a)', icon:'🍂' },
     blurb:'An autumn forest and the ancient Elder Treant.',
-    desc:'Copper leaves, purple slimes and goblin camps. A warm, cosy adventure that ends with the Elder Treant.' },
+    desc:'Copper leaves, purple slimes and goblin camps. A warm, cosy adventure that ends with the Elder Treant. Swim through the deep water and follow your quest on the world map (M).' },
   { id:'verdant-wilds', title:'Verdant Wilds', dev:'Goo Games', genres:['Action','Exploration'], tags:['Jungle','Slimes','Boss Fight'],
     released:'2026-11-29', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#052e16,#15803d 55%,#bef264)', icon:'🌴' },
     blurb:'A deep green jungle ruled by the Jungle Wyrm.',
-    desc:'Dense jungle, hidden ruins and slimes everywhere. Fight your way to the Jungle Wyrm.' },
+    desc:'Dense jungle, hidden ruins and slimes everywhere. Fight your way to the Jungle Wyrm. Swim the jungle rivers and lakes and drop waypoints on the world map (M).' },
   { id:'twilight-marsh', title:'Twilight Marsh', dev:'Nightjar', genres:['Horror','Action'], tags:['Swamp','Wisps','Dusk'],
     released:'2026-09-30', platforms:['PC'],
     cover:{ g:'linear-gradient(135deg,#1a2e05,#3f6212 55%,#a78bfa)', icon:'🪷' },
     blurb:'Fog, wisps and the Bog Horror.',
-    desc:'A murky swamp at permanent dusk. Follow the wisps, if you dare, to the Bog Horror.' },
+    desc:'A murky swamp at permanent dusk. Follow the wisps, if you dare, to the Bog Horror. Wade and swim through the marsh and use the world map (M) to find your way.' },
 
   /* Collections: one click adds every included game */
   { id:'elemental-collection', title:'Elemental Collection', dev:'GameVault Collections', genres:['Collections'], tags:['Collection','4 worlds'],
@@ -5820,6 +5822,24 @@ const Game3D = (() => {
     // screen
     addBox(16.6, 6.6, 0.15, blackM, 0, 3.4, -11.25, false);
     const board = label('TRAINING BOARD', 0, 3.4, -11.15, 16, 6, '#fff', 'rgba(2,3,6,1)', 0, '#6d28d9');
+    // trainer guide stands either side of the stage (press E to read the host guides)
+    const guideStands = [[11.4, -5.2, -Math.PI / 2], [-11.4, -5.2, Math.PI / 2]];
+    const bookTex = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const g = c.getContext('2d');
+      g.fillStyle = '#f8fafc'; g.fillRect(0, 0, 256, 160); g.fillStyle = '#7c3aed'; g.fillRect(124, 0, 8, 160);
+      g.fillStyle = '#334155'; for (let k = 0; k < 9; k++) { g.fillRect(14, 18 + k * 15, 96 - (k % 3) * 18, 5); g.fillRect(146, 18 + k * 15, 96 - ((k + 1) % 3) * 18, 5); }
+      g.fillStyle = '#7c3aed'; g.font = '700 22px Inter, sans-serif'; g.fillText('GUIDE', 150, 150); return new T.CanvasTexture(c); })();
+    const guideGlow = [];
+    for (const [gx, gz, ry] of guideStands) {
+      const st = new T.Group(); st.position.set(gx, 0, gz); st.rotation.y = ry; scene.add(st);
+      const add = (geo, m, px, py, pz, rx = 0) => { const q = mesh(geo, m, px, py, pz); q.rotation.x = rx; q.castShadow = !LOW; st.add(q); return q; };
+      add(box(0.9, 0.08, 0.7), goldM, 0, 0.04, 0);
+      add(box(0.22, 1.05, 0.22), blackM, 0, 0.6, 0);
+      add(box(0.95, 0.07, 0.68), blackM, 0, 1.15, 0.05, 0.38);
+      add(new T.PlaneGeometry(0.82, 0.52), new T.MeshBasicMaterial({ map:bookTex }), 0, 1.19, 0.06, -(Math.PI / 2 - 0.38));
+      const glow = add(new T.PlaneGeometry(0.9, 0.08), new T.MeshBasicMaterial({ color:0xa78bfa, transparent:true, opacity:0.8 }), 0, 1.0, 0.39, 0); guideGlow.push(glow);
+      solid(gx - 0.5, gx + 0.5, gz - 0.45, gz + 0.45, 1.3);
+      label('TRAINER GUIDES', gx + (ry < 0 ? 0.7 : -0.7), 2.45, gz, 2.6, 0.55, '#e9d5ff', 'rgba(12,8,24,.96)', ry, '#7c3aed');
+    }
     // chairs: rows either side of a centre aisle
     for (let row = 0; row < 4; row++) {
       const z = -3.2 + row * 2.5;
@@ -6087,6 +6107,7 @@ const Game3D = (() => {
       if (s) { body = `<b>${esc(s.label)} session #${s.id}</b> is live, hosted by <b>${esc(s.host)}</b>.<br>Now: <b>${s.section ? esc(s.sections[s.section].label) : 'between sections'}</b>${s.done.length ? ` · done: ${s.done.map(k => s.sections[k].icon).join(' ')}` : ''}`; btns.push({ t:s.isHost ? '🎛️ Host controls' : '📋 My training panel', f:() => openTrPanel(false) }); if (s.canGrade) btns.push({ t:'🎓 Grade results', f:() => tpGradeOpen() }); }
       else if ((S.sessions || []).length && isStaff()) { const x = S.sessions[0]; body += `<br><br><b>${esc((TR_INFO[x.type] || {}).label || 'Training')} #${x.id}</b> is live with <b>${esc(x.host)}</b>. Want to join as a trainee or help out as Co-host, Ranker, Interviewer, Grader, Mentor…?`; btns.push({ t:'🎭 Join / pick a role', f:() => { closeDlg(); openRolePicker(x.id); } }); }
       else if (lvlOf(myRank()) >= 1.5) btns.push({ t:'🎓 Host ALL training', f:() => chatCmd('/training host all') }, { t:'🎙️ Host a Trial', f:() => chatCmd('/training host trial') }, { t:'🚓 Host a Ride Along', f:() => chatCmd('/training host ridealong') });
+      if (isStaff() || lvlOf(myRank()) >= 0.3) btns.push({ t:'📘 Trainer guides', f:() => readGuide() });
       btns.push({ t:'Close', ghost:true });
       showDlg('🎤 Coach Rex · Instructor', body, btns);
     }
@@ -6094,7 +6115,23 @@ const Game3D = (() => {
       const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted');
       showDlg('📋 Training board', list.length ? list.map(r => `<div class="tc-row">#${r.id} ${TC_TYPES[r.type]} · <b>${esc(r.user)}</b> · ${r.status === 'accepted' ? `with ${esc(r.trainer)}, Room ${r.room}` : 'waiting'}</div>`).join('') : 'Nobody is waiting for training right now.', [isStaff() ? { t:'Open Training in the mod panel', f:() => { Game3D.quit(); openMod('training'); } } : null, { t:'Close', ghost:true }].filter(Boolean));
     }
+    function readGuide(page = 'start') {
+      const R0 = S.sessRoles || {}, sec = (S.session && S.session.section) || 'intro';
+      const pages = {
+        start:['📘 Trainer guide', `How a session works:<ol class="tc-ol"><li>Host from the mod panel → 🎓 Training, from Coach Rex, or type <b>/training host all</b>.</li><li>Trainees join with <b>/training join</b>. Staff can join with a helper role.</li><li>Run the sections in order: 👋 Intro → 📝 Rules quiz → 🎯 Practice yard → 🧭 Situations → 🎤 Interview.</li><li>Grade everyone. <b>Pass</b> gives the new rank on the site and on Discord.</li></ol>Your session panel (📋 button, or Tab) has <b>Run</b>, <b>People</b>, <b>Guide</b> and <b>Notes</b> tabs, plus one-tap chat presets.`],
+        sections:['📘 Section guides', ['intro', 'quiz', 'practice', 'situations', 'interview', 'results'].map(k => { const g = TP_GUIDE[k]; return `<div class="tc-row"><b>${{ intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview', results:'🎓 Results' }[k]}</b>${k === sec && S.session ? ' <em>(now)</em>' : ''}<br><small>${esc(g.goal)} ${g.steps.map(esc).join(' ')}</small></div>`; }).join('')],
+        interview:['🎤 Interview questions', TP_GUIDE.interview.questions.map(q => `<div class="tc-row">• ${esc(q)}</div>`).join('') + '<small>Ask 3 to 5. Look for calm, fair and honest answers.</small>'],
+        roles:['🎭 Session roles', Object.values(R0).map(r => `<div class="tc-row">${r.icon} <b>${esc(r.label)}</b> · <small>${esc(r.does)}</small></div>`).join('') + '<small>Join with a role from Coach Rex or type <b>/training join &lt;role&gt;</b>.</small>'],
+        controls:['🎛️ Host controls', ['<b>/training lock</b> · <b>/training unlock</b>: stop or allow new trainees', '<b>/training roles close</b> · <b>open</b>: stop or allow staff picking roles', '<b>/training kick &lt;name&gt;</b>: remove someone', '<b>/training announce &lt;msg&gt;</b>: banner for everyone (host + co-host)', '<b>/startsection</b> · <b>/endsection</b> · <b>/graderesults</b> · <b>/cancel training</b>', 'Only the host or the 🎖️ Ranker can grade.'].map(x => `<div class="tc-row">${x}</div>`).join('')],
+        presets:['💬 Chat presets', `${S.session && (S.session.isHost || S.session.myRole) ? '<small>Tap one to send it to chat.</small>' : '<small>You can send these when you host.</small>'}` + [...(TP_PRESETS[sec] || []), ...TP_PRESETS.any].map(q => S.session && (S.session.isHost || S.session.myRole) ? `<button class="tp-chip tc-chip" onclick="tpPreset(${esc(JSON.stringify(q))})">${esc(q)}</button>` : `<div class="tc-row">“${esc(q)}”</div>`).join('')],
+      };
+      const [title, body] = pages[page] || pages.start;
+      const tab = (k, t) => ({ t:(k === page ? '• ' : '') + t, ghost:k !== page, f:() => readGuide(k) });
+      showDlg(title, `<div class="tc-guide">${body}</div>`, [tab('start', 'How it works'), tab('sections', 'Sections'), tab('interview', 'Questions'), tab('roles', 'Roles'), tab('controls', 'Controls'), tab('presets', 'Presets'), { t:'Close', ghost:true }]);
+    }
     const spots = [
+      { x:11.4, z:-5.2, r:2.9, label:'Read the trainer guides', f:readGuide },
+      { x:-11.4, z:-5.2, r:2.9, label:'Read the trainer guides', f:readGuide },
       { x:-12.9, z:22, r:4, label:'Talk to Ava', f:talkAva },
       { x:0, z:-6.3, r:2.6, label:'Talk to Coach Rex', f:talkRex },
       { x:0, z:-5.8, r:4.8, label:'Read the training board', f:readBoard, low:true },
