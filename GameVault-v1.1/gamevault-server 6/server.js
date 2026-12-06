@@ -1,0 +1,173 @@
+/* ══════════════════════════════════════════════════════════════════════
+   GameVault server
+   · Serves the site (public/index.html) and a WebSocket API at /ws
+   · Every action is checked by lib/core.js on the server, so ranks and bans can't be faked
+   · Passwords: scrypt with a per-user salt. Sessions: random tokens.
+   · Data is saved to DATA_DIR/db.json (atomic writes), and to a private GitHub Gist when GITHUB_TOKEN is set (cloud-save.js)
+   Env: PORT, DATA_DIR, ADMIN_CODE, MOD_CODE, GAMEVAULT_PASSWORD, ETHAN_PASSWORD, DISCORD_TOKEN (optional bot)
+   ══════════════════════════════════════════════════════════════════════ */
+'use strict';
+const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
+const { WebSocketServer } = require('ws');
+const Core = require('./lib/core.js');
+const { GAMES } = require('./lib/catalog.js');
+
+const PORT = +process.env.PORT || 3000;
+const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(__dirname, 'data'));
+const PUBLIC = path.join(__dirname, 'public');
+fs.mkdirSync(DATA_DIR, { recursive:true });
+
+/* ── crypto ── */
+const sha = s => crypto.createHash('sha256').update(s).digest('hex');
+const codeHash = c => sha('gamevault:' + c);
+// Admin / Moderator access codes only work if you set them as secret settings. There are no built-in codes.
+const CODE_HASHES = {};
+if (process.env.ADMIN_CODE) CODE_HASHES.admin = codeHash(process.env.ADMIN_CODE);
+if (process.env.MOD_CODE) CODE_HASHES.mod = codeHash(process.env.MOD_CODE);
+function hashPass(name, pw) { const salt = crypto.randomBytes(16).toString('hex'); return `s1$${salt}$${crypto.scryptSync(String(pw), salt, 32).toString('hex')}`; }
+function checkPass(name, pw, stored) {
+  if (!stored || !stored.startsWith('s1$')) return false;
+  const [, salt, hash] = stored.split('$'), test = crypto.scryptSync(String(pw), salt, 32);
+  return crypto.timingSafeEqual(test, Buffer.from(hash, 'hex'));
+}
+const core = Core.createCore({ games:GAMES, hashPass, checkPass, codeHash, codeHashes:CODE_HASHES, uid:() => crypto.randomBytes(8).toString('hex'),
+  // Discord sync (filled in by discord-bot.js when it runs inside this server)
+  discordLevel: id => (global.GV_BOT && global.GV_BOT.levelOf ? global.GV_BOT.levelOf(id) : 0),
+  onTraining: (evt, r, by) => { if (global.GV_BOT && global.GV_BOT.onTraining) global.GV_BOT.onTraining(evt, r, by); } });
+
+/* ── storage ── */
+const DB_FILE = path.join(DATA_DIR, 'db.json'), SESS_FILE = path.join(DATA_DIR, 'sessions.json');
+const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (_) { return d; } };
+let db = Core.migrate(readJSON(DB_FILE, null));
+let sessions = readJSON(SESS_FILE, {});                 // token -> { name, at }
+const oneTime = () => crypto.randomBytes(6).toString('base64url');
+const ethanPassword = process.env.ETHAN_PASSWORD || oneTime(), gamevaultPassword = process.env.GAMEVAULT_PASSWORD || oneTime();
+const seeded = core.seed(db, { ethanPassword, gamevaultPassword, gamevaultFixed:!!process.env.GAMEVAULT_PASSWORD, ethanFixed:!!process.env.ETHAN_PASSWORD });
+if (seeded.ethanCreated || seeded.gamevaultCreated) {
+  // Only shown the very first time the accounts are created. Both must be changed at first sign-in.
+  let msg = 'First sign-in passwords (each account is asked to change it straight away):\n';
+  if (seeded.gamevaultCreated) msg += `  GameVault  (Owner):            ${process.env.GAMEVAULT_PASSWORD ? '(the GAMEVAULT_PASSWORD you set)' : gamevaultPassword}\n`;
+  if (seeded.ethanCreated) msg += `  EthanH2905 (protected Owner):  ${process.env.ETHAN_PASSWORD ? '(the ETHAN_PASSWORD you set)' : ethanPassword}\n`;
+  fs.writeFileSync(path.join(DATA_DIR, 'FIRST_LOGIN.txt'), msg + 'Delete this file after you have signed in.\n');
+  console.log('\n' + '═'.repeat(64) + '\n' + msg + '═'.repeat(64) + '\n');
+}
+if (!CODE_HASHES.admin && !CODE_HASHES.mod) console.log('Access codes are off. Set ADMIN_CODE / MOD_CODE to enable them.');
+let saveTimer = null;
+function persist() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    for (const [f, data] of [[DB_FILE, db], [SESS_FILE, sessions]]) { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(data)); fs.renameSync(tmp, f); }
+  }, 400);
+}
+persist();
+/* cloud save: keeps members safe when Render wipes the disk (see cloud-save.js) */
+const cloud = require('./cloud-save.js');
+cloud.start(() => ({ db, sessions }));
+
+/* ── HTTP ── */
+const TYPES = { '.html':'text/html; charset=utf-8', '.js':'application/javascript', '.css':'text/css', '.svg':'image/svg+xml', '.png':'image/png', '.ico':'image/x-icon', '.json':'application/json' };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent((req.url || '/').split('?')[0]);
+  // frame-ancestors lets GameVault run inside Discord (as a Discord Activity) but nowhere else
+  const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'Content-Security-Policy':"frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com" };
+  if (url === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type':'application/json' }); return res.end(JSON.stringify({ ok:true, online:online().length, members:Object.keys(db.accounts).length })); }
+  let file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
+  if (!file.startsWith(PUBLIC)) { res.writeHead(403, headers); return res.end('Forbidden'); }
+  fs.stat(file, (err, st) => {
+    if (err || !st.isFile()) file = path.join(PUBLIC, 'index.html');      // single-page app
+    fs.readFile(file, (e, buf) => {
+      if (e) { res.writeHead(404, headers); return res.end('Not found'); }
+      res.writeHead(200, { ...headers, 'Content-Type':TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control':'no-cache' });
+      res.end(buf);
+    });
+  });
+});
+
+/* ── WebSocket ── */
+const wss = new WebSocketServer({ server, path:'/ws', maxPayload:128 * 1024 });
+const conns = new Set(), fails = new Map();
+const send = (c, m) => { if (c.ws.readyState === 1) c.ws.send(JSON.stringify(m)); };
+const actorOf = c => ({ name:c.name, codeRole:c.codeRole });
+function online() {
+  const seen = new Map();
+  for (const c of conns) if (c.name && db.accounts[Core.key(c.name)]) seen.set(Core.key(c.name), { name:db.accounts[Core.key(c.name)].name, where:c.where || '', rank:db.accounts[Core.key(c.name)].rank });
+  return [...seen.values()];
+}
+let pushTimer = null;
+function pushAll() {                      // send every client its own filtered view (debounced)
+  clearTimeout(pushTimer);
+  pushTimer = setTimeout(() => { const on = online(); for (const c of conns) send(c, { t:'state', state:core.view(db, actorOf(c), { online:on, server:true }) }); }, 60);
+}
+function kick(name, why) {
+  const k = Core.key(name);
+  for (const [tok, s] of Object.entries(sessions)) if (Core.key(s.name) === k) delete sessions[tok];
+  for (const c of conns) if (c.name && Core.key(c.name) === k) { send(c, { t:'kicked', why }); c.name = null; c.codeRole = null; }
+}
+wss.on('connection', (ws, req) => {
+  const c = { ws, name:null, codeRole:null, where:'', pos:null, bucket:30, last:Date.now(), alive:true };
+  conns.add(c);
+  ws.on('pong', () => { c.alive = true; });
+  ws.on('message', raw => {
+    // rate limit: 30 messages burst, refills 6/s (position updates are cheap and excluded)
+    let m; try { m = JSON.parse(raw); } catch (_) { return; }
+    if (m.t !== 'pos') { const t = Date.now(); c.bucket = Math.min(30, c.bucket + (t - c.last) / 1000 * 6); c.last = t; if (c.bucket < 1) return send(c, { t:'res', id:m.id, res:{ err:'Slow down a little.' } }); c.bucket--; }
+    if (m.t === 'hello') {
+      const s = m.token && sessions[m.token];
+      if (s && db.accounts[Core.key(s.name)]) c.name = db.accounts[Core.key(s.name)].name;
+      send(c, { t:'welcome', name:c.name });
+      return pushAll();
+    }
+    if (m.t === 'where') { c.where = String(m.where || '').slice(0, 40); return pushAll(); }
+    if (m.t === 'pos') { if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, at:Date.now() }; return; }
+    if (m.t !== 'op') return;
+    const { id, op } = m, args = m.args || {};
+    if (op === 'signout') { if (m.token) delete sessions[m.token]; c.name = null; c.codeRole = null; persist(); send(c, { t:'res', id, res:{ ok:true } }); return pushAll(); }
+    if (op === 'codeLogout') { c.codeRole = null; send(c, { t:'res', id, res:{ ok:true } }); return pushAll(); }
+    if (op === 'signin' || op === 'codeLogin') {          // brute-force protection per account / per connection
+      const k = op === 'signin' ? 'u:' + Core.key(args.name) : 'c:' + (req.socket.remoteAddress || '');
+      const f = fails.get(k); if (f && f.until > Date.now()) return send(c, { t:'res', id, res:{ err:`Too many failed attempts. Try again in ${Math.ceil((f.until - Date.now()) / 60000)} min.` } });
+    }
+    const res = core.run(db, actorOf(c), op, args, { online:online() });
+    if ((op === 'signin' || op === 'codeLogin') && res.err) {
+      const k = op === 'signin' ? 'u:' + Core.key(args.name) : 'c:' + (req.socket.remoteAddress || '');
+      const f = fails.get(k) || { n:0, until:0 }; f.n++; if (f.n >= 8) { f.until = Date.now() + 5 * 60000; f.n = 0; } fails.set(k, f);
+    }
+    if (res.ok && (op === 'signin' || op === 'signup')) {
+      c.name = res.data.name; const token = crypto.randomBytes(24).toString('hex');
+      sessions[token] = { name:c.name, at:Date.now() }; res.data.token = token;
+    }
+    if (res.ok && op === 'codeLogin') c.codeRole = res.data.role;
+    if (res.kick) kick(res.kick, res.msg);
+    if (res.resetAll) { sessions = Object.fromEntries(Object.entries(sessions).filter(([, s]) => db.accounts[Core.key(s.name)])); for (const x of conns) if (x.name && !db.accounts[Core.key(x.name)]) x.name = null; }
+    send(c, { t:'res', id, res });
+    if (res.alert) for (const x of conns) if (x !== c && core.who(db, actorOf(x)).lvl >= 1) send(x, { t:'alert', text:res.alert });
+    persist(); pushAll();
+  });
+  ws.on('close', () => { conns.delete(c); pushAll(); });
+});
+/* live player positions: 10 times a second, each world gets everyone else's position */
+setInterval(() => {
+  const worlds = new Map(), t = Date.now();
+  for (const c of conns) if (c.pos && t - c.pos.at < 8000 && c.name) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
+  for (const [w, list] of worlds) for (const c of list) {
+    const others = list.filter(o => o !== c && Core.key(o.name) !== Core.key(c.name)).map(o => { const a = db.accounts[Core.key(o.name)]; return { n:a ? a.name : o.name, r:a ? a.rank : 'member', av:a && a.avatar, ...o.pos }; });
+    send(c, { t:'players', w, list:others });
+  }
+}, 100);
+/* heartbeat + refresh every 30s (mutes expiring, "x min ago") */
+setInterval(() => { for (const c of conns) { if (!c.alive) { c.ws.terminate(); conns.delete(c); continue; } c.alive = false; try { c.ws.ping(); } catch (_) {} } pushAll(); }, 30000);
+
+server.listen(PORT, () => console.log(`GameVault running on http://localhost:${PORT}  (data: ${DATA_DIR})`));
+process.on('SIGTERM', async () => {
+  clearTimeout(saveTimer); fs.writeFileSync(DB_FILE, JSON.stringify(db)); fs.writeFileSync(SESS_FILE, JSON.stringify(sessions));
+  setTimeout(() => process.exit(0), 20000).unref();          // never hang a shutdown
+  await cloud.save(() => ({ db, sessions }), 'shutting down');
+  process.exit(0);
+});
+/* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
+if (process.env.DISCORD_TOKEN) {
+  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); } };   // lets the bot share training, /link and its data with the site
+  try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
+  catch (e) { console.log('Discord bot could not start: ' + e.message); }
+}
+module.exports = { server };
