@@ -35,7 +35,7 @@ Genres: RPG, Adventure, Action, Exploration and Horror.
 
 ## 💬 Community
 
-Join the GameVault Discord: **https://discord.gg/3buEF2zPu**
+Join the GameVault Discord: **https://discord.gg/R9vQY7z7zk**
 
 Get update pings, find people to play with, enter giveaways and talk to staff.
 
