@@ -64,11 +64,12 @@
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
+    { n:'mgmt',     lvl:0.3, a:'<name> <hos|sm|cm|mt> [on|off]', d:'Give or remove a management role (Head of Staff can give sm, cm, mt)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
     { n:'unlink',   lvl:0, a:'',                          d:'Unlink your Discord account' },
-    { n:'training', lvl:0, a:'[request|list|host all|join|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'training', lvl:0, a:'[request|list|host all|join [role]|lock|unlock|roles|kick|announce|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
     { n:'startsection', lvl:0.3, a:'<intro|quiz|practice|situations|interview>', d:'Start a section of the training you\'re hosting' },
     { n:'endsection', lvl:0.3, a:'<section>',            d:'End a training section' },
     { n:'graderesults', lvl:0.3, a:'',                     d:'Open the grade panel for your training session' },
@@ -286,14 +287,18 @@
           if (sub === 'request') return arg ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, arg, { ready:more })) : R('Usage: /training request <trial|ridealong|admin> [why you\'re ready]', 'warn');
           if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
           if (sub === 'host') return arg ? fromRes(sessCreate(db, w, arg)) : R('Usage: /training host <all|trial|ridealong|admin> (group session) or /training host <#request id> (1-on-1)', 'warn');
-          if (sub === 'join') return fromRes(sessJoin(db, w, arg));
+          if (sub === 'join') return fromRes(sessJoin(db, w, parts.slice(1).join(' ')));
+          if (sub === 'lock' || sub === 'unlock') return fromRes(ops.trainingCtl(db, { name:w.name }, { what:'join', on:sub === 'unlock' }));
+          if (sub === 'roles') return fromRes(ops.trainingCtl(db, { name:w.name }, { what:'roles', on:arg ? /^(open|on)$/i.test(arg) : undefined }));
+          if (sub === 'kick') return arg ? fromRes(ops.trainingCtl(db, { name:w.name }, { what:'kick', name:arg })) : R('Usage: /training kick <name>', 'warn');
+          if (sub === 'announce') return parts.length > 1 ? fromRes(ops.trainingCtl(db, { name:w.name }, { what:'announce', text:parts.slice(1).join(' ') })) : R('Usage: /training announce <message>', 'warn');
           if (sub === 'panel') return { ok:true, client:{ trPanel:true } };
           if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
           const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
           return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Head Moderators → Admin)\n• /training join  join a live session\n• /tc  go to the Training Center\nTrainers: /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
         }
         case 'startsection': case 'endsection': return name ? fromRes(sessSection(db, w, name, cmd === 'startsection')) : R(`Usage: /${cmd} <intro|quiz|practice|situations|interview>`, 'warn');
-        case 'graderesults': { const [s, e] = sessOwn(db, w); if (e) return fromRes(e); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
+        case 'graderesults': { const s = w.acct && liveSessionOf(db, w.acct.name); if (!s || (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker')) return R('Only the host or the Ranker can grade.', 'bad'); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
         case 'sc': return rest ? fromRes(ops.staffChat(db, { name:w.name }, { text:rest }), '🛡️ Sent to staff chat.') : { ok:true, client:{ staffChat:true } };
         case 'cancel': return (name || '').toLowerCase() === 'training' ? fromRes(sessCancel(db, w)) : R('Usage: /cancel training', 'warn');
         case 'ban': return name ? fromRes(M.ban(db, w, name, false, tail)) : R('Usage: /ban <name> [reason]', 'warn');
@@ -302,6 +307,7 @@
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
         case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
+        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <hos|sm|cm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
       }
@@ -650,7 +656,23 @@
       ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2],
     ];
     const sessList = db => db.sessions || (db.sessions = {});
-    const liveSessionOf = (db, name) => Object.values(sessList(db)).find(s => (s.status === 'live' || s.status === 'grading') && (key(s.hostName || '') === key(name) || Object.keys(s.trainees).some(n => key(n) === key(name)))) || null;
+    // session roles people can choose (on top of trainee). need: site level, or 'host' = must be able to host this training
+    const SROLES = {
+      cohost:      { label:'Co-host',        icon:'🤝', need:'host', does:'Helps run every section and can send announcements' },
+      ranker:      { label:'Ranker',         icon:'🎖️', need:'host', does:'Grades trainees and gives the new rank when they pass' },
+      interviewer: { label:'Interviewer',    icon:'🎤', need:'host', does:'Runs the Interview section' },
+      practice:    { label:'Practice Lead',  icon:'🎯', need:1,      does:'Runs the Practice yard section' },
+      grader:      { label:'Grader',         icon:'📝', need:1,      does:'Sees everyone\'s scores live to help grade' },
+      scribe:      { label:'Note-taker',     icon:'🗒️', need:0.6,    does:'Writes notes for the host during the session' },
+      mentor:      { label:'Mentor',         icon:'🎓', need:0.6,    does:'Supports trainees and answers their questions' },
+      observer:    { label:'Observer',       icon:'👀', need:0.3,    does:'Watches the session' },
+    };
+    const ROLE_ALIAS = { cohost:'cohost', co:'cohost', ranker:'ranker', rank:'ranker', interviewer:'interviewer', interview:'interviewer', practice:'practice', practicelead:'practice', grader:'grader', grade:'grader', scribe:'scribe', notes:'scribe', notetaker:'scribe', mentor:'mentor', buddy:'mentor', observer:'observer', observe:'observer', watch:'observer', spectate:'observer' };
+    const sRole = (s, name) => { if (!s.roles || !name) return null; const n = Object.keys(s.roles).find(x => key(x) === key(name)); return n ? s.roles[n] : null; };
+    const inSess = (s, name) => key(s.hostName || '') === key(name) || Object.keys(s.trainees).some(n => key(n) === key(name)) || !!sRole(s, name);
+    const liveSessionOf = (db, name) => Object.values(sessList(db)).find(s => (s.status === 'live' || s.status === 'grading') && inSess(s, name)) || null;
+    const isCo = (s, w) => !!(w.acct && sRole(s, w.acct.name) === 'cohost');
+    const seesScores = (s, w) => !!(w.acct && (key(s.hostName) === key(w.acct.name) || ['cohost', 'ranker', 'grader', 'interviewer'].includes(sRole(s, w.acct.name))));
     const pct = (a, b) => (b ? Math.round(a / b * 100) : null);
     function sessScores(s, n) {
       const t = s.trainees[n] || {}, q = t.quiz || {}, si = t.situations || {}, p = t.practice || { right:0, total:0 };
@@ -676,7 +698,7 @@
       const bad = sessHost(db, w, type); if (bad) return bad;
       const t = type === 'all' ? TR_ALL : TR_TYPES[type];
       db.sessNext = (db.sessNext || 0) + 1;
-      const s = sessList(db)[db.sessNext] = { id:db.sessNext, type, hostName:w.acct.name, at:now(), status:'live', section:null, done:[], trainees:{}, mode:req ? 'one' : 'group' };
+      const s = sessList(db)[db.sessNext] = { id:db.sessNext, type, hostName:w.acct.name, at:now(), status:'live', section:null, done:[], trainees:{}, roles:{}, joinOpen:true, rolesOpen:true, mode:req ? 'one' : 'group' };
       if (req) {
         if (req.status === 'open') { const r = trAct(db, trActor(db, w), 'accept', req.id); if (r.err) { delete sessList(db)[s.id]; return r; } }
         if (req.user) { s.trainees[req.user] = { joinedAt:now(), req:req.id }; notify(db, req.user, t.emoji, `${w.acct.name} started your ${t.label}! Open the training panel (/training) or go to the Training Center (/tc).`); }
@@ -690,8 +712,30 @@
       trEmit('session_start', Object.assign({ session:true }, s));
       return OK(`${t.emoji} You're hosting ${t.label} session #${s.id}. Use /startsection intro to begin. Sections: intro, quiz, practice, situations, interview. Then /graderesults.`, { icon:t.emoji, client:{ trPanel:true } });
     }
+    // role choosing: staff can join a session in a role (co-host, ranker, interviewer…) while the host has role choosing open
+    function sessJoinAs(db, w, ref, as) {
+      if (!w.acct) return E('Please sign in first.');
+      const R0 = SROLES[as]; if (!R0) return E('Roles: ' + Object.keys(SROLES).join(', ') + '.');
+      const live = Object.values(sessList(db)).filter(s => s.status === 'live');
+      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.length === 1 ? live[0] : null;
+      if (!s || s.status !== 'live') return E(live.length > 1 ? `Several sessions are live: add the number, e.g. /training join ${as} #${live[0].id}` : 'No live training session right now.');
+      if (key(s.hostName) === key(w.acct.name)) return E('You\'re the host of that session.');
+      if (s.rolesOpen === false) return E(`${s.hostName} has closed role choosing for this session.`);
+      const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session. Leave it first (/cancel training).');
+      if (Object.keys(s.trainees).some(n => key(n) === key(w.acct.name))) return E('You\'re a trainee in this session. Leave first to pick another role.');
+      const t = sessT(s), hostT = TR_TYPES[s.type === 'all' ? 'trial' : s.type];
+      if (R0.need === 'host' ? !canHost(hostT, trActor(db, w)) : w.lvl < R0.need) return E(`${R0.label}s need to be ${R0.need === 'host' ? hostT.hostName : RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= R0.need).label + '+'}.`);
+      if (['ranker', 'interviewer', 'practice'].includes(as)) { const taken = Object.keys(s.roles || {}).find(n => s.roles[n] === as && key(n) !== key(w.acct.name)); if (taken) return E(`${taken} is already the ${R0.label}.`); }
+      s.roles = s.roles || {}; for (const n of Object.keys(s.roles)) if (key(n) === key(w.acct.name)) delete s.roles[n];
+      s.roles[w.acct.name] = as;
+      notify(db, s.hostName, R0.icon, `${w.acct.name} joined your ${t.label} session as ${R0.label}.`);
+      return OK(`${R0.icon} You're the ${R0.label} in ${s.hostName}'s ${t.label} session. ${R0.does}. Taking you to the Training Center…`, { client:{ trPanel:true, training:true } });
+    }
     function sessJoin(db, w, ref) {
       if (!w.acct) return E('Please sign in first.');
+      const roleArg = String(ref || '').toLowerCase().split(/\s+/), as = ROLE_ALIAS[roleArg[0].replace(/[\s_-]/g, '')];
+      if (as) return sessJoinAs(db, w, roleArg[1], as);
+      if (roleArg[0] === 'trainee') ref = roleArg[1];
       const live = Object.values(sessList(db)).filter(s => s.status === 'live');
       const myType = Object.keys(TR_TYPES).find(k => TR_TYPES[k].need === w.acct.rank);
       const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => x.type === myType) || live.find(x => x.type === 'all' && myType) || null;
@@ -701,6 +745,8 @@
       if (!t) return E('There\'s no training for your rank in that session.');
       if (w.acct.rank !== t.need) return E(`${t.label} sessions are for ${RANKS[t.need].label}s.`);
       if (s.trainees[w.acct.name]) return OK('You\'re already in this session. Taking you to the Training Center…', { client:{ trPanel:true, training:true } });
+      if (s.joinOpen === false) return E(`${s.hostName} has closed joining for this session.`);
+      if (s.roles) for (const n of Object.keys(s.roles)) if (key(n) === key(w.acct.name)) delete s.roles[n];
       const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session.');
       let req = Object.values(trList(db)).find(r => r.type === ty && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
       if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
@@ -710,16 +756,18 @@
       notify(db, s.hostName, '🙋', `${w.acct.name} joined your ${t.label} session.`);
       return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session! Taking you to the Training Center…`, { icon:t.emoji, client:{ trPanel:true, training:true } });
     }
-    function sessOwn(db, w) {
+    function sessOwn(db, w, coOK) {
       const s = w.acct && liveSessionOf(db, w.acct.name);
       if (!s) return [null, E('You\'re not hosting a training session. Start one with /training host <trial|ridealong|admin>.')];
-      if (key(s.hostName) !== key(w.acct.name)) return [null, E('Only the host can do that.')];
+      if (key(s.hostName) !== key(w.acct.name) && !(coOK && isCo(s, w))) return [null, E(coOK ? 'Only the host or a co-host can do that.' : 'Only the host can do that.')];
       return [s, null];
     }
     function sessSection(db, w, which, start) {
-      const [s, e] = sessOwn(db, w); if (e) return e;
+      const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not running a training session.');
       const sec = SEC_ALIAS[String(which || '').toLowerCase().replace(/[\s_-]/g, '')];
       if (!sec) return E('Sections: intro, quiz, practice, situations, interview.');
+      const myR = sRole(s, w.acct.name), boss = key(s.hostName) === key(w.acct.name) || myR === 'cohost';
+      if (!boss && !(myR === 'interviewer' && sec === 'interview') && !(myR === 'practice' && sec === 'practice')) return E('Only the host, a co-host, or that section\'s lead can do that.');
       const L = TR_SECTIONS[sec];
       if (start) {
         s.status = 'live';
@@ -745,7 +793,8 @@
       s.trainees[w.acct.name].practice = { right:clamp(right | 0, 0, 200), total:clamp(total | 0, 0, 200) }; return OK('');
     }
     function sessGrade(db, w, { results }) {
-      const [s, e] = sessOwn(db, w); if (e) return e;
+      const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not in a training session.');
+      if (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker') return E('Only the host or the Ranker can grade.');
       const a = trActor(db, w), out = [];
       for (const r of (results || [])) {
         const tr = s.trainees[r.name]; if (!tr || tr.result) continue;
@@ -760,7 +809,7 @@
     }
     function sessCancel(db, w) {
       const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not in a training session.');
-      if (key(s.hostName) !== key(w.acct.name)) { delete s.trainees[w.acct.name]; return OK('You left the training session.'); }
+      if (key(s.hostName) !== key(w.acct.name)) { delete s.trainees[w.acct.name]; if (s.roles) for (const n of Object.keys(s.roles)) if (key(n) === key(w.acct.name)) delete s.roles[n]; return OK('You left the training session.'); }
       s.status = 'cancelled'; s.endedAt = now();
       for (const n of Object.keys(s.trainees)) notify(db, n, '🚫', `${s.hostName} cancelled the ${sessT(s).label} session. Your request is still waiting.`);
       for (const t of Object.values(s.trainees)) { const r = trList(db)[t.req]; if (r && r.status === 'accepted' && !t.result) { r.status = 'open'; delete r.trainer; delete r.trainerName; delete r.room; trEmit('reopen', r); } }
@@ -775,26 +824,117 @@
       trainingPractice(db, actor, args) { return sessPractice(db, who(db, actor), args || {}); },
       trainingGrade(db, actor, args) { return sessGrade(db, who(db, actor), args || {}); },
       trainingCancelSession(db, actor) { return sessCancel(db, who(db, actor)); },
+      // host controls: open/close joining and role choosing, remove someone, announce to everyone in the session
+      trainingCtl(db, actor, { what, on, name, text }) {
+        const w = who(db, actor), [s, e] = sessOwn(db, w, what === 'announce'); if (e) return e;
+        const t = sessT(s), all = () => [...Object.keys(s.trainees), ...Object.keys(s.roles || {}), s.hostName].filter(n => key(n) !== key(w.acct.name));
+        if (what === 'join' || what === 'roles') {
+          const k = what === 'join' ? 'joinOpen' : 'rolesOpen'; s[k] = on === undefined ? s[k] === false : !!on;
+          return OK(what === 'join' ? (s.joinOpen ? '🔓 Joining is open: trainees can /training join.' : '🔒 Joining is closed: no new trainees.') : (s.rolesOpen ? '🎭 Role choosing is open: staff can pick a role (co-host, ranker, interviewer…).' : '🎭 Role choosing is closed.'));
+        }
+        if (what === 'kick') {
+          const n = [...Object.keys(s.trainees), ...Object.keys(s.roles || {})].find(x => key(x) === key(name || ''));
+          if (!n) return E(`${name || 'That person'} isn't in your session.`);
+          const tr = s.trainees[n];
+          if (tr && !tr.result) { const r = trList(db)[tr.req]; if (r && r.status === 'accepted') { r.status = 'open'; delete r.trainer; delete r.trainerName; delete r.room; trEmit('reopen', r); } }
+          delete s.trainees[n]; if (s.roles) delete s.roles[n];
+          notify(db, n, '🚪', `${w.acct.name} removed you from the ${t.label} session.${tr ? ' Your request is back on the waiting list.' : ''}`);
+          return OK(`🚪 Removed ${n} from the session.`);
+        }
+        if (what === 'announce') {
+          text = String(text || '').trim().slice(0, 200); if (!text) return E('Write an announcement first.');
+          for (const n of all()) notify(db, n, '📣', `[${t.label} #${s.id}] ${w.acct.name}: ${text}`);
+          s.lastAnn = { at:now(), by:w.acct.name, text };
+          chatPush(db, { type:'system', text:`📣 ${t.label} #${s.id} · ${w.acct.name}: ${text}` });
+          return OK('📣 Sent to everyone in the session.');
+        }
+        return E('Unknown control.');
+      },
     });
     function sessView(db, w) {
       if (!w.acct) return null;
       const s = liveSessionOf(db, w.acct.name); if (!s) return null;
-      const host = key(s.hostName) === key(w.acct.name), me = s.trainees[w.acct.name];
+      const host = key(s.hostName) === key(w.acct.name), co = isCo(s, w), me = s.trainees[w.acct.name], myRole = sRole(s, w.acct.name), sees = seesScores(s, w);
       const qs = sec => (sec === 'quiz' ? TR_QUIZ : TR_SITUATIONS).map(([q, c]) => ({ q, c }));
-      return { id:s.id, type:s.type, label:sessT(s).label, emoji:sessT(s).emoji, rooms:s.type === 'all' ? ALL_ROOMS : null, host:s.hostName, isHost:host, status:s.status, mode:s.mode, section:s.section, done:s.done,
+      return { id:s.id, type:s.type, label:sessT(s).label, emoji:sessT(s).emoji, rooms:s.type === 'all' ? ALL_ROOMS : null, host:s.hostName, isHost:host, isCohost:co, myRole, canGrade:host || myRole === 'ranker', status:s.status, mode:s.mode, section:s.section, done:s.done,
+        joinOpen:s.joinOpen !== false, rolesOpen:s.rolesOpen !== false, roles:Object.entries(s.roles || {}).map(([name, role]) => ({ name, role })), sroles:SROLES, lastAnn:s.lastAnn || null,
         sections:TR_SECTIONS, questions:(s.section === 'quiz' || s.section === 'situations') ? qs(s.section) : null,
         mine:me ? { quiz:me.quiz ? me.quiz.answers : {}, situations:me.situations ? me.situations.answers : {}, result:me.result || null } : null,
-        trainees:Object.keys(s.trainees).map(n => Object.assign({ name:n, result:s.trainees[n].result || null, type:s.trainees[n].type || s.type }, host ? sessScores(s, n) : {})) };
+        trainees:Object.keys(s.trainees).map(n => Object.assign({ name:n, result:s.trainees[n].result || null, type:s.trainees[n].type || s.type }, sees ? sessScores(s, n) : {})) };
     }
+
+    /* ── management roles (on top of a rank) + management / owner notes ── */
+    const MGMT = {
+      hos: { label:'Head of Staff',     icon:'🧭', color:'#f87171', desc:'Runs the whole staff team' },
+      sm:  { label:'Staff Manager',     icon:'📋', color:'#c084fc', desc:'Applications, training and activity' },
+      cm:  { label:'Community Manager', icon:'🌐', color:'#2dd4bf', desc:'Events, announcements and giveaways' },
+      mt:  { label:'Management Team',   icon:'👔', color:'#94a3b8', desc:'Opens the Management panel' },
+    };
+    const mgmtOf = a => ((a && a.mgmt) || []).filter(k => MGMT[k]);
+    const isMgmt = w => !!(w.acct && (mgmtOf(w.acct).length || w.lvl >= 1.5));
+    function setMgmt(db, w, name, role, on) {
+      if (!w.acct) return E('Please sign in first.');
+      role = { hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', cm:'cm', communitymanager:'cm', mt:'mt', management:'mt', managementteam:'mt' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
+      if (!role) return E('Management roles: hos (Head of Staff), sm (Staff Manager), cm (Community Manager), mt (Management Team).');
+      const iAmHoS = mgmtOf(w.acct).includes('hos');
+      if (w.lvl < 3 && !(iAmHoS && role !== 'hos')) return E('Only Superadmins+ (or the Head of Staff, for the other management roles) can give management roles.');
+      const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
+      if (lvlOf(a.rank) < 0.3) return E(`${a.name} isn't staff yet. Give them a staff rank first.`);
+      if (a !== w.acct && lvlOf(a.rank) >= w.lvl && w.lvl < 5) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change people below you.`);
+      const list = mgmtOf(a), has = list.includes(role), want = on === undefined ? !has : !!on;
+      if (has === want) return E(`${a.name} ${want ? 'already has' : 'doesn\'t have'} ${MGMT[role].label}.`);
+      a.mgmt = want ? [...list, role] : list.filter(k => k !== role);
+      if (want && role !== 'mt' && !a.mgmt.includes('mt')) a.mgmt.push('mt');          // every manager is on the Management Team
+      if (!want && role === 'mt') a.mgmt = [];                                           // leaving the team removes the rest too
+      const M2 = MGMT[role];
+      log(db, w, M2.icon, `<strong>${esc(a.name)}</strong> ${want ? 'is now' : 'is no longer'} <strong>${M2.label}</strong>.`, 'rank');
+      notify(db, a.name, M2.icon, want ? `You're now ${M2.label}! Open the shield button → 👔 Management.` : `You're no longer ${M2.label}.`);
+      if (want) chatPush(db, { type:'system', text:`${M2.icon} ${a.name} is now ${M2.label}.` });
+      return OK(`${M2.icon} ${a.name} ${want ? 'is now' : 'is no longer'} ${M2.label}.`, { icon:M2.icon });
+    }
+    const NOTE_KINDS = { note:'📝', promo:'⬆️', demote:'⬇️', concern:'⚠️', idea:'💡' };
+    Object.assign(ops, {
+      setMgmt(db, actor, { name, role, on }) { return setMgmt(db, who(db, actor), name, role, on); },
+      mgmtNote(db, actor, { kind, text, about }) {
+        const w = who(db, actor); if (!isMgmt(w)) return E('Management only.');
+        text = String(text || '').trim().slice(0, 600); if (!text) return E('Write something first.');
+        kind = NOTE_KINDS[kind] ? kind : 'note';
+        const ab = about ? db.accounts[key(about)] : null; if (about && !ab) return E(`No member called “${about}”.`);
+        const n = { id:uid(), at:now(), by:w.acct.name, kind, text, about:ab ? ab.name : null, status:(kind === 'promo' || kind === 'demote') ? 'pending' : null };
+        (db.mgmtNotes || (db.mgmtNotes = [])).unshift(n); db.mgmtNotes.splice(200);
+        if (n.status) for (const a of Object.values(db.accounts)) if (lvlOf(a.rank) >= 3 && a.name !== w.acct.name) notify(db, a.name, NOTE_KINDS[kind], `${w.acct.name} recommends ${kind === 'promo' ? 'promoting' : 'demoting'} ${n.about || 'someone'}. Check 🔱 Superadmin.`);
+        return OK('Posted to the management board.');
+      },
+      mgmtNoteDel(db, actor, { id }) {
+        const w = who(db, actor), l = db.mgmtNotes || [], n = l.find(x => x.id === id); if (!n) return E('Note not found.');
+        if (!(w.acct && (n.by === w.acct.name || w.lvl >= 3))) return E('Only the author or a Superadmin+ can delete this.');
+        db.mgmtNotes = l.filter(x => x !== n); return OK('Deleted.');
+      },
+      mgmtDecide(db, actor, { id, decision }) {
+        const w = who(db, actor); if (w.lvl < 3) return E('Superadmins+ only.');
+        const n = (db.mgmtNotes || []).find(x => x.id === id); if (!n || !n.status) return E('Recommendation not found.');
+        n.status = decision === 'approve' ? 'approved' : 'declined'; n.decidedBy = w.acct.name; n.decidedAt = now();
+        notify(db, n.by, n.status === 'approved' ? '✅' : '❌', `Your recommendation about ${n.about || 'someone'} was ${n.status} by ${w.acct.name}.`);
+        return OK(`Marked as ${n.status}.`);
+      },
+      ownerNote(db, actor, { text }) {
+        const w = who(db, actor); if (w.lvl < 4) return E('Owners only.');
+        text = String(text || '').trim().slice(0, 800); if (!text) return E('Write something first.');
+        (db.ownerNotes || (db.ownerNotes = [])).unshift({ id:uid(), at:now(), by:w.acct.name, text }); db.ownerNotes.splice(100);
+        return OK('Saved.');
+      },
+      ownerNoteDel(db, actor, { id }) { const w = who(db, actor); if (w.lvl < 4) return E('Owners only.'); db.ownerNotes = (db.ownerNotes || []).filter(x => x.id !== id); return OK('Deleted.'); },
+    });
 
     function view(db, actor, extra) {
       extra = extra || {};
-      const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, t = now();
+      const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
       }
@@ -809,7 +949,8 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts,
+        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, mgmtRoles:MGMT, sessRoles:SROLES,
+        mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
@@ -817,7 +958,7 @@
         stats:{ owners, plays, best, members:Object.keys(db.accounts).length, reviews:db.reviews.filter(r => r.status === 'published').length,
                 messages:db.chat.filter(m => m.type === 'msg').length, beaten:Object.values(db.accounts).reduce((s, a) => s + Object.values(a.saves).filter(x => x && x.won).length, 0),
                 signups:staff ? db.stats.signups : [], chatTimes:staff ? db.chat.filter(m => m.type === 'msg').map(m => m.at) : [] },
-        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), session:sessView(db, w), sessions:staff ? Object.values(sessList(db)).filter(x => x.status === 'live' || x.status === 'grading').map(x => ({ id:x.id, type:x.type, host:x.hostName, section:x.section, status:x.status, mode:x.mode, trainees:Object.keys(x.trainees).length, at:x.at })) : [], linkedDiscord:w.acct && w.acct.discordTag || null,
+        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), session:sessView(db, w), sessions:w.lvl >= 0.3 ? Object.values(sessList(db)).filter(x => x.status === 'live' || x.status === 'grading').map(x => ({ id:x.id, type:x.type, host:x.hostName, section:x.section, status:x.status, mode:x.mode, trainees:Object.keys(x.trainees).length, staffN:Object.keys(x.roles || {}).length, taken:Object.values(x.roles || {}), joinOpen:x.joinOpen !== false, rolesOpen:x.rolesOpen !== false, at:x.at })) : [], linkedDiscord:w.acct && w.acct.discordTag || null,
       };
     }
 
