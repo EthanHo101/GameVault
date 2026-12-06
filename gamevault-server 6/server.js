@@ -33,7 +33,8 @@ function checkPass(name, pw, stored) {
 const core = Core.createCore({ games:GAMES, hashPass, checkPass, codeHash, codeHashes:CODE_HASHES, uid:() => crypto.randomBytes(8).toString('hex'),
   // Discord sync (filled in by discord-bot.js when it runs inside this server)
   discordLevel: id => (global.GV_BOT && global.GV_BOT.levelOf ? global.GV_BOT.levelOf(id) : 0),
-  onTraining: (evt, r, by) => { if (global.GV_BOT && global.GV_BOT.onTraining) global.GV_BOT.onTraining(evt, r, by); } });
+  onTraining: (evt, r, by) => { if (global.GV_BOT && global.GV_BOT.onTraining) global.GV_BOT.onTraining(evt, r, by); },
+  onDuty: (name, on, discordId, mins) => { if (global.GV_BOT && global.GV_BOT.onDuty) global.GV_BOT.onDuty(name, on, discordId, mins); } });
 
 /* ── storage ── */
 const DB_FILE = path.join(DATA_DIR, 'db.json'), SESS_FILE = path.join(DATA_DIR, 'sessions.json');
@@ -118,7 +119,7 @@ wss.on('connection', (ws, req) => {
       return pushAll();
     }
     if (m.t === 'where') { c.where = String(m.where || '').slice(0, 40); return pushAll(); }
-    if (m.t === 'pos') { if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, at:Date.now() }; return; }
+    if (m.t === 'pos') { if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now() }; return; }
     if (m.t !== 'op') return;
     const { id, op } = m, args = m.args || {};
     if (op === 'signout') { if (m.token) delete sessions[m.token]; c.name = null; c.codeRole = null; persist(); send(c, { t:'res', id, res:{ ok:true } }); return pushAll(); }

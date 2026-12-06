@@ -292,8 +292,12 @@ async i => {
   if (on) { DB.duty[i.user.id] = Date.now(); msg = `🟢 ${i.user} is **on duty**.`; }
   else { const mins = Math.round((Date.now() - DB.duty[i.user.id]) / 60000); delete DB.duty[i.user.id]; (DB.dutyTotal ||= {})[i.user.id] = (DB.dutyTotal[i.user.id] || 0) + mins; msg = `🔴 ${i.user} is **off duty** after ${mins} min.`; }
   save();
+  // keep the website in sync (shows 🟢 On duty there and unlocks /tp)
+  const site = siteAcct(i.user.id); let extra = '';
+  if (HOOKS && site) { HOOKS.core.setDuty(HOOKS.db, site, on, 'discord'); HOOKS.persist(); extra = `\n🌐 Website status updated for **${site.name}**.`; }
+  else if (HOOKS) extra = '\n🌐 Link your website account with `/verify` to sync your duty status there too.';
   const ch = chanByWord(i.guild, 'on-duty'); if (ch) ch.send(msg).catch(() => {});
-  reply(i, msg);
+  reply(i, msg + extra);
 });
 
 cmd(LV.helper, new SlashCommandBuilder().setName('loa').setDescription('Go on or come back from leave')
@@ -1084,6 +1088,20 @@ async function onTrainingShared(i) {
   const res = core.trAct(db, sharedActor(i), a, b); HOOKS.persist();
   return reply(i, res.err ? '❌ ' + res.err : res.msg);
 }
+cmd(0, new SlashCommandBuilder().setName('verify').setDescription('Verify your GameVault website account (code goes to your website notifications)')
+  .addStringOption(o => o.setName('username').setDescription('Your website username').setRequired(true).setMaxLength(20))
+  .addStringOption(o => o.setName('code').setDescription('The 6-digit code from your website notifications').setMaxLength(6)),
+i => {
+  if (!HOOKS) return reply(i, 'Verifying works when the bot runs on the GameVault website server. Ask an admin.');
+  const name = i.options.getString('username'), code = i.options.getString('code');
+  if (!code) {
+    const r = HOOKS.core.verifyStart(HOOKS.db, name, i.user.id, i.user.username); HOOKS.persist();
+    if (r.err) return reply(i, '❌ ' + r.err);
+    return reply(i, `🔐 I sent a **6-digit code** to the notifications of **${r.name}** on ${SITE} (the 🔔 bell).\n\nThen type here:\n\`/verify username:${r.name} code:123456\`\n\nThe code works for 10 minutes.`);
+  }
+  const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, code); HOOKS.persist();
+  return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
+});
 cmd(0, new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your GameVault website account'),
 i => {
   if (!HOOKS) return reply(i, 'Linking works when the bot runs on the GameVault website server. Ask an admin.');
@@ -1180,6 +1198,18 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
       global.GV_BOT = {
         levelOf: id => { const g = client.guilds.cache.first(), m = g && g.members.cache.get(String(id)); return m ? levelOf(m) : 0; },
         onTraining: (evt, r) => { (r && r.session ? sessSync : trSync)(evt, r).catch(e => console.log('training sync: ' + e.message)); },
+        onDuty: async (name, on, discordId, mins) => {   // /duty typed on the website: give/take the On Duty role and post in #on-duty
+          try {
+            const g = client.guilds.cache.first(); if (!g) return;
+            if (discordId) {
+              const m = await g.members.fetch(String(discordId)).catch(() => null), role = roleByWord(g, 'On Duty');
+              if (m && role) await (on ? m.roles.add(role) : m.roles.remove(role)).catch(() => {});
+              if (on) DB.duty[discordId] = Date.now(); else { delete DB.duty[discordId]; (DB.dutyTotal ||= {})[discordId] = (DB.dutyTotal[discordId] || 0) + (mins || 0); }
+              save();
+            }
+            const ch = chanByWord(g, 'on-duty'); if (ch) ch.send(`${on ? '🟢' : '🔴'} ${discordId ? `<@${discordId}>` : `**${name}**`} is **${on ? 'on duty' : `off duty after ${mins || 0} min`}** (from the website).`).catch(() => {});
+          } catch (e) { console.log('duty sync: ' + e.message); }
+        },
       };
       console.log('   🔗 Synced with the GameVault website (training + /link).');
     }
