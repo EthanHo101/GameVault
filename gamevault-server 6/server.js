@@ -148,7 +148,7 @@ wss.on('connection', (ws, req) => {
 /* live player positions: 10 times a second, each world gets everyone else's position */
 setInterval(() => {
   const worlds = new Map(), t = Date.now();
-  for (const c of conns) if (c.pos && t - c.pos.at < 3000 && c.name) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
+  for (const c of conns) if (c.pos && t - c.pos.at < 8000 && c.name) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
   for (const [w, list] of worlds) for (const c of list) {
     const others = list.filter(o => o !== c && Core.key(o.name) !== Core.key(c.name)).map(o => { const a = db.accounts[Core.key(o.name)]; return { n:a ? a.name : o.name, r:a ? a.rank : 'member', av:a && a.avatar, ...o.pos }; });
     send(c, { t:'players', w, list:others });
