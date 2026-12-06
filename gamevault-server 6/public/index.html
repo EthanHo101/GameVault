@@ -5479,12 +5479,34 @@ const Game3D = (() => {
     }
     function updateGhosts(dt) {
       const seen = new Set();
-      for (const p of (NET.players || [])) { const gh = ghostFor(p); seen.add(p.n); Object.assign(gh, { tx:p.x, tz:p.z, tf:p.f, mv:p.mv, rank:p.r, ty:p.y || 0 }); }
-      for (const [n, gh] of ghosts) if (!seen.has(n) || performance.now() - (NET.playersAt || 0) > 4000) { scene.remove(gh.h.g); ghosts.delete(n); }
+      const nowL = Date.now();
+      for (const p of (NET.players || [])) {
+        const gh = ghostFor(p); seen.add(p.n); gh.mv = p.mv; gh.rank = p.r;
+        // keep a short history of real updates (by the server's time stamp) and play it back slightly delayed = smooth, no jumping
+        const b = gh.buf || (gh.buf = []), at = p.at || nowL;
+        if (!b.length || at > b[b.length - 1].t) {
+          const lastS = b[b.length - 1];
+          if (lastS && Math.hypot(p.x - lastS.x, p.z - lastS.z) > 8) b.length = 0;   // a real teleport: don't slide across the map
+          b.push({ t:at, x:p.x, y:p.y || 0, z:p.z, f:p.f }); if (b.length > 30) b.shift(); gh.newL = nowL;
+        }
+      }
+      for (const [n, gh] of ghosts) if (!seen.has(n) || performance.now() - (NET.playersAt || 0) > 8000) { scene.remove(gh.h.g); ghosts.delete(n); }
       for (const gh of ghosts.values()) {
-        const k = Math.min(1, dt * 10); gh.x += (gh.tx - gh.x) * k; gh.z += (gh.tz - gh.z) * k;
-        let d = gh.tf - gh.f; d = Math.atan2(Math.sin(d), Math.cos(d)); gh.f += d * k;
-        gh.h.g.position.set(gh.x, gh.ty || 0, gh.z); gh.h.g.rotation.y = gh.f;
+        const b = gh.buf || [];
+        if (b.length) {
+          const newest = b[b.length - 1], rt = newest.t + Math.min(250, nowL - (gh.newL || nowL)) - 180;
+          let tx = newest.x, ty = newest.y, tz = newest.z, tf = newest.f;
+          for (let i = b.length - 1; i > 0; i--) if (b[i - 1].t <= rt && rt <= b[i].t) {
+            const a = b[i - 1], c = b[i], u = (rt - a.t) / Math.max(1, c.t - a.t);
+            tx = a.x + (c.x - a.x) * u; ty = a.y + (c.y - a.y) * u; tz = a.z + (c.z - a.z) * u;
+            let df = c.f - a.f; df = Math.atan2(Math.sin(df), Math.cos(df)); tf = a.f + df * u; break;
+          }
+          if (rt < b[0].t) { tx = b[0].x; ty = b[0].y; tz = b[0].z; tf = b[0].f; }
+          if (gh.x === undefined || Math.hypot(tx - gh.x, tz - gh.z) > 8) { gh.x = tx; gh.y = ty; gh.z = tz; gh.f = tf; }
+          const k = Math.min(1, dt * 18); gh.x += (tx - gh.x) * k; gh.y = (gh.y || 0) + (ty - (gh.y || 0)) * k; gh.z += (tz - gh.z) * k;
+          let d = tf - gh.f; d = Math.atan2(Math.sin(d), Math.cos(d)); gh.f += d * k;
+        }
+        gh.h.g.position.set(gh.x, gh.y || 0, gh.z); gh.h.g.rotation.y = gh.f;
         gh.walk += dt * (gh.mv ? 9 : 0); const sw = gh.mv ? Math.sin(gh.walk) * 0.6 : 0;
         gh.h.legL.rotation.x = sw; gh.h.legR.rotation.x = -sw; gh.h.armL.rotation.x = -sw * 0.8; gh.h.armR.rotation.x = sw * 0.8;
       }
@@ -5583,7 +5605,7 @@ const Game3D = (() => {
     const releaseLock = () => { if (locked()) document.exitPointerLock(); };
     let drag = null;
     canvas.addEventListener('contextmenu', e => e.preventDefault());
-    canvas.addEventListener('mousedown', e => { if (picking || dialog) return; drag = { x:e.clientX, y:e.clientY, moved:0 }; });
+    canvas.addEventListener('mousedown', e => { if (picking || dialog || LOW) return; drag = { x:e.clientX, y:e.clientY, moved:0 }; });
     canvas.addEventListener('click', () => { if (!picking && !dialog && drag && drag.moved < 4 && !('ontouchstart' in window)) requestLock(); });
     canvas.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist + Math.sign(e.deltaY) * 0.6, 2.2, 10); }, { passive:false });
     const onMouseMove = e => {
@@ -5594,9 +5616,18 @@ const Game3D = (() => {
     document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
     // touch: drag to look
     let tch = null;
-    canvas.addEventListener('touchstart', e => { const t = e.targetTouches[0]; if (t) tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
-    canvas.addEventListener('touchend', e => { if (!e.targetTouches.length) tch = null; }, { passive:true });
-    canvas.addEventListener('touchmove', e => { const t = e.targetTouches[0]; if (!tch || !t) return; yaw -= (t.clientX - tch.x) * 0.006; pitch = clamp(pitch + (t.clientY - tch.y) * 0.004, -0.35, 1.2); tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
+    // touch look: follows ONE finger (by id), ignores pinches and sudden jumps
+    canvas.addEventListener('touchstart', e => { if (e.targetTouches.length > 1) { tch = null; return; } const t = e.changedTouches[0]; if (t) tch = { id:t.identifier, x:t.clientX, y:t.clientY }; }, { passive:true });
+    const endT = e => { for (const t of e.changedTouches) if (tch && t.identifier === tch.id) tch = null; };
+    canvas.addEventListener('touchend', endT, { passive:true }); canvas.addEventListener('touchcancel', endT, { passive:true });
+    canvas.addEventListener('touchmove', e => {
+      if (!tch || e.targetTouches.length > 1) return;
+      for (const t of e.changedTouches) if (t.identifier === tch.id) {
+        const dx = t.clientX - tch.x, dy = t.clientY - tch.y; tch.x = t.clientX; tch.y = t.clientY;
+        if (Math.abs(dx) > 120 || Math.abs(dy) > 120) return;           // a glitchy jump, not a real swipe
+        yaw -= dx * 0.0042; pitch = clamp(pitch + dy * 0.003, -0.35, 1.2);
+      }
+    }, { passive:true });
     // phones / tablets: on-screen joystick + buttons
     const touchUI = LOW;
     root.classList.toggle('tc-mobile', !!touchUI);
@@ -5734,7 +5765,7 @@ const Game3D = (() => {
       renderer.render(scene, camera);
     }
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
-      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava, rex } } };
+      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava, rex }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     setWhere('🎓 Training Center');
     drawBoard(); drawRoomSigns();
     toast(`Welcome to the Training Center! Click to look around. Talk to Ava at reception (E).`, 5000);
