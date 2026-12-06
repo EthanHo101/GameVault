@@ -3119,7 +3119,7 @@ function renderAuth() {
           <button role="menuitem" onclick="closeUserMenu();openAvatar()">🎨 Customise avatar</button>
           <button role="menuitem" onclick="closeUserMenu();openPassword()">🔐 Change password</button>
           <button role="menuitem" onclick="closeUserMenu();openChat()">💬 Community chat</button>
-          ${isStaff() ? `<button role="menuitem" onclick="closeUserMenu();openMod()">🛡️ Moderation panel</button>` : ''}
+          ${canPanel() ? `<button role="menuitem" onclick="closeUserMenu();openMod()">🛡️ Moderation panel</button>` : ''}
           <button role="menuitem" onclick="closeUserMenu();openBrowse({owned:'notowned', sort:'rating'})">🧭 Discover new games</button>
           <hr>
           <button role="menuitem" class="danger" onclick="signOut()">↩ Sign Out</button>
@@ -3213,6 +3213,7 @@ const rankOf = name => { const a = S.accounts[key(name)]; return a && RANKS[a.ra
 const myRank = () => S ? S.myRank : 'member';
 const myLvl = () => lvlOf(myRank());
 const isStaff = () => myLvl() >= PERMS.viewStaff;   // Trial Moderator and up
+const canPanel = () => !!(S && S.me) && myLvl() >= 0.3;   // Helpers can open the mod panel with their account (limited tabs)
 const can = p => myLvl() >= PERMS[p];
 const actorName = () => S.user || RANKS[myRank()].label;
 const lockdownOn = area => !!(S && S.lockdown.on && (!area || S.lockdown.areas[area]));
@@ -3231,7 +3232,7 @@ function openMod(tab) {
   $('modPanel').classList.add('open'); $('modOverlay').classList.add('open'); document.body.classList.add('no-scroll');
   if (tab) modTab = tab;
   renderMod();
-  setTimeout(() => (isStaff() ? $('mpNav').querySelector('.on') : $('codeInput'))?.focus(), 50);
+  setTimeout(() => (canPanel() || isStaff() ? $('mpNav').querySelector('.on') : $('codeInput'))?.focus(), 50);
 }
 function closeMod() {
   if (!$('modPanel').classList.contains('open')) return;
@@ -3273,22 +3274,23 @@ const deleteMsg = id => run('deleteMsg', { id });
 let modTab = 'dash', userSel = null, userFilter = 'all', userQ = '', logFilter = 'all', logQ = '', annEdit = null;
 function renderModBadge() { const n = pendingTotal(), b = $('modBadge'); b.textContent = n > 99 ? '99+' : n; b.classList.toggle('show', n > 0 && isStaff()); }
 const TABS = [
-  ['dash', '📊', 'Dashboard', 1], ['queue', '📥', 'Queue', 1], ['users', '👥', 'Users', 1], ['online', '🟢', 'Online', 1], ['chat', '💬', 'Chat', 1],
-  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 1], ['training', '🎓', 'Training', 0.6], ['staffchat', '🛡️', 'Staff chat', 0.6], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
+  ['dash', '📊', 'Dashboard', 1], ['queue', '📥', 'Queue', 1], ['users', '👥', 'Users', 1], ['online', '🟢', 'Online', 0.3], ['chat', '💬', 'Chat', 1],
+  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 0.3], ['training', '🎓', 'Training', 0.3], ['staffchat', '🛡️', 'Staff chat', 0.3], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
 ];
 function renderMod() {
   if (!S) return;
   renderModBadge(); renderLockBanner();
-  $('modTrigger').classList.toggle('staff', isStaff());
+  const inPanel = isStaff() || canPanel();
+  $('modTrigger').classList.toggle('staff', inPanel);
   if (!$('modPanel').classList.contains('open')) return;
-  $('modLogin').classList.toggle('on', !isStaff());
-  $('modMain').classList.toggle('on', isStaff());
-  if (!isStaff()) return renderLevels();
+  $('modLogin').classList.toggle('on', !inPanel);
+  $('modMain').classList.toggle('on', inPanel);
+  if (!inPanel) return renderLevels();
   const r = myRank(), R = RANKS[r], b = $('roleBadge');
   b.textContent = R.short || R.label.toUpperCase(); Object.assign(b.style, { background:R.bg, color:R.color, border:'1px solid ' + R.border });
   $('roleLabel').textContent = `${S.user || 'Access code'} · ${R.label}${NET.codeRole && (!S.me || lvlOf(NET.codeRole) > lvlOf(S.me.rank)) ? ' (via code)' : ''} · ${pendingTotal()} pending · ${S.server ? '🟢 server' : 'offline demo'}`;
   $('lockPill').hidden = !lockdownOn();
-  const t = TABS.find(x => x[0] === modTab); if (!t || t[3] > myLvl()) modTab = 'dash';
+  const t = TABS.find(x => x[0] === modTab); if (!t || t[3] > myLvl()) modTab = (TABS.find(x => x[3] <= myLvl()) || TABS[0])[0];
   $('mpNav').innerHTML = TABS.filter(t => t[3] <= myLvl()).map(([id, ic, label]) => {
     const n = id === 'queue' ? pendingTotal() : id === 'online' ? S.online.length : 0;
     return `<button class="mp-tab ${modTab === id ? 'on' : ''}" data-tab="${id}" onclick="modGo('${id}')"><span>${ic}</span>${label}${n ? `<i class="${id === 'online' ? 'g' : ''}">${n}</i>` : ''}</button>`;
@@ -3477,7 +3479,7 @@ function viewOnline() {
   return `<div class="mp-h1">Online now <span class="mp-note" style="margin:0;">${S.server ? 'Live from the server' : 'Offline demo: only you'}</span></div>
     ${S.online.length ? S.online.map(o => `<div class="mp-row"><span style="display:flex;align-items:center;gap:8px;">${avatarSVG(avatarOf(o.name), 28)}<b>${esc(o.name)}</b>${rankBadge(o.rank, true)}</span>
        <span>${where(o.where)}</span><span>${S.server && canTouch(o.name) && can('kick') ? `<button class="small-btn" onclick="userAction('${esc(o.name)}','kick')">Kick</button>` : ''}
-       <button class="small-btn" onclick="userSel='${esc(o.name)}';userFilter='all';modGo('users')">Manage</button></span></div>`).join('') : '<div class="mod-empty">Nobody is online.</div>'}`;
+       ${myLvl() >= 1 ? `<button class="small-btn" onclick="userSel='${esc(o.name)}';userFilter='all';modGo('users')">Manage</button>` : ''}</span></div>`).join('') : '<div class="mod-empty">Nobody is online.</div>'}`;
 }
 function viewChat() {
   const msgs = S.chat.slice(-80).reverse();
