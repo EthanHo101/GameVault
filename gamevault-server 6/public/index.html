@@ -957,6 +957,7 @@
   .mt-types { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
   .mt-type { display:flex; flex-direction:column; gap:4px; align-items:flex-start; padding:12px; border-radius:12px; background:linear-gradient(160deg,rgba(124,58,237,.16),rgba(15,23,42,.4)); border:1px solid rgba(167,139,250,.3); }
   .mt-type.locked { opacity:.55; filter:grayscale(.4); }
+  .mt-type.all { border-color:rgba(201,162,39,.6); background:linear-gradient(160deg,rgba(201,162,39,.16),rgba(15,23,42,.4)); }
   .mt-type-ic { font-size:24px; } .mt-type small { color:var(--text2); font-size:11.5px; } .mt-type .mt-wait { color:#fbbf24; font-weight:700; } .mt-type .small-btn { margin-top:6px; }
   .mt-note { margin-top:10px; font-size:12px; color:var(--text2); line-height:1.5; }
   .mt-req { padding:10px; border-radius:11px; background:#13161d; border:1px solid #2a2f3d; margin-bottom:8px; display:flex; flex-direction:column; gap:7px; }
@@ -970,29 +971,43 @@
   .mt-livecard { border-color:rgba(167,139,250,.55) !important; box-shadow:0 0 0 3px rgba(124,58,237,.12); }
   .mt-live { display:flex; flex-direction:column; gap:10px; } .mt-secs { display:flex; gap:6px; flex-wrap:wrap; }
   .mt-sec { font-size:11.5px; padding:5px 9px; border-radius:999px; background:#1a1e28; color:var(--muted); } .mt-sec.on { background:#7c3aed; color:#fff; } .mt-sec.done { background:#052e16; color:#86efac; }
-  .tc-hud { position:absolute; inset:0; pointer-events:none; color:#fff; font-size:14px; }
+  .tc-hud { position:absolute; inset:0; pointer-events:none; color:#f5f5f4; font-size:14px; font-family:Inter, system-ui, sans-serif; }
   .tc-hud > * { pointer-events:auto; }
-  .tc-tl { position:absolute; left:14px; top:12px; background:linear-gradient(135deg,rgba(46,16,101,.88),rgba(15,23,42,.88)); border:1px solid rgba(167,139,250,.45); border-radius:14px; padding:9px 14px; backdrop-filter:blur(8px); box-shadow:0 8px 24px rgba(0,0,0,.35); display:flex; flex-direction:column; gap:2px; }
-  .tc-tl span { color:#a5b4fc; font-size:12px; }
-  .tc-tr { position:absolute; right:14px; top:12px; display:flex; gap:8px; align-items:center; }
-  .tc-tr span { background:rgba(15,23,42,.82); border:1px solid rgba(167,139,250,.35); border-radius:12px; padding:8px 12px; font-weight:700; backdrop-filter:blur(8px); }
-  .tc-tr span.bump { animation:tcBump .4s ease; }
-  @keyframes tcBump { 40% { transform:scale(1.12); border-color:#4ade80; } }
-  .tc-btn { background:#7c3aed; color:#fff; border:none; border-radius:10px; padding:8px 13px; font-weight:700; cursor:pointer; font-size:13px; }
-  .tc-btn:hover { background:#6d28d9; }
-  .tc-hint { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); background:rgba(15,23,42,.82); border:1px solid rgba(148,163,184,.25); backdrop-filter:blur(8px); border-radius:999px; padding:7px 13px; font-size:13px; color:#cbd5e1; pointer-events:none; }
-  .tc-toast { position:absolute; left:50%; top:70px; transform:translateX(-50%); max-width:min(620px,90vw); background:rgba(15,23,42,.94); border:1px solid #7c3aed; border-radius:12px; padding:10px 15px; opacity:0; transition:opacity .25s; pointer-events:none; text-align:center; }
+  .tc-hud kbd { display:inline-block; min-width:20px; padding:1px 6px; margin:0 2px; border-radius:5px; background:#f5f5f4; color:#0b0c0f; font:700 11px Inter, system-ui; text-align:center; box-shadow:0 2px 0 #9ca3af; }
+  .tc-tl { position:absolute; left:16px; top:14px; background:rgba(8,9,12,.82); border:1px solid rgba(255,255,255,.08); border-left:3px solid #c9a227; border-radius:10px; padding:9px 14px; backdrop-filter:blur(10px); display:flex; flex-direction:column; gap:2px; box-shadow:0 10px 30px rgba(0,0,0,.45); }
+  .tc-tl b { font-size:12.5px; letter-spacing:.14em; font-weight:800; } .tc-tl b span { color:#c9a227; }
+  .tc-tl > span { color:#a1a1aa; font-size:12px; }
+  .tc-tr { position:absolute; right:16px; top:14px; display:flex; gap:8px; align-items:center; }
+  .tc-tr span { background:rgba(8,9,12,.82); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:8px 12px; font-weight:700; font-size:13px; backdrop-filter:blur(10px); }
+  .tc-tr span.bump { animation:tcBump .45s ease; }
+  @keyframes tcBump { 40% { transform:scale(1.1); border-color:#c9a227; } }
+  .tc-btn { background:#f5f5f4; color:#0b0c0f; border:none; border-radius:9px; padding:8px 14px; font-weight:700; cursor:pointer; font-size:13px; transition:background .15s, transform .1s; }
+  .tc-btn:hover { background:#e2c46c; } .tc-btn:active { transform:scale(.97); }
+  .tc-btn.ghost { background:rgba(255,255,255,.07); color:#f5f5f4; border:1px solid rgba(255,255,255,.12); }
+  .tc-btn.ghost:hover { background:rgba(255,255,255,.14); }
+  .tc-hint { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); background:rgba(8,9,12,.78); border:1px solid rgba(255,255,255,.08); backdrop-filter:blur(10px); border-radius:999px; padding:7px 15px; font-size:12.5px; color:#d4d4d8; pointer-events:none; white-space:nowrap; }
+  .tc-prompt { position:absolute; left:50%; bottom:64px; transform:translateX(-50%); background:rgba(8,9,12,.9); border:1px solid rgba(201,162,39,.55); border-radius:10px; padding:8px 14px; font-weight:700; font-size:13.5px; pointer-events:none; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  .tc-prompt[hidden], .tc-help[hidden] { display:none; }
+  .tc-cross { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px 0 0 -3px; border-radius:50%; background:rgba(255,255,255,.85); box-shadow:0 0 0 2px rgba(0,0,0,.4); display:none; pointer-events:none; }
+  .tc-cross.on { display:block; }
+  .tc-help { position:absolute; right:16px; top:64px; width:280px; background:rgba(8,9,12,.92); border:1px solid rgba(255,255,255,.1); border-radius:12px; padding:14px 16px; display:flex; flex-direction:column; gap:7px; font-size:12.5px; color:#d4d4d8; backdrop-filter:blur(10px); }
+  .tc-help b { color:#f5f5f4; }
+  .tc-toast { position:absolute; left:50%; top:70px; transform:translateX(-50%); max-width:min(620px,90vw); background:rgba(8,9,12,.94); border:1px solid rgba(255,255,255,.1); border-left:3px solid #c9a227; border-radius:10px; padding:10px 16px; opacity:0; transition:opacity .25s; pointer-events:none; text-align:center; font-size:13.5px; }
   .tc-toast.on { opacity:1; }
-  .tc-pick { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(460px,92vw); background:linear-gradient(180deg,rgba(30,27,75,.97),rgba(15,23,42,.98)); border:1px solid rgba(167,139,250,.5); box-shadow:0 24px 60px rgba(0,0,0,.5); border-radius:18px; padding:18px; display:flex; flex-direction:column; gap:12px; }
+  .tc-pick { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(480px,92vw); background:rgba(10,11,14,.97); border:1px solid rgba(255,255,255,.1); border-top:3px solid #c9a227; box-shadow:0 30px 80px rgba(0,0,0,.65); border-radius:14px; padding:18px 20px; display:flex; flex-direction:column; gap:12px; backdrop-filter:blur(12px); }
   .tc-pick[hidden], .tc-chat[hidden] { display:none; }
-  .tc-quote { margin:8px 0; padding:9px 12px; background:#1e293b; border-left:3px solid #f59e0b; border-radius:8px; font-style:italic; }
+  .tc-dlg-h { font-size:16px; font-weight:800; display:flex; align-items:center; gap:8px; }
+  .tc-dlg-b { font-size:13.5px; line-height:1.55; color:#d4d4d8; display:flex; flex-direction:column; gap:6px; }
+  .tc-row { padding:7px 10px; background:rgba(255,255,255,.05); border-radius:8px; font-size:13px; }
+  .tc-quote { padding:10px 13px; background:rgba(255,255,255,.05); border-left:3px solid #e2c46c; border-radius:8px; font-style:italic; }
   .tc-pick-b { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .tc-sub { font-size:12px; color:#94a3b8; text-align:center; }
+  .tc-sub { font-size:11.5px; color:#71717a; text-align:center; }
   .tc-lvl { display:inline-block; font-size:10.5px; font-weight:800; letter-spacing:.06em; padding:2px 7px; border-radius:6px; margin-left:6px; vertical-align:middle; }
   .tc-lvl.easy { background:#14532d; color:#86efac; } .tc-lvl.medium { background:#713f12; color:#fde68a; } .tc-lvl.hard { background:#7f1d1d; color:#fca5a5; }
   .tc-chat { position:absolute; left:50%; bottom:60px; transform:translateX(-50%); width:min(520px,92vw); }
-  .tc-chat input { width:100%; background:rgba(15,23,42,.95); border:1px solid #7c3aed; color:#fff; border-radius:10px; padding:10px 12px; font-size:14px; outline:none; }
+  .tc-chat input { width:100%; background:rgba(8,9,12,.95); border:1px solid rgba(201,162,39,.6); color:#fff; border-radius:10px; padding:10px 12px; font-size:14px; outline:none; }
   .tc-tags { position:absolute; inset:0; pointer-events:none; }
+  .tc-tag > span { background:rgba(8,9,12,.7); border:1px solid rgba(255,255,255,.08); } .tc-tag i { color:#a1a1aa; font-size:10px !important; background:none; }
   .g3-tag { position:absolute; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:3px; pointer-events:none; font-size:12px; font-weight:700; text-shadow:0 1px 3px #000; white-space:nowrap; }
   .g3-tag i { font-style:normal; font-size:8px; padding:1px 4px; border-radius:3px; margin-left:4px; }
   .g3-tag > span { display:inline-flex; align-items:center; background:rgba(0,0,0,.45); padding:1px 7px; border-radius:6px; }
@@ -1410,12 +1425,13 @@
     helper:     { lvl:0.3, label:'Helper',   short:'HELPER',   color:'#4ade80', bg:'#0f2e1c', border:'#15803d', desc:'Helps players and answers questions; listed with the staff team' },
     trialmod:   { lvl:0.6, label:'Trial Moderator', short:'TRIAL', color:'#22d3ee', bg:'#0c2a33', border:'#0e7490', desc:'Report queue, warn, mute (up to 1 hour), delete chat messages' },
     mod:        { lvl:1, label:'Moderator',  short:'MOD',      color:'#60a5fa', bg:'#1e3a5f', border:'#1d4ed8', desc:'Queue, chat moderation, warn / unwarn, mute, kick, ban' },
+    headmod:    { lvl:1.5, label:'Head Moderator', short:'HEAD MOD', color:'#818cf8', bg:'#1e1b4b', border:'#4338ca', desc:'Everything a Moderator can do, plus hosting Trials and Ride Alongs' },
     admin:      { lvl:2, label:'Admin',      short:'ADMIN',    color:'#f87171', bg:'#3b1515', border:'#b91c1c', desc:'Unban, permanent bans, settings, announcements, gifts' },
     superadmin: { lvl:3, label:'Superadmin', short:'SUPER',    color:'#fbbf24', bg:'#3b2a07', border:'#b45309', desc:'Lockdown, give ranks up to Admin' },
     coowner:    { lvl:4, label:'Co-Owner',   short:'CO-OWNER', color:'#e879f9', bg:'#3b0d3f', border:'#a21caf', desc:'Give ranks up to Superadmin, manage staff' },
     owner:      { lvl:5, label:'Owner',      short:'OWNER',    color:'#a78bfa', bg:'#2d1b69', border:'#6d28d9', desc:'Everything, incl. Co-Owners, access codes and data (account only, no code)' },
   };
-  const RANK_ORDER = ['member', 'helper', 'trialmod', 'mod', 'admin', 'superadmin', 'coowner', 'owner'];
+  const RANK_ORDER = ['member', 'helper', 'trialmod', 'mod', 'headmod', 'admin', 'superadmin', 'coowner', 'owner'];
   const PERMS = {
     queue:0.6, warn:0.6, mute:0.6, chatDelete:0.6, viewStaff:0.6,          // Trial Moderator and up
     unwarn:1, remove:1, ban:1, kick:1, clearChat:1, slow:1,
@@ -1461,11 +1477,11 @@
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
-    { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, admin, superadmin, coowner)' },
+    { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
     { n:'unlink',   lvl:0, a:'',                          d:'Unlink your Discord account' },
-    { n:'training', lvl:0, a:'[request|list|host|join|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'training', lvl:0, a:'[request|list|host all|join|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
     { n:'startsection', lvl:0.3, a:'<intro|quiz|practice|situations|interview>', d:'Start a section of the training you\'re hosting' },
     { n:'endsection', lvl:0.3, a:'<section>',            d:'End a training section' },
     { n:'graderesults', lvl:0.3, a:'',                     d:'Open the grade panel for your training session' },
@@ -1591,9 +1607,9 @@
         a.status = 'active'; a.violations = 0; delete a.banReason; notify(db, a.name, '✅', 'Your ban was lifted. Welcome back!');
         log(db, w, '✅', `<strong>${esc(a.name)}</strong> unbanned.`); chatPush(db, { type:'system', text:`✅ ${a.name} was unbanned.` }); return OK(`${a.name} unbanned.`, { icon:'✅' }); },
       rank(db, w, name, rank) {
-        const alias = { moderator:'mod', mod:'mod', co:'coowner', coowner:'coowner', superadmin:'superadmin', super:'superadmin', user:'member', none:'member', member:'member', admin:'admin', owner:'owner', helper:'helper', trialmod:'trialmod', trialmoderator:'trialmod', trial:'trialmod' };
+        const alias = { moderator:'mod', mod:'mod', co:'coowner', coowner:'coowner', superadmin:'superadmin', super:'superadmin', user:'member', none:'member', member:'member', admin:'admin', owner:'owner', helper:'helper', trialmod:'trialmod', trialmoderator:'trialmod', trial:'trialmod', headmod:'headmod', headmoderator:'headmod', head:'headmod' };
         rank = alias[String(rank || '').toLowerCase().replace(/[\s_-]/g, '')];
-        if (!rank) return E('Ranks: member, helper, trialmod, mod, admin, superadmin, coowner.');
+        if (!rank) return E('Ranks: member, helper, trialmod, mod, headmod, admin, superadmin, coowner.');
         if (w.lvl < 2) return E('Your rank can’t give ranks.');
         const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
         if (w.acct === a) return E('You can’t change your own rank.');
@@ -1682,12 +1698,12 @@
           if (!w.acct && sub) return R('Please sign in first.', 'bad');
           if (sub === 'request') return arg ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, arg, { ready:more })) : R('Usage: /training request <trial|ridealong|admin> [why you\'re ready]', 'warn');
           if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
-          if (sub === 'host') return arg ? fromRes(sessCreate(db, w, arg)) : R('Usage: /training host <trial|ridealong|admin> (group session) or /training host <#request id> (1-on-1)', 'warn');
+          if (sub === 'host') return arg ? fromRes(sessCreate(db, w, arg)) : R('Usage: /training host <all|trial|ridealong|admin> (group session) or /training host <#request id> (1-on-1)', 'warn');
           if (sub === 'join') return fromRes(sessJoin(db, w, arg));
           if (sub === 'panel') return { ok:true, client:{ trPanel:true } };
           if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
           const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
-          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Moderators → Admin)\n• /training join  join a live session\n• /tc  go to the Training Center\nTrainers: /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Head Moderators → Admin)\n• /training join  join a live session\n• /tc  go to the Training Center\nTrainers: /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
         }
         case 'startsection': case 'endsection': return name ? fromRes(sessSection(db, w, name, cmd === 'startsection')) : R(`Usage: /${cmd} <intro|quiz|practice|situations|interview>`, 'warn');
         case 'graderesults': { const [s, e] = sessOwn(db, w); if (e) return fromRes(e); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
@@ -1699,7 +1715,7 @@
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
         case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
-        case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, mod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
+        case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
       }
       return R('Unknown command.', 'warn');
@@ -1903,12 +1919,12 @@
 
     /* ══ VIEW: what a given person is allowed to see ══ */
     /* ── staff training: shared by the website and the Discord bot ──
-       trial: Helper → Trial Moderator · ridealong: Trial Moderator → Moderator · admin (optional): Moderator → Admin.
-       Hosts: Admins+ on the site (Superadmins+ for Admin Training), or a linked Discord Head Moderator+ (Superadmin+). */
+       trial: Helper → Trial Moderator · ridealong: Trial Moderator → Moderator · admin (optional): Head Moderator → Admin.
+       Hosts: Head Moderators+ on the site (Superadmins+ for Admin Training), or a linked Discord Head Moderator+ (Superadmin+). */
     const TR_TYPES = {
-      trial:     { label:'Trial',          emoji:'🎓', need:'helper',   to:'trialmod', host:2, hostD:5, dNeed:2, dTo:'Trial Moderator', hostName:'Head Moderator+' },
-      ridealong: { label:'Ride Along',     emoji:'🚓', need:'trialmod', to:'mod',      host:2, hostD:5, dNeed:3, dTo:'Moderator',       hostName:'Head Moderator+' },
-      admin:     { label:'Admin Training', emoji:'🛡️', need:'mod',      to:'admin',    host:3, hostD:7, dNeed:5, dTo:'Admin',           hostName:'Superadmin+', optional:true },
+      trial:     { label:'Trial',          emoji:'🎓', need:'helper',   to:'trialmod', host:1.5, hostD:5, dNeed:2, dTo:'Trial Moderator', hostName:'Head Moderator+' },
+      ridealong: { label:'Ride Along',     emoji:'🚓', need:'trialmod', to:'mod',      host:1.5, hostD:5, dNeed:3, dTo:'Moderator',       hostName:'Head Moderator+' },
+      admin:     { label:'Admin Training', emoji:'🛡️', need:'headmod',  to:'admin',    host:3, hostD:7, dNeed:5, dTo:'Admin',           hostName:'Superadmin+', optional:true },
     };
     const TR_ALIAS = { trial:'trial', ridealong:'ridealong', ride:'ridealong', ra:'ridealong', admin:'admin', admintraining:'admin' };
     const trList = db => db.training || (db.training = {});
@@ -2054,18 +2070,24 @@
       const ran = k => s.section === k || s.done.includes(k), qN = ran('quiz') ? TR_QUIZ.length : 0, sN = ran('situations') ? TR_SITUATIONS.length : 0;
       return { quiz:pct(q.right || 0, qN), quizN:`${q.right || 0}/${qN}`, situations:pct(si.right || 0, sN), situationsN:`${si.right || 0}/${sN}`, practice:pct(p.right, p.total), practiceN:`${p.right}/${p.total}` };
     }
+    // "All Training": one session for every type; the interview rooms become Trial (A), Ride Along (B) and Admin (C) rooms
+    const TR_ALL = { label:'All Training', emoji:'🎓', hostName:'Head Moderator+' };
+    const ALL_ROOMS = { trial:'A', ridealong:'B', admin:'C' };
+    const sessT = s => s.type === 'all' ? TR_ALL : TR_TYPES[s.type];
     function sessHost(db, w, type) {
-      const t = TR_TYPES[type]; if (!t) return E('Training types: trial, ridealong, admin.');
+      if (type === 'all') type = 'trial';
+      const t = TR_TYPES[type]; if (!t) return E('Training types: all, trial, ridealong, admin.');
       if (!canHost(t, trActor(db, w))) return E(`Only ${t.hostName} can host ${t.label}s.`);
       return null;
     }
     function sessCreate(db, w, ref) {
       if (!w.acct) return E('Please sign in first.');
       if (liveSessionOf(db, w.acct.name)) return E('You\'re already in a training session. End it with /cancel training first.');
-      let type = TR_ALIAS[String(ref || '').toLowerCase().replace(/[\s_-]/g, '')], req = null;
+      const refK = String(ref || '').toLowerCase().replace(/[\s_-]/g, '');
+      let type = ['all', 'alltraining', 'alltrainings', 'everything'].includes(refK) ? 'all' : TR_ALIAS[refK], req = null;
       if (!type) { req = trFind(db, ref, null); if (!req || (req.status !== 'open' && req.status !== 'accepted')) return E('Usage: /training host <trial|ridealong|admin> for a group session, or /training host <#request id> for a 1-on-1.'); type = req.type; }
       const bad = sessHost(db, w, type); if (bad) return bad;
-      const t = TR_TYPES[type];
+      const t = type === 'all' ? TR_ALL : TR_TYPES[type];
       db.sessNext = (db.sessNext || 0) + 1;
       const s = sessList(db)[db.sessNext] = { id:db.sessNext, type, hostName:w.acct.name, at:now(), status:'live', section:null, done:[], trainees:{}, mode:req ? 'one' : 'group' };
       if (req) {
@@ -2073,8 +2095,8 @@
         if (req.user) { s.trainees[req.user] = { joinedAt:now(), req:req.id }; notify(db, req.user, t.emoji, `${w.acct.name} started your ${t.label}! Open the training panel (/training) or go to the Training Center (/tc).`); }
       } else {
         // everyone waiting for this type gets told
-        for (const r of Object.values(trList(db))) if (r.type === type && r.status === 'open' && r.user) notify(db, r.user, t.emoji, `${w.acct.name} is hosting a ${t.label} session now! Type /training join to take part.`);
-        chatPush(db, { type:'system', text:`${t.emoji} ${w.acct.name} is hosting a ${t.label} session. ${RANKS[t.need].label}s: type /training join to take part.` });
+        for (const r of Object.values(trList(db))) if ((type === 'all' || r.type === type) && r.status === 'open' && r.user) notify(db, r.user, t.emoji, `${w.acct.name} is hosting a ${t.label} session now! Type /training join to take part.`);
+        chatPush(db, { type:'system', text:`${t.emoji} ${w.acct.name} is hosting a ${t.label} session. ${type === 'all' ? 'Helpers, Trial Moderators and Head Moderators' : RANKS[t.need].label + 's'}: type /training join to take part.${type === 'all' ? ' Rooms: A = Trial, B = Ride Along, C = Admin.' : ''}` });
       }
       (db.staffChat || (db.staffChat = [])).push({ id:uid(), at:now(), type:'system', text:`${t.emoji} ${w.acct.name} started ${t.label} session #${s.id}${req ? ` for ${req.user || req.discordTag}` : ' (group)'}.` });
       log(db, w, t.emoji, `Hosting ${esc(t.label)} session #${s.id}${req ? ` for <strong>${esc(req.user || req.discordTag)}</strong>` : ''}.`, 'staff');
@@ -2084,17 +2106,20 @@
     function sessJoin(db, w, ref) {
       if (!w.acct) return E('Please sign in first.');
       const live = Object.values(sessList(db)).filter(s => s.status === 'live');
-      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => w.acct.rank === TR_TYPES[x.type].need) || null;
+      const myType = Object.keys(TR_TYPES).find(k => TR_TYPES[k].need === w.acct.rank);
+      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => x.type === myType) || live.find(x => x.type === 'all' && myType) || null;
       if (!s || s.status !== 'live') return E('No live training session to join right now.');
-      const t = TR_TYPES[s.type];
+      const ty = s.type === 'all' ? myType : s.type, t = TR_TYPES[ty];
       if (key(s.hostName) === key(w.acct.name)) return E('You\'re the host of that session.');
+      if (!t) return E('There\'s no training for your rank in that session.');
       if (w.acct.rank !== t.need) return E(`${t.label} sessions are for ${RANKS[t.need].label}s.`);
       if (s.trainees[w.acct.name]) return OK('You\'re already in this session.', { client:{ trPanel:true } });
       const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session.');
-      let req = Object.values(trList(db)).find(r => r.type === s.type && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
-      if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, s.type, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
-      if (req.status === 'open') { const host = db.accounts[key(s.hostName)]; if (host) trAct(db, trActor(db, who(db, { name:host.name })), 'accept', req.id); }
-      s.trainees[w.acct.name] = { joinedAt:now(), req:req.id };
+      let req = Object.values(trList(db)).find(r => r.type === ty && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
+      if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
+      if (req.status === 'open') { const host = db.accounts[key(s.hostName)]; if (host) { const ar = trAct(db, trActor(db, who(db, { name:host.name })), 'accept', req.id); if (ar.err) return E(`${s.hostName} can't run your ${t.label}: ${ar.err}`); } }
+      if (s.type === 'all') req.room = ALL_ROOMS[ty];
+      s.trainees[w.acct.name] = { joinedAt:now(), req:req.id, type:ty };
       notify(db, s.hostName, '🙋', `${w.acct.name} joined your ${t.label} session.`);
       return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session!`, { icon:t.emoji, client:{ trPanel:true } });
     }
@@ -2150,7 +2175,7 @@
       const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not in a training session.');
       if (key(s.hostName) !== key(w.acct.name)) { delete s.trainees[w.acct.name]; return OK('You left the training session.'); }
       s.status = 'cancelled'; s.endedAt = now();
-      for (const n of Object.keys(s.trainees)) notify(db, n, '🚫', `${s.hostName} cancelled the ${TR_TYPES[s.type].label} session. Your request is still waiting.`);
+      for (const n of Object.keys(s.trainees)) notify(db, n, '🚫', `${s.hostName} cancelled the ${sessT(s).label} session. Your request is still waiting.`);
       for (const t of Object.values(s.trainees)) { const r = trList(db)[t.req]; if (r && r.status === 'accepted' && !t.result) { r.status = 'open'; delete r.trainer; delete r.trainerName; delete r.room; trEmit('reopen', r); } }
       trEmit('session_end', Object.assign({ session:true, cancelled:true }, s));
       return OK('🚫 Training session cancelled. Requests went back to the waiting list.');
@@ -2169,10 +2194,10 @@
       const s = liveSessionOf(db, w.acct.name); if (!s) return null;
       const host = key(s.hostName) === key(w.acct.name), me = s.trainees[w.acct.name];
       const qs = sec => (sec === 'quiz' ? TR_QUIZ : TR_SITUATIONS).map(([q, c]) => ({ q, c }));
-      return { id:s.id, type:s.type, label:TR_TYPES[s.type].label, emoji:TR_TYPES[s.type].emoji, host:s.hostName, isHost:host, status:s.status, mode:s.mode, section:s.section, done:s.done,
+      return { id:s.id, type:s.type, label:sessT(s).label, emoji:sessT(s).emoji, rooms:s.type === 'all' ? ALL_ROOMS : null, host:s.hostName, isHost:host, status:s.status, mode:s.mode, section:s.section, done:s.done,
         sections:TR_SECTIONS, questions:(s.section === 'quiz' || s.section === 'situations') ? qs(s.section) : null,
         mine:me ? { quiz:me.quiz ? me.quiz.answers : {}, situations:me.situations ? me.situations.answers : {}, result:me.result || null } : null,
-        trainees:Object.keys(s.trainees).map(n => Object.assign({ name:n, result:s.trainees[n].result || null }, host ? sessScores(s, n) : {})) };
+        trainees:Object.keys(s.trainees).map(n => Object.assign({ name:n, result:s.trainees[n].result || null, type:s.trainees[n].type || s.type }, host ? sessScores(s, n) : {})) };
     }
 
     function view(db, actor, extra) {
@@ -3290,7 +3315,7 @@ function bars(values, labels, color) {
   return `<div class="mp-bars">${values.map((v, i) => `<div class="mp-bar" title="${labels[i]}: ${v}"><i style="height:${Math.max(3, v / max * 100)}%;background:${color}"></i><span>${i % Math.ceil(values.length / 6) === 0 ? labels[i] : ''}</span></div>`).join('')}</div>`;
 }
 /* ── Mod panel: Training tab (requests, live sessions, hosting) ── */
-const TR_INFO = { trial:{ emoji:'🎓', label:'Trial', from:'helper', to:'trialmod', host:2 }, ridealong:{ emoji:'🚓', label:'Ride Along', from:'trialmod', to:'mod', host:2 }, admin:{ emoji:'🛡️', label:'Admin Training', from:'mod', to:'admin', host:3, optional:true } };
+const TR_INFO = { trial:{ emoji:'🎓', label:'Trial', from:'helper', to:'trialmod', host:1.5 }, ridealong:{ emoji:'🚓', label:'Ride Along', from:'trialmod', to:'mod', host:1.5 }, admin:{ emoji:'🛡️', label:'Admin Training', from:'headmod', to:'admin', host:3, optional:true }, all:{ emoji:'🎓', label:'All Training', from:null, to:null, host:1.5, all:true } };
 const SEC_LABEL = { intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview' };
 async function mtHost(ref) { const r = await run('trainingHost', { ref }); if (r.ok) openTrPanel(false); }
 async function mtAct(action, id) {
@@ -3325,9 +3350,9 @@ function viewTraining() {
       ${r.avail ? `<div class="mt-req-a">🕒 ${esc(r.avail)}</div>` : ''}
       ${actions ? `${r.status !== 'open' || can ? `<input class="mt-why" id="trWhy${r.id}" maxlength="400" placeholder="${r.status === 'open' ? 'Reason (only if you deny)' : 'Feedback (needed for Not yet)'}">` : ''}<div class="mt-acts">${actions}</div>` : ''}</div>`;
   };
-  const hostCards = Object.entries(TR_INFO).map(([k, t]) => `<div class="mt-type ${canHostT(k) ? '' : 'locked'}"><div class="mt-type-ic">${t.emoji}</div><b>${t.label}</b><small>${RANKS[t.from].label} → ${RANKS[t.to].label}${t.optional ? ' · optional' : ''}</small>
-      <small class="mt-wait">${open.filter(r => r.type === k).length} waiting</small>
-      ${canHostT(k) ? `<button class="small-btn" ${sess ? 'disabled' : ''} onclick="mtHost('${k}')">🎙️ Host session</button>` : `<small class="mt-lock">🔒 ${t.host >= 3 ? 'Superadmin+' : 'Admin+'} hosts</small>`}</div>`).join('');
+  const hostCards = Object.entries(TR_INFO).map(([k, t]) => `<div class="mt-type ${canHostT(k) ? '' : 'locked'} ${t.all ? 'all' : ''}"><div class="mt-type-ic">${t.emoji}</div><b>${t.label}</b><small>${t.all ? 'Every training at once · Room A Trial, B Ride Along, C Admin' : `${RANKS[t.from].label} → ${RANKS[t.to].label}${t.optional ? ' · optional' : ''}`}</small>
+      <small class="mt-wait">${open.filter(r => t.all || r.type === k).length} waiting</small>
+      ${canHostT(k) ? `<button class="small-btn" ${sess ? 'disabled' : ''} onclick="mtHost('${k}')">🎙️ Host session</button>` : `<small class="mt-lock">🔒 ${t.host >= 3 ? 'Superadmin+' : 'Head Moderator+'} hosts</small>`}</div>`).join('');
   const sessCard = sess ? mpCard(`${sess.emoji} Your live session #${sess.id}`, `<div class="mt-live"><div class="mt-secs">${Object.keys(SEC_LABEL).map(k => `<span class="mt-sec ${sess.section === k ? 'on' : sess.done.includes(k) ? 'done' : ''}">${SEC_LABEL[k]}</span>`).join('')}</div>
       <div class="mp-row"><span>${sess.isHost ? 'You\'re hosting' : 'Host: ' + esc(sess.host)} · ${sess.trainees.length} trainee${sess.trainees.length === 1 ? '' : 's'}</span><b>${sess.status === 'grading' ? 'Grading' : sess.section ? SEC_LABEL[sess.section] : 'Between sections'}</b></div>
       <div class="mp-qa"><button class="small-btn" onclick="openTrPanel(${sess.isHost && sess.status === 'grading'})">🎛️ Open session panel</button>${sess.isHost ? `<button class="small-btn" onclick="tpGradeOpen()">🎓 Grade results</button>` : ''}<button class="small-btn" onclick="Game3D.launch('training-center')">🏢 Training Center</button><button class="small-btn danger" onclick="tpCancel()">🚫 ${sess.isHost ? 'Cancel' : 'Leave'}</button></div></div>`, 'mt-livecard') : '';
@@ -3757,7 +3782,7 @@ const Game3D = (() => {
     // torso
     parts.body = new T.Group(); parts.body.position.y = 1.2;
     parts.body.add(mesh(box(0.56, 0.8, 0.28), shirtM));
-    const chestLogo = new T.Mesh(new T.PlaneGeometry(0.3, 0.3), logoM); chestLogo.position.set(0, 0.08, 0.142); parts.body.add(chestLogo);
+    if (c.tcRole !== 'casual') { const chestLogo = new T.Mesh(new T.PlaneGeometry(c.tcRole ? 0.22 : 0.3, c.tcRole ? 0.22 : 0.3), logoM); chestLogo.position.set(c.tcRole ? 0.12 : 0, c.tcRole ? 0.2 : 0.08, 0.142); parts.body.add(chestLogo); }
     parts.belt = mesh(box(0.57, 0.08, 0.29), dark, 0, 0.82, 0);
     parts.belt.add(mesh(box(0.09, 0.07, 0.02), fm(0xfbbf24, { metalness:0.6, roughness:0.35 }), 0, 0, 0.15));
     // head
@@ -3768,16 +3793,27 @@ const Game3D = (() => {
     const smile = new T.Mesh(new T.TorusGeometry(0.07, 0.012, 6, 14, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, -0.04, 0.215); parts.head.add(smile);
     const th = GV_THEME[c.special] || GV_THEME.gv, hx3 = v => parseInt(v.slice(1), 16);
     const gold = fm(hx3(th.crown), { metalness:0.85, roughness:0.25, flatShading:false });
-    if (c.tcRole) {
-      // Training Center uniform: trainer = navy officer cap + gold badge + shades + cape, trainee = green cap + armband + "L" plate
-      const tr = c.tcRole === 'trainer', capM = fm(tr ? 0x0f172a : 0x15803d), band = fm(hx3(th.trim), { emissive:hx3(th.trim), emissiveIntensity:0.25 });
-      parts.head.add(mesh(box(0.46, 0.12, 0.46), capM, 0, 0.25, 0), mesh(box(0.44, 0.03, 0.2), capM, 0, 0.2, 0.3));
-      parts.head.add(mesh(box(0.47, 0.04, 0.47), band, 0, 0.2, 0));
-      parts.head.add(mesh(box(0.1, 0.08, 0.02), gold, 0, 0.27, 0.235));
-      if (tr) { parts.head.add(mesh(box(0.34, 0.09, 0.03), dark, 0, 0.05, 0.215)); for (const sd of [-1, 1]) parts.head.add(mesh(box(0.07, 0.025, 0.01), fm(hx3(th.glint), { emissive:hx3(th.glint), emissiveIntensity:0.5 }), sd * 0.08, 0.065, 0.232)); }
-      parts.body.add(mesh(box(0.12, 0.14, 0.02), tr ? gold : band, -0.16, 0.24, 0.145));                  // badge / name tag
-      parts.body.add(mesh(box(0.58, 0.05, 0.3), band, 0, 0.36, 0));                                       // collar stripe
-      if (!tr) { const L = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), new T.MeshBasicMaterial({ map:tcPlateTex() })); L.position.set(0, 0.1, -0.142); L.rotation.y = Math.PI; parts.body.add(L); }
+    if (c.tcRole === 'casual') {
+      // practice players / visitors: just hair
+      if (c.hairStyle === 'long') parts.head.add(mesh(box(0.44, 0.42, 0.1), fm(c.hair || 0x111827), 0, -0.05, -0.19));
+      if (c.hairStyle === 'mohawk') parts.head.add(mesh(box(0.08, 0.12, 0.4), fm(c.hair || 0x111827), 0, 0.3, 0));
+      if (c.glasses) { parts.head.add(mesh(box(0.34, 0.09, 0.03), dark, 0, 0.05, 0.215)); }
+    } else if (c.tcRole) {
+      // Training Center uniforms. host = white + gold, trainer = black + gold, trainee = navy + violet with an "L" plate
+      const role = c.tcRole, lead = role !== 'trainee';
+      const capM = fm(role === 'host' ? 0xf5f5f4 : role === 'trainer' ? 0x0b0c0f : 0x1e2a4a, { roughness:0.5 });
+      const band = fm(hx3(th.trim), { metalness:lead ? 0.7 : 0.1, roughness:0.35, emissive:lead ? 0 : hx3(th.trim), emissiveIntensity:lead ? 0 : 0.2 });
+      if (c.hairStyle === 'long') parts.head.add(mesh(box(0.44, 0.42, 0.1), fm(c.hair || 0x111827), 0, -0.05, -0.19));
+      parts.head.add(mesh(box(lead ? 0.5 : 0.46, 0.13, lead ? 0.5 : 0.46), capM, 0, 0.27, 0), mesh(box(0.44, 0.03, 0.18), fm(0x0b0c0f, { roughness:0.3 }), 0, 0.21, 0.3));
+      parts.head.add(mesh(box(0.47, 0.045, 0.47), band, 0, 0.21, 0));
+      parts.head.add(mesh(box(0.09, 0.08, 0.02), gold, 0, 0.28, lead ? 0.255 : 0.235));
+      if (lead) { parts.head.add(mesh(box(0.34, 0.09, 0.03), dark, 0, 0.05, 0.215)); for (const sd of [-1, 1]) parts.head.add(mesh(box(0.07, 0.025, 0.01), fm(hx3(th.glint), { emissive:hx3(th.glint), emissiveIntensity:0.5 }), sd * 0.08, 0.065, 0.232)); }
+      parts.body.add(mesh(box(0.1, 0.12, 0.02), gold, -0.15, 0.22, 0.145));                                   // badge
+      parts.body.add(mesh(box(0.58, 0.05, 0.3), band, 0, 0.37, 0));                                         // collar stripe
+      parts.body.add(mesh(box(0.06, 0.4, 0.02), lead ? band : fm(0x0b0c0f), 0, 0.05, 0.145));               // tie / placket
+      if (lead) for (const sd of [-1, 1]) parts.body.add(mesh(box(0.14, 0.03, 0.26), band, sd * 0.24, 0.41, 0)); // epaulettes
+      if (role === 'host') for (let k = 0; k < 3; k++) parts.body.add(mesh(box(0.05, 0.05, 0.02), gold, 0.15, 0.05 - k * 0.1, 0.145)); // gold buttons
+      if (!lead) { const L = new T.Mesh(new T.PlaneGeometry(0.2, 0.2), new T.MeshBasicMaterial({ map:tcPlateTex() })); L.position.set(0, 0.1, -0.142); L.rotation.y = Math.PI; parts.body.add(L); }
     } else {
     if (th.shades) { parts.head.add(mesh(box(0.34, 0.09, 0.03), dark, 0, 0.05, 0.215)); for (const sd of [-1, 1]) parts.head.add(mesh(box(0.07, 0.025, 0.01), fm(hx3(th.glint), { emissive:hx3(th.glint), emissiveIntensity:0.5 }), sd * 0.08, 0.065, 0.232)); }
     parts.head.add(mesh(new T.CylinderGeometry(0.22, 0.22, 0.1, 4, 1, true), gold, 0, 0.3, 0));
@@ -3788,7 +3824,7 @@ const Game3D = (() => {
     const arm = sd => {
       const p = new T.Group(); p.position.set(sd * 0.4, 1.6, 0);
       p.add(mesh(box(0.24, 0.3, 0.26), shirtM, 0, -0.15, 0), mesh(box(0.22, 0.5, 0.24), skin, 0, -0.55, 0));
-      if (c.tcRole && sd < 0) p.add(mesh(box(0.26, 0.08, 0.28), fm(hx3(th.trim), { emissive:hx3(th.trim), emissiveIntensity:0.25 }), 0, -0.2, 0));
+      if (c.tcRole && c.tcRole !== 'casual' && sd < 0) p.add(mesh(box(0.26, 0.08, 0.28), fm(hx3(th.trim), { emissive:hx3(th.trim), emissiveIntensity:0.25 }), 0, -0.2, 0));
       return p;
     };
     const leg = sd => {
@@ -3807,7 +3843,7 @@ const Game3D = (() => {
     parts.pads = new T.Group(); parts.pads.visible = false;
     parts.padM = new T.MeshStandardMaterial({ color:0x94a3b8, roughness:0.35, metalness:0.6 });
     for (const sd of [-1, 1]) parts.pads.add(mesh(box(0.3, 0.12, 0.32), parts.padM, sd * 0.4, 1.62, 0));
-    if (c.tcRole === 'trainee') parts.cape = null;
+    if (c.tcRole === 'trainee' || c.tcRole === 'casual') parts.cape = null;
     g.add(parts.body, parts.belt, parts.head, parts.armL, parts.armR, parts.legL, parts.legR, parts.pads); if (parts.cape) g.add(parts.cape);
     g.scale.setScalar(c.scale || 1);
     return { g, ...parts };
@@ -5064,8 +5100,7 @@ const Game3D = (() => {
     { lvl:'hard',   say:'my friend is a mod so I can say whatever I want', right:'warn', why:'Nobody gets special treatment. Warn them like anyone else if they break the rules.' },
     { lvl:'hard',   say:'DROP YOUR DISCORD PASSWORDS FOR FREE NITRO!!!', right:'ban', why:'A phishing scam aimed at everyone: ban right away.' },
   ];
-  const TC_BOTS = ['Pixel Pete', 'Nova', 'Blaze', 'Mia', 'Jordan'];
-
+  /* (bots are defined further down with the Training Center) */
   function tcAllowed() {
     if (!S.me) return false;
     if (lvlOf(myRank()) >= 0.3) return true;
@@ -5077,207 +5112,340 @@ const Game3D = (() => {
     return (S.training || []).some(r => r.status === 'accepted' && r.room === room && ((r.user && key(r.user) === key(S.me.name)) || (r.trainerName && key(r.trainerName) === key(S.me.name))));
   }
 
+  const TC_BOTS = [
+    { name:'Pixel Pete', skin:'#e8b48a', hair:'short',    hc:'#3b2417', shirt:0x1e3a5f, pants:0x1f2937 },
+    { name:'Nova',       skin:'#c68642', hair:'ponytail', hc:'#1c1917', shirt:0x6b2737, pants:0x111827 },
+    { name:'Blaze',      skin:'#f6d3b3', hair:'mohawk',   hc:'#b45309', shirt:0x3f4a2e, pants:0x27272a },
+    { name:'Mia',        skin:'#8d5524', hair:'long',     hc:'#1c1917', shirt:0x334155, pants:0x1c1917 },
+    { name:'Jordan',     skin:'#a0663f', hair:'short',    hc:'#111827', shirt:0x7c5a2e, pants:0x1f2937 },
+    { name:'Sam',        skin:'#f6d3b3', hair:'long',     hc:'#d6a756', shirt:0x2b4c4a, pants:0x18181b },
+  ];
+
+  /* Training Center uniforms (blocky style, like the GameVault avatar) */
+  const TCU = {
+    host:    { shirt:0xf5f5f4, pants:0xe7e5e4, boots:0x111111, cape:0xf5f5f4 },
+    trainer: { shirt:0x16181d, pants:0x0b0c0f, boots:0x050506, cape:0x0b0c0f },
+    trainee: { shirt:0x1e2a4a, pants:0x111827, boots:0x0b0c0f, cape:null },
+  };
+
   function startTC() {
     const root = $('g3d');
     if (!tcAllowed()) return fail('🔒 The Training Center is for Helpers+ and people with a training request. Type /training in chat to learn more.');
     const renderer = new T.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
-    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
-    const scene = new T.Scene(); scene.background = new T.Color(0x0b1020); scene.fog = new T.Fog(0x0b1020, 70, 150);
-    const camera = new T.PerspectiveCamera(62, 16 / 9, 0.1, 400);
-    scene.add(new T.HemisphereLight(0xe0e7ff, 0x1e293b, 0.85));
-    const sun = new T.DirectionalLight(0xfff7ed, 0.75); sun.position.set(20, 40, 15); sun.castShadow = true; sun.shadow.bias = -0.0005;
-    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left:-50, right:50, top:50, bottom:-50 }); scene.add(sun);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
+    const scene = new T.Scene(); scene.background = new T.Color(0x050608); scene.fog = new T.Fog(0x050608, 55, 130);
+    const camera = new T.PerspectiveCamera(60, 16 / 9, 0.1, 300);
+    const H = 6;                                    // ceiling height
+    scene.add(new T.HemisphereLight(0xb8c2d6, 0x0a0b0e, 0.42));
+    const sun = new T.DirectionalLight(0xfff1e0, 0.55); sun.position.set(8, 40, 14); sun.castShadow = true; sun.shadow.bias = -0.0004;
+    sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left:-46, right:46, top:36, bottom:-36, near:1, far:90 }); scene.add(sun);
 
     root.innerHTML = `<div class="tc-hud">
-      <div class="tc-tl"><b>🎓 GameVault Training Center</b><span id="tcArea">Lobby</span></div>
-      <div class="tc-tr"><span id="tcScore">🎯 Practice: 0 / 0</span><button class="tc-btn" onclick="Game3D.quit()">✕ Leave</button></div>
-      <div class="tc-hint" id="tcHint">WASD to move · drag (or click) to look · Shift to run · Enter to chat</div>
+      <div class="tc-tl"><b>GAMEVAULT<span>™</span> TRAINING CENTER</b><span id="tcArea">Lobby</span></div>
+      <div class="tc-tr"><span id="tcScore">🎯 Practice 0 / 0</span><button class="tc-btn ghost" onclick="Game3D.tcHelp()" title="Controls">?</button><button class="tc-btn" onclick="Game3D.quit()">Leave</button></div>
+      <div class="tc-cross" id="tcCross"></div>
+      <div class="tc-prompt" id="tcPrompt" hidden></div>
+      <div class="tc-hint" id="tcHint"></div>
       <div class="tc-toast" id="tcToast"></div>
       <div class="tc-pick" id="tcPick" hidden></div>
+      <div class="tc-help" id="tcHelp" hidden><b>Controls</b>
+        <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div><div><kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div>
+        <div><b>Click</b> to lock the mouse and look around · <kbd>Esc</kbd> frees it</div><div>Or hold a mouse button and drag · <b>Wheel</b> zooms</div>
+        <div><kbd>E</kbd> talk / interact · <kbd>Enter</kbd> chat · <kbd>Tab</kbd> training panel</div></div>
       <form class="tc-chat" id="tcChat" hidden><input id="tcChatIn" maxlength="300" placeholder="Say something… (Enter to send, Esc to close)" autocomplete="off"></form>
       <div class="tc-tags" id="tcTags"></div>
     </div>`;
     root.prepend(renderer.domElement);
     const el = id => $(id);
 
-    /* ── building ── */
-    const walls = [];   // AABBs the player can't walk through: { x1, x2, z1, z2, room? }
-    const wallM = M(0xcbd5e1), trimM = M(0x7c3aed), floorM = M(0x334155), woodM = M(0x8b5a2b), seatM = M(0x1e293b);
-    function wall(x1, z1, x2, z2, h = 5, mat = wallM, extra) {
-      const w = Math.abs(x2 - x1) || 0.4, d = Math.abs(z2 - z1) || 0.4;
-      const m = mesh(box(w, h, d), mat, (x1 + x2) / 2, h / 2, (z1 + z2) / 2); scene.add(m);
-      const a = Object.assign({ x1:Math.min(x1, x2) - (w < 0.5 ? 0.2 : 0), x2:Math.max(x1, x2) + (w < 0.5 ? 0.2 : 0), z1:Math.min(z1, z2) - (d < 0.5 ? 0.2 : 0), z2:Math.max(z1, z2) + (d < 0.5 ? 0.2 : 0), mesh:m }, extra || {});
+    /* ── materials ── */
+    const sm = (c, o) => new T.MeshStandardMaterial(Object.assign({ color:c, roughness:0.7, metalness:0.05 }, o || {}));
+    function canvasTex(w, h, draw, rx = 1, ry = 1) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; }
+    const floorTex = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = '#17191e'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1800; i++) { const v = 20 + Math.random() * 12 | 0; g.fillStyle = `rgba(${v},${v + 1},${v + 4},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+      g.strokeStyle = '#0c0d10'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
+    }, 21, 16);
+    const floorM = sm(0xffffff, { map:floorTex, roughness:0.55, metalness:0.12 });
+    const carpetTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#1b1e25'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.025)'; for (let i = 0; i < w; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); } }, 8, 8);
+    const carpetM = sm(0xffffff, { map:carpetTex, roughness:0.95 });
+    const wallM = sm(0x1e2128, { roughness:0.85 }), wainM = sm(0x0d0e12, { roughness:0.5, metalness:0.15 });
+    const goldM = sm(0xc9a227, { metalness:0.85, roughness:0.3 }), blackM = sm(0x08090b, { roughness:0.35, metalness:0.3 });
+    const woodM = sm(0x2b1d14, { roughness:0.55 }), seatM = sm(0x14161b, { roughness:0.6 }), seatAccM = sm(0x2d2350, { roughness:0.7 });
+    const glassM = new T.MeshStandardMaterial({ color:0x9fb4c8, roughness:0.05, metalness:0.9, transparent:true, opacity:0.22, depthWrite:false });
+    const panelM = new T.MeshBasicMaterial({ color:0xfff1d6 });
+
+    /* ── building helpers ── */
+    const walls = [];   // AABBs: { x1, x2, z1, z2, h, cam, room? }
+    function addBox(w, h, d, mat, x, y, z, shadow = true) { const m = mesh(box(w, h, d), mat, x, y, z); m.castShadow = shadow; scene.add(m); return m; }
+    function wall(x1, z1, x2, z2, opt = {}) {
+      const h = opt.h || H, w = Math.abs(x2 - x1) || 0.4, d = Math.abs(z2 - z1) || 0.4, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+      const m = addBox(w, h, d, opt.mat || wallM, cx, h / 2, cz);
+      if (!opt.plain) {   // wainscot + gold trim line on both faces
+        addBox(w + (w < 0.5 ? 0.06 : 0), 1.1, d + (d < 0.5 ? 0.06 : 0), wainM, cx, 0.55, cz, false);
+        addBox(w + (w < 0.5 ? 0.08 : 0), 0.04, d + (d < 0.5 ? 0.08 : 0), goldM, cx, 1.12, cz, false);
+      }
+      const a = { x1:Math.min(x1, x2) - (w < 0.5 ? 0.2 : 0), x2:Math.max(x1, x2) + (w < 0.5 ? 0.2 : 0), z1:Math.min(z1, z2) - (d < 0.5 ? 0.2 : 0), z2:Math.max(z1, z2) + (d < 0.5 ? 0.2 : 0), h, cam:h > 2, mesh:m };
       walls.push(a); return a;
     }
-    function label(text, x, y, z, w = 8, h = 1.6, color = '#fff', bg = 'rgba(15,23,42,.92)', rotY = 0) {
+    const solid = (x1, x2, z1, z2, h = 1) => walls.push({ x1, x2, z1, z2, h, cam:h > 2 });
+    function label(text, x, y, z, w = 8, h = 1.6, color = '#f5f5f4', bg = 'rgba(8,9,12,.97)', rotY = 0, accent = '#c9a227') {
       const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
-      const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
-      g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
-      const lines = String(text).split('\n'); let fs = Math.min(c.height / (lines.length + 0.6), 110);
-      g.font = `800 ${fs}px system-ui, sans-serif`;
-      while (fs > 14 && Math.max(...lines.map(l => g.measureText(l).width)) > c.width * 0.92) { fs -= 3; g.font = `800 ${fs}px system-ui, sans-serif`; } lines.forEach((l, i) => g.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * fs * 1.1));
-      const tex = new T.CanvasTexture(c), p = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map:tex, transparent:true }));
-      p.position.set(x, y, z); p.rotation.y = rotY; scene.add(p); return { p, c, g, tex };
+      const g = c.getContext('2d');
+      const draw = (t, col) => {
+        g.clearRect(0, 0, c.width, c.height); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+        g.fillStyle = accent; g.fillRect(0, c.height - 6, c.width, 6);
+        g.fillStyle = col || color; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const lines = String(t).split('\n'); let fs = Math.min(c.height / (lines.length + 0.7), 110);
+        g.font = `700 ${fs}px Inter, system-ui, sans-serif`;
+        while (fs > 14 && Math.max(...lines.map(l => g.measureText(l).width)) > c.width * 0.9) { fs -= 3; g.font = `700 ${fs}px Inter, system-ui, sans-serif`; }
+        lines.forEach((l, i) => g.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * fs * 1.15));
+      };
+      draw(text);
+      const tex = new T.CanvasTexture(c); tex.anisotropy = 8;
+      const p = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map:tex }));
+      p.position.set(x, y, z); p.rotation.y = rotY; scene.add(p);
+      return { p, c, g, tex, set:(t, col) => { draw(t, col); tex.needsUpdate = true; } };
     }
+
+    /* ── shell: floor, ceiling with light panels, outer walls, windows ── */
     const floor = new T.Mesh(new T.PlaneGeometry(84, 64), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    // carpet stripes
-    for (const [x, z, w, d, col] of [[0, 18, 10, 20, 0x4c1d95], [0, 0, 26, 24, 0x1e3a8a], [-29, -7, 20, 40, 0x14532d], [31, -7, 16, 42, 0x3f3f46]]) {
-      const c = new T.Mesh(new T.PlaneGeometry(w, d), M(col)); c.rotation.x = -Math.PI / 2; c.position.set(x, 0.01, z); c.receiveShadow = true; scene.add(c);
-    }
-    // outer walls
+    const ceil = new T.Mesh(new T.PlaneGeometry(84, 64), sm(0x0b0c10, { roughness:0.9 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
+    for (let x = -36; x <= 36; x += 8) for (let z = -26; z <= 26; z += 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
     wall(-42, -32, 42, -32); wall(-42, 32, 42, 32); wall(-42, -32, -42, 32); wall(42, -32, 42, 32);
-    for (const x of [-42, 42]) scene.add(mesh(box(0.5, 0.3, 64), trimM, x, 5.1, 0));
-    label('GAMEVAULT™ TRAINING CENTER', 0, 4, 31.7, 18, 2, '#e9d5ff', 'rgba(46,16,101,.95)', Math.PI);
-    // lobby logo pillar
-    scene.add(mesh(new T.CylinderGeometry(1.2, 1.4, 1.2, 8), trimM, 0, 0.6, 24)); walls.push({ x1:-1.3, x2:1.3, z1:22.7, z2:25.3 });
-    const logo = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), new T.MeshBasicMaterial({ map:new T.TextureLoader().load(GV_LOGO_URI), transparent:true, side:T.DoubleSide })); logo.position.set(0, 2.6, 24); scene.add(logo);
-
-    /* ── decor: windows, light strips, pillars, plants, baseboards ── */
-    const glowM = c => new T.MeshBasicMaterial({ color:c }), winM = new T.MeshStandardMaterial({ color:0x93c5fd, emissive:0x1d4ed8, emissiveIntensity:0.55, roughness:0.15, metalness:0.3, transparent:true, opacity:0.8 });
-    for (let x = -36; x <= 36; x += 9) { if (Math.abs(x) < 10) continue; for (const z of [-31.75, 31.75]) { const w = new T.Mesh(new T.PlaneGeometry(5, 2.2), winM); w.position.set(x, 2.8, z); w.rotation.y = z > 0 ? Math.PI : 0; scene.add(w); scene.add(mesh(box(5.4, 0.18, 0.3), trimM, x, 1.62, z > 0 ? 31.7 : -31.7)); } }
-    for (let z = -24; z <= 24; z += 12) { const w = new T.Mesh(new T.PlaneGeometry(5, 2.2), winM); w.position.set(-41.75, 2.8, z); w.rotation.y = Math.PI / 2; scene.add(w); }
-    for (const [x1, z1, x2, z2] of [[-42, -31.8, 42, -31.8], [-42, 31.8, 42, 31.8]]) scene.add(mesh(box(x2 - x1, 0.25, 0.15), M(0x1e293b), (x1 + x2) / 2, 0.12, z1));
-    const strips = [];
-    for (let z = -26; z <= 26; z += 8) { const st = new T.Mesh(box(60, 0.08, 0.35), glowM(0xc4b5fd)); st.position.set(0, 5.2, z); scene.add(st); strips.push(st); }
-    for (const [x, z] of [[-14, 14], [14, 14], [-14, -12], [14, -12], [-14, 1], [14, 1]]) {
-      scene.add(mesh(new T.CylinderGeometry(0.45, 0.55, 5, 12), M(0xe2e8f0, { flatShading:false, roughness:0.5 }), x, 2.5, z));
-      scene.add(mesh(new T.CylinderGeometry(0.62, 0.62, 0.22, 12), trimM, x, 0.11, z), mesh(new T.CylinderGeometry(0.62, 0.62, 0.22, 12), trimM, x, 4.9, z));
-      walls.push({ x1:x - 0.55, x2:x + 0.55, z1:z - 0.55, z2:z + 0.55 });
+    // a violet accent line along the top of every outer wall
+    for (const [w, d, x, z] of [[84, 0.06, 0, -31.76], [84, 0.06, 0, 31.76], [0.06, 64, -41.76, 0], [0.06, 64, 41.76, 0]]) { const l = new T.Mesh(box(w, 0.05, d), new T.MeshBasicMaterial({ color:0x6d28d9 })); l.position.set(x, H - 0.3, z); scene.add(l); }
+    // windows: dark city glass with black mullions
+    const winTex = canvasTex(256, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#05070d'); gr.addColorStop(1, '#0d1424'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 60; i++) { g.fillStyle = Math.random() < 0.7 ? 'rgba(255,214,140,.55)' : 'rgba(140,180,255,.5)'; g.fillRect(Math.random() * w, h * 0.45 + Math.random() * h * 0.55, 2, 2); }
+    });
+    for (let x = -34; x <= 34; x += 10) {
+      if (Math.abs(x) < 8) continue;
+      const wnd = new T.Mesh(new T.PlaneGeometry(6, 2.6), new T.MeshBasicMaterial({ map:winTex })); wnd.position.set(x, 3.3, -31.77); scene.add(wnd);
+      addBox(6.2, 0.12, 0.3, blackM, x, 1.95, -31.7, false); addBox(6.2, 0.12, 0.3, blackM, x, 4.65, -31.7, false);
+      for (const dx of [-3.05, -1, 1, 3.05]) addBox(0.1, 2.7, 0.25, blackM, x + dx, 3.3, -31.7, false);
     }
+
+    /* ── lobby: logo wall, medallion, reception desk, lounge ── */
+    label('GAMEVAULT™ TRAINING CENTER', 0, 4.4, 31.76, 16, 1.6, '#f5f5f4', 'rgba(8,9,12,.98)', Math.PI);
+    const logoTex = new T.TextureLoader().load(GV_LOGO_URI);
+    const wallLogo = new T.Mesh(new T.PlaneGeometry(2.4, 2.4), new T.MeshBasicMaterial({ map:logoTex, transparent:true })); wallLogo.position.set(0, 2.4, 31.75); wallLogo.rotation.y = Math.PI; scene.add(wallLogo);
+    const med = new T.Mesh(new T.CircleGeometry(2.6, 48), sm(0x0b0c0f, { roughness:0.25, metalness:0.5 })); med.rotation.x = -Math.PI / 2; med.position.set(0, 0.012, 21); scene.add(med);
+    const ring = new T.Mesh(new T.RingGeometry(2.45, 2.6, 64), new T.MeshBasicMaterial({ color:0xc9a227 })); ring.rotation.x = -Math.PI / 2; ring.position.set(0, 0.016, 21); scene.add(ring);
+    const floorLogo = new T.Mesh(new T.PlaneGeometry(2.6, 2.6), new T.MeshBasicMaterial({ map:logoTex, transparent:true, opacity:0.9 })); floorLogo.rotation.x = -Math.PI / 2; floorLogo.position.set(0, 0.02, 21); scene.add(floorLogo);
+    // reception desk (west side of the lobby)
+    addBox(1.2, 1.1, 6, blackM, -12, 0.55, 22); addBox(1.5, 0.08, 6.3, sm(0x1f2229, { roughness:0.45, metalness:0.2 }), -12.1, 1.14, 22);
+    addBox(0.04, 0.06, 6, goldM, -11.38, 0.95, 22, false);
+    label('RECEPTION', -11.39, 0.6, 22, 3, 0.5, '#c9a227', 'rgba(8,9,12,0)', Math.PI / 2, 'rgba(0,0,0,0)');
+    solid(-12.7, -11.4, 18.9, 25.1, 1.2);
+    // lounge (east side of the lobby)
+    for (const [x, z, r] of [[12, 20, -Math.PI / 2], [12, 24, -Math.PI / 2]]) {
+      const s = new T.Group(); s.position.set(x, 0, z); s.rotation.y = r; scene.add(s);
+      const add = (w, h, d, m, px, py, pz) => { const q = mesh(box(w, h, d), m, px, py, pz); s.add(q); };
+      add(2.6, 0.45, 0.9, seatAccM, 0, 0.32, 0); add(2.6, 0.7, 0.22, seatAccM, 0, 0.7, -0.4); add(0.2, 0.6, 0.9, seatAccM, -1.3, 0.45, 0); add(0.2, 0.6, 0.9, seatAccM, 1.3, 0.45, 0);
+      solid(x - 0.6, x + 0.6, z - 1.45, z + 1.45, 1);
+    }
+    addBox(1, 0.45, 1.6, sm(0x111215, { roughness:0.2, metalness:0.5 }), 10.4, 0.23, 22); solid(9.85, 10.95, 21.15, 22.85, 0.5);
     function plant(x, z, s = 1) {
-      scene.add(mesh(new T.CylinderGeometry(0.42 * s, 0.32 * s, 0.7 * s, 10), M(0x78350f), x, 0.35 * s, z));
-      for (let i = 0; i < 3; i++) scene.add(mesh(new T.ConeGeometry((0.65 - i * 0.15) * s, 0.9 * s, 7), M(i ? 0x22c55e : 0x15803d), x, (1 + i * 0.5) * s, z));
-      walls.push({ x1:x - 0.45 * s, x2:x + 0.45 * s, z1:z - 0.45 * s, z2:z + 0.45 * s });
+      scene.add(mesh(new T.CylinderGeometry(0.38 * s, 0.3 * s, 0.75 * s, 20), blackM, x, 0.38 * s, z));
+      const leafM = sm(0x1f5136, { roughness:0.8 });
+      for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, l = mesh(new T.SphereGeometry(0.22 * s, 10, 8), leafM, x + Math.cos(a) * 0.18 * s, (0.95 + (i % 3) * 0.22) * s, z + Math.sin(a) * 0.18 * s); l.scale.set(0.7, 1.4, 0.7); scene.add(l); }
+      solid(x - 0.42 * s, x + 0.42 * s, z - 0.42 * s, z + 0.42 * s, 1.2);
     }
-    for (const [x, z] of [[-6, 29.5], [6, 29.5], [-12, 29.5], [12, 29.5], [-19.5, 20], [21.5, 20], [21.5, -30], [-16, -30], [16, -30]]) plant(x, z);
-    // welcome desk
-    scene.add(mesh(box(6, 1.1, 1.2), M(0xf8fafc, { roughness:0.4 }), 0, 0.55, 28.6), mesh(box(6.2, 0.1, 1.4), trimM, 0, 1.12, 28.6)); walls.push({ x1:-3.1, x2:3.1, z1:27.9, z2:29.3 });
-    // warm point lights in each zone
-    for (const [x, z, c] of [[0, 20, 0xffe4c4], [0, -2, 0xe0e7ff], [-29, -7, 0xfef3c7], [33, -14, 0xe0f2fe]]) { const pl2 = new T.PointLight(c, 0.55, 34, 2); pl2.position.set(x, 4.6, z); scene.add(pl2); }
+    for (const [x, z] of [[-15, 30.5], [15, 30.5], [-15, 14.5], [15, 14.5], [-40.5, 30.5], [40.5, 30.5], [21.5, -30.5], [-16.5, -30.5], [16.5, 16.5]]) plant(x, z);
 
-    // briefing hall: stage, seats, live board
-    scene.add(mesh(box(18, 0.6, 5), woodM, 0, 0.3, -8)); walls.push({ x1:-9, x2:9, z1:-10.5, z2:-5.5, stage:true });
-    scene.add(mesh(box(1.2, 1.2, 0.8), seatM, 0, 1.2, -7.2)); // podium
-    for (let row = 0; row < 4; row++) for (const side of [-1, 1]) {
-      const z = -1 + row * 2.6, x = side * 6;
-      scene.add(mesh(box(8, 0.5, 0.9), seatM, x, 0.45, z), mesh(box(8, 0.9, 0.2), seatM, x, 0.9, z + 0.45));
-      walls.push({ x1:x - 4, x2:x + 4, z1:z - 0.5, z2:z + 0.6 });
+    /* ── briefing hall: partition wall with a screen, stage, podium, chairs ── */
+    const carpet = new T.Mesh(new T.PlaneGeometry(26, 21), carpetM); carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, 0.01, -1); carpet.receiveShadow = true; scene.add(carpet);
+    for (const [w, d, x, z] of [[26, 0.06, 0, 9.5], [0.06, 21, -13, -1], [0.06, 21, 13, -1]]) { const l = new T.Mesh(new T.PlaneGeometry(w, d || 0.06), new T.MeshBasicMaterial({ color:0xc9a227 })); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.015, z); scene.add(l); }
+    wall(-13, -11.5, 13, -11.5);
+    addBox(18, 0.5, 4.5, blackM, 0, 0.25, -9); addBox(18, 0.04, 0.04, goldM, 0, 0.5, -6.75, false); solid(-9, 9, -11.3, -6.75, 0.5);
+    addBox(1.1, 1.2, 0.7, blackM, 0, 1.1, -7.6); addBox(1.2, 0.06, 0.8, goldM, 0, 1.72, -7.6, false); solid(-0.6, 0.6, -8.0, -7.2, 1.8);
+    const podLogo = new T.Mesh(new T.PlaneGeometry(0.55, 0.55), new T.MeshBasicMaterial({ map:logoTex, transparent:true })); podLogo.position.set(0, 1.15, -7.24); scene.add(podLogo);
+    // screen
+    addBox(16.6, 6.6, 0.15, blackM, 0, 3.4, -11.25, false);
+    const board = label('TRAINING BOARD', 0, 3.4, -11.15, 16, 6, '#fff', 'rgba(2,3,6,1)', 0, '#6d28d9');
+    // chairs: rows either side of a centre aisle
+    for (let row = 0; row < 4; row++) {
+      const z = -3.2 + row * 2.5;
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 6; k++) {
+          const x = side * (1.6 + k * 1.3);
+          addBox(0.9, 0.12, 0.8, seatM, x, 0.48, z); addBox(0.9, 0.7, 0.1, seatM, x, 0.85, z + 0.38); addBox(0.92, 0.08, 0.04, seatAccM, x, 1.18, z + 0.38, false);
+          addBox(0.06, 0.45, 0.06, blackM, x - 0.38, 0.22, z - 0.3, false); addBox(0.06, 0.45, 0.06, blackM, x + 0.38, 0.22, z - 0.3, false);
+        }
+        walls.push({ x1:side < 0 ? -9.1 : 1, x2:side < 0 ? -1 : 9.1, z1:z - 0.45, z2:z + 0.5, h:1.2 });
+      }
     }
-    const board = label('TRAINING BOARD', 0, 4.2, -10.4, 16, 6, '#fff', 'rgba(2,6,23,.95)'); board.p.position.z = -10.3;
     function drawBoard() {
-      const g = board.g, c = board.c; g.fillStyle = '#020617'; g.fillRect(0, 0, c.width, c.height);
-      g.fillStyle = '#a78bfa'; g.font = '800 56px system-ui'; g.textAlign = 'left'; g.fillText('🎓 TRAINING BOARD', 40, 70);
-      const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted').slice(0, 7);
-      g.font = '600 30px system-ui';
-      if (!list.length) { g.fillStyle = '#94a3b8'; g.fillText('No training right now.', 40, 150); g.fillText('Request one: /training request trial', 40, 200); }
+      const g = board.g, c = board.c; g.fillStyle = '#020306'; g.fillRect(0, 0, c.width, c.height);
+      const gr = g.createLinearGradient(0, 0, c.width, 0); gr.addColorStop(0, '#6d28d9'); gr.addColorStop(1, '#c9a227'); g.fillStyle = gr; g.fillRect(0, 0, c.width, 8);
+      g.textAlign = 'left'; g.fillStyle = '#f5f5f4'; g.font = '800 46px Inter, system-ui'; g.fillText('TRAINING BOARD', 44, 74);
+      g.fillStyle = '#94a3b8'; g.font = '500 22px Inter, system-ui'; g.fillText(new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }), c.width - 120, 74);
+      let y = 130;
+      const sess = S.session;
+      if (sess) { g.fillStyle = '#c9a227'; g.font = '700 28px Inter, system-ui'; g.fillText(`● LIVE  ${sess.label} session #${sess.id} · host ${sess.host}${sess.section ? ' · ' + sess.sections[sess.section].label : ''}`.slice(0, 70), 44, y); y += 48; }
+      const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted').slice(0, sess ? 5 : 6);
+      g.font = '600 27px Inter, system-ui';
+      if (!list.length) { g.fillStyle = '#64748b'; g.fillText('No training waiting right now.', 44, y + 10); g.fillText('Ask Ava at reception to request one.', 44, y + 54); }
       list.forEach((r, i) => {
-        g.fillStyle = r.status === 'accepted' ? '#4ade80' : '#fbbf24';
-        const line = `#${r.id} ${TC_TYPES[r.type] || r.type} · ${r.user}${r.status === 'accepted' ? ` · with ${r.trainer} · Room ${r.room}` : ' · waiting'}`;
-        g.fillText(line.length > 58 ? line.slice(0, 57) + '…' : line, 40, 140 + i * 44);
+        g.fillStyle = r.status === 'accepted' ? '#4ade80' : '#e2c46c';
+        const line = `#${r.id}  ${TC_TYPES[r.type] || r.type}  ·  ${r.user}${r.status === 'accepted' ? `  ·  with ${r.trainer}  ·  Room ${r.room}` : '  ·  waiting'}`;
+        g.fillText(line.length > 64 ? line.slice(0, 63) + '…' : line, 44, y + i * 44);
       });
-      g.fillStyle = '#64748b'; g.font = '500 24px system-ui'; g.fillText('Trainers: /training accept <#id> · /pass <name> · /fail <name>', 40, c.height - 26);
+      g.fillStyle = '#475569'; g.font = '500 21px Inter, system-ui'; g.fillText('Trainers: /training host · /startsection · /graderesults  —  E at the stage for details', 44, c.height - 28);
       board.tex.needsUpdate = true;
     }
+    // pillars
+    for (const [x, z] of [[-15, 12], [15, 12], [-15, -10], [15, -10], [-15, 1], [15, 1]]) {
+      scene.add(mesh(new T.CylinderGeometry(0.42, 0.42, H, 24), sm(0x16181d, { roughness:0.3, metalness:0.4 }), x, H / 2, z));
+      scene.add(mesh(new T.CylinderGeometry(0.5, 0.5, 0.16, 24), goldM, x, 0.08, z), mesh(new T.CylinderGeometry(0.5, 0.5, 0.16, 24), goldM, x, H - 0.08, z));
+      walls.push({ x1:x - 0.5, x2:x + 0.5, z1:z - 0.5, z2:z + 0.5, h:H, cam:true });
+    }
 
-    // interview rooms (east)
-    const roomBits = {};
-    const RX = 24, doorW = 2.6;
-    const zEdges = [-28, -14, 0, 14];
+    /* ── interview rooms (east): full walls, sliding glass doors ── */
+    const roomBits = {}, RX = 24, doorW = 2.4, zEdges = [-28, -14, 0, 14];
     for (let k = 0; k < 3; k++) {
       const name = 'ABC'[k], z1 = zEdges[k], z2 = zEdges[k + 1], zc = (z1 + z2) / 2;
-      wall(RX, z1, RX, zc - doorW / 2); wall(RX, zc + doorW / 2, RX, z2);      // front wall with a door gap
-      wall(RX, z2, 42, z2);                                                    // divider
-      const door = new T.Mesh(new T.BoxGeometry(0.12, 3, doorW), new T.MeshStandardMaterial({ color:0xef4444, emissive:0xef4444, emissiveIntensity:0.35, transparent:true, opacity:0.4, roughness:0.1, metalness:0.2 }));
-      scene.add(mesh(box(0.35, 0.3, doorW + 0.4), trimM, RX, 3.15, zc));
-      door.position.set(RX, 1.5, zc); scene.add(door);
-      const gate = { x1:RX - 0.3, x2:RX + 0.3, z1:zc - doorW / 2, z2:zc + doorW / 2, room:name };
+      wall(RX, z1, RX, zc - doorW / 2); wall(RX, zc + doorW / 2, RX, z2); wall(RX, z2, 42, z2);
+      addBox(0.3, H - 3, doorW, wallM, RX, 3 + (H - 3) / 2, zc);                                  // header above the door
+      addBox(0.36, 0.1, doorW + 0.2, goldM, RX, 3, zc, false);
+      const door = new T.Mesh(box(0.06, 2.95, doorW), glassM.clone()); door.position.set(RX, 1.5, zc); scene.add(door);
+      const frame = addBox(0.1, 2.95, 0.08, blackM, RX, 1.5, zc + doorW / 2 - 0.04, false); frame.userData.slide = true;
+      const gate = { x1:RX - 0.3, x2:RX + 0.3, z1:zc - doorW / 2, z2:zc + doorW / 2, room:name, h:3, cam:true };
       walls.push(gate);
-      scene.add(mesh(box(3, 0.9, 1.6), woodM, 33, 0.45, zc)); walls.push({ x1:31.5, x2:34.5, z1:zc - 0.8, z2:zc + 0.8 });
-      for (const sx of [-1, 1]) scene.add(mesh(box(0.8, 0.9, 0.8), seatM, 33 + sx * 2.4, 0.45, zc));
-      const sign = label(`INTERVIEW ROOM ${name}`, RX - 0.25, 4.1, zc, 5, 1, '#fff', 'rgba(30,41,59,.95)', -Math.PI / 2);
-      roomBits[name] = { door, gate, sign, zc };
+      const rc = new T.Mesh(new T.PlaneGeometry(17.6, 13.6), sm(0x1a1c22, { roughness:0.9 })); rc.rotation.x = -Math.PI / 2; rc.position.set(33, 0.011, zc); rc.receiveShadow = true; scene.add(rc);
+      addBox(3.2, 0.08, 1.6, woodM, 33, 0.78, zc); addBox(0.1, 0.74, 0.1, blackM, 31.5, 0.37, zc - 0.7); addBox(0.1, 0.74, 0.1, blackM, 34.5, 0.37, zc - 0.7); addBox(0.1, 0.74, 0.1, blackM, 31.5, 0.37, zc + 0.7); addBox(0.1, 0.74, 0.1, blackM, 34.5, 0.37, zc + 0.7);
+      solid(31.3, 34.7, zc - 0.8, zc + 0.8, 0.9);
+      for (const sx of [-1, 1]) { addBox(0.7, 0.1, 0.7, seatM, 33 + sx * 2.3, 0.5, zc); addBox(0.1, 0.65, 0.7, seatM, 33 + sx * 2.65, 0.85, zc); }
+      addBox(0.4, 0.04, 0.3, sm(0xf8fafc, { roughness:0.4 }), 33, 0.83, zc - 0.3, false);
+      plant(41, z1 + 1.2, 0.8);
+      const sign = label(`INTERVIEW ROOM ${name}`, RX - 0.22, 3.6, zc, 4.6, 0.9, '#f5f5f4', 'rgba(8,9,12,.98)', -Math.PI / 2);
+      roomBits[name] = { door, frame, gate, sign, zc, open:0 };
+      const lamp = new T.PointLight(0xffe2b8, 1.1, 18, 1.6); lamp.position.set(33, H - 0.6, zc); scene.add(lamp);
+      const lp = new T.Mesh(new T.PlaneGeometry(4, 0.5), panelM); lp.rotation.x = Math.PI / 2; lp.position.set(33, H - 0.03, zc); scene.add(lp);
     }
     wall(RX, -32, RX, -28); wall(RX, 14, RX, 32); wall(RX, 14, 42, 14);
     function drawRoomSigns() {
       for (const [name, b] of Object.entries(roomBits)) {
-        const r = (S.training || []).find(x => x.status === 'accepted' && x.room === name), open = tcRoomOK(name);
-        b.door.material.color.set(open ? 0x22c55e : 0xef4444); b.door.material.emissive.set(open ? 0x22c55e : 0xef4444);
-        const g = b.sign.g, c = b.sign.c; g.fillStyle = 'rgba(30,41,59,.97)'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.fillStyle = '#fff';
-        g.font = '800 70px system-ui'; g.fillText(`INTERVIEW ROOM ${name}`, c.width / 2, 80);
-        g.font = '600 46px system-ui'; g.fillStyle = r ? '#fbbf24' : '#4ade80'; g.fillText(r ? `In use: ${r.trainer} & ${r.user}` : 'Free', c.width / 2, 160);
-        b.sign.tex.needsUpdate = true;
+        const r = (S.training || []).find(x => x.status === 'accepted' && x.room === name);
+        const allOn = (S.session && S.session.type === 'all') || (S.sessions || []).some(x => x.type === 'all');
+        const title = allOn ? { A:'🎓 TRIAL ROOM', B:'🚓 RIDE ALONG ROOM', C:'🛡️ ADMIN ROOM' }[name] : `INTERVIEW ROOM ${name}`;
+        const txt = `${title}\n${r ? `In use · ${r.trainer} & ${r.user}` : 'Available'}`;
+        if (b.last !== txt) { b.last = txt; b.sign.set(txt); }
       }
     }
 
-    // practice yard (west)
+    /* ── practice yard (west): court floor + black railing ── */
     const PX1 = -40, PX2 = -18, PZ1 = -28, PZ2 = 14;
-    const fenceM = M(0xa16207);
-    for (const [x1, z1, x2, z2] of [[PX2, PZ1, PX2, -9], [PX2, -5, PX2, PZ2], [PX1, PZ2, PX2, PZ2], [PX1, PZ1, PX2, PZ1]]) wall(x1, z1, x2, z2, 1.1, fenceM);
-    label('PRACTICE YARD\nWalk up to a player and press E', PX2 + 0.3, 3, -7, 7, 2.2, '#fde68a', 'rgba(20,83,45,.95)', Math.PI / 2);
-    const bots = TC_BOTS.map((n, i) => {
-      const hx = v => parseInt(String(v).slice(1), 16), shirts = ['#dc2626', '#f59e0b', '#db2777', '#2563eb', '#16a34a'];
-      const h = humanoid({ skin:hx(AV_OPTS.skin[i % 6]), shirt:hx(shirts[i]), pants:0x2f3542, boots:0x111827, hair:hx(AV_OPTS.hairColor[i]), hairStyle:AV_OPTS.hair[i % 4], eye:0x1e293b, cape:null, hat:i === 3 ? 'crown' : null });
-      const b = { name:n, h, x:-34 + (i % 3) * 6, z:-20 + i * 7, tx:-34 + (i % 3) * 6, tz:-20 + i * 7, f:0, walk:0, wait:i, sayAt:-9 + i * 2.4, kase:TC_CASES[(i * 5) % TC_CASES.length], done:false };
-      h.g.position.set(b.x, 0, b.z); scene.add(h.g); return b;
-    });
-    let practice = { right:0, total:0 };
-    const seenCases = new Set();
-    function newCase(b) { let pool = TC_CASES.filter(c => !seenCases.has(c)); if (!pool.length) { seenCases.clear(); pool = TC_CASES; } b.kase = pool[Math.floor(Math.random() * pool.length)]; seenCases.add(b.kase); b.done = false; b.sayAt = -99; }
+    const courtTex = canvasTex(512, 1024, (g, w, h) => { g.fillStyle = '#0f1713'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(74,222,128,.28)'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); g.beginPath(); g.moveTo(24, h / 2); g.lineTo(w - 24, h / 2); g.stroke(); g.beginPath(); g.arc(w / 2, h / 2, 90, 0, Math.PI * 2); g.stroke(); });
+    const court = new T.Mesh(new T.PlaneGeometry(PX2 - PX1, PZ2 - PZ1), sm(0xffffff, { map:courtTex, roughness:0.8 })); court.rotation.x = -Math.PI / 2; court.position.set((PX1 + PX2) / 2, 0.012, (PZ1 + PZ2) / 2); court.receiveShadow = true; scene.add(court);
+    function rail(x1, z1, x2, z2) {
+      const len = Math.hypot(x2 - x1, z2 - z1), cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, ang = Math.atan2(x2 - x1, z2 - z1);
+      const top = mesh(box(0.08, 0.08, len), goldM, cx, 1.05, cz); top.rotation.y = ang; scene.add(top);
+      const mid = mesh(box(0.04, 0.04, len), blackM, cx, 0.55, cz); mid.rotation.y = ang; scene.add(mid);
+      const n = Math.max(2, Math.round(len / 2)); for (let i = 0; i <= n; i++) scene.add(mesh(box(0.07, 1.05, 0.07), blackM, x1 + (x2 - x1) * i / n, 0.52, z1 + (z2 - z1) * i / n));
+      walls.push({ x1:Math.min(x1, x2) - 0.15, x2:Math.max(x1, x2) + 0.15, z1:Math.min(z1, z2) - 0.15, z2:Math.max(z1, z2) + 0.15, h:1.1 });
+    }
+    rail(PX2, PZ1, PX2, -9.3); rail(PX2, -4.7, PX2, PZ2); rail(PX1, PZ2, PX2, PZ2); rail(PX1, PZ1, PX2, PZ1);
+    label('PRACTICE YARD\nWalk up to a player · press E', PX2 + 0.05, 2.6, -7, 5, 1.5, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI / 2, '#4ade80');
 
-    /* ── hero: everyone wears a Training Center uniform here (blocky, like the GameVault avatar) ── */
-    const hx = v => parseInt(String(v).slice(1), 16);
+    /* ── lights ── */
+    for (const [x, z, c, i, d] of [[0, 22, 0xffe7c2, 0.9, 30], [0, -2, 0xf4f1ff, 1.0, 32], [-29, -7, 0xe6fff0, 0.85, 30]]) { const p = new T.PointLight(c, i, d, 2); p.position.set(x, H - 0.4, z); scene.add(p); }
+    const stageSpot = new T.SpotLight(0xffffff, 0.9, 22, 0.5, 0.6, 1.5); stageSpot.position.set(0, H - 0.3, -2); stageSpot.target.position.set(0, 0, -8.5); scene.add(stageSpot, stageSpot.target);
+
+    /* ── characters ── */
+    const hx = v => typeof v === 'number' ? v : parseInt(String(v).slice(1), 16);
     const isTrainee = n => { const k = key(n || ''); if (S.session && S.session.trainees.some(t => key(t.name) === k && !t.result)) return true;
       return (S.training || []).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === k); };
+    const isHostName = n => { const k = key(n || ''); return !!((S.session && key(S.session.host) === k) || (S.sessions || []).some(x => key(x.host) === k)); };
+    const roleOf = n => isHostName(n) ? 'host' : isTrainee(n) ? 'trainee' : 'trainer';
     function tcLook(name, raw) {
-      const av = isGVAccount(name) ? avatarOf(name) : Object.assign({}, AV_DEFAULT, raw || avatarOf(name, true));
-      if (av.special) return { skin:hx(av.skin), shirt:hx(av.shirt), pants:hx(av.pants), boots:hx(av.boots), hair:hx(av.hairColor), cape:hx(av.cape), blocky:true, special:av.special };   // GameVault / EthanH2905 keep their official look
-      const tr = !isTrainee(name);
-      return { skin:hx(av.skin), hair:hx(av.hairColor), blocky:true, special:tr ? 'trainer' : 'trainee', tcRole:tr ? 'trainer' : 'trainee',
-        shirt:tr ? 0x1e3a8a : 0x0ea5e9, pants:tr ? 0x0f172a : 0xa16207, boots:0x0b0b12, cape:tr ? 0x172554 : null };
+      const av = isGVAccount(name) ? avatarOf(name) : Object.assign({}, AV_DEFAULT, raw || avatarOf(name, true)), role = roleOf(name);
+      if (av.special && role !== 'host') return { cfg:{ skin:hx(av.skin), shirt:hx(av.shirt), pants:hx(av.pants), boots:hx(av.boots), hair:hx(av.hairColor), cape:hx(av.cape), blocky:true, special:av.special }, role:av.special };
+      const u = TCU[role];
+      return { cfg:{ skin:hx(av.skin), hair:hx(av.hairColor), hairStyle:av.hair, blocky:true, special:role, tcRole:role, shirt:u.shirt, pants:u.pants, boots:u.boots, cape:u.cape }, role };
     }
-    const heroLook = tcLook(S.user, S.me && S.me.avatar), hero = humanoid(heroLook);
+    const makeChar = (look) => humanoid(look.cfg);
+    let heroLook = tcLook(S.user, S.me && S.me.avatar), hero = makeChar(heroLook);
     scene.add(hero.g);
-    const pl = { x:0, z:16, face:Math.PI, walk:0 };
-    let yaw = 0, pitch = 0.35;
-    const R0 = 0.45;
-    function blocked(x, z) {
+    function refreshLooks() {
+      const nl = tcLook(S.user, S.me && S.me.avatar);
+      if (nl.role !== heroLook.role) { scene.remove(hero.g); heroLook = nl; hero = makeChar(nl); scene.add(hero.g); toast(nl.role === 'host' ? 'You\'re hosting: you\'re now in the white host uniform.' : `Uniform: ${nl.role}.`); }
+      for (const [n, gh] of ghosts) { const r = tcLook(n, gh.av).role; if (r !== gh.role) { scene.remove(gh.h.g); ghosts.delete(n); } }
+    }
+
+    // staff NPCs: receptionist and instructor
+    function npc(name, cfg, role, x, z, face, title) {
+      const u = TCU[role], h = humanoid(Object.assign({ blocky:true, special:role, tcRole:role, shirt:u.shirt, pants:u.pants, boots:u.boots, cape:u.cape }, cfg)); h.g.position.set(x, 0, z); h.g.rotation.y = face; scene.add(h.g);
+      return { name, title, h, x, z, face, baseFace:face, t:Math.random() * 6 };
+    }
+    const ava = npc('Ava', { skin:0xc68642, hair:0x1c1917, hairStyle:'long' }, 'trainer', -12.9, 22, Math.PI / 2, 'Reception');
+    const rex = npc('Coach Rex', { skin:0xe8b48a, hair:0x3b2417, hairStyle:'short' }, 'trainer', 0, -8.4, 0, 'Instructor');
+    rex.h.g.position.y = 0.5;
+    const staffNPC = [ava, rex];
+
+    // practice bots
+    const markTex = (t, col) => canvasTex(64, 64, (g) => { g.fillStyle = col; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0b0c0f'; g.font = '900 40px Inter, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 32, 35); });
+    const markNew = new T.SpriteMaterial({ map:markTex('!', '#e2c46c'), depthTest:false }), markDone = new T.SpriteMaterial({ map:markTex('✓', '#4ade80'), depthTest:false });
+    const bots = TC_BOTS.map((d, i) => {
+      const h = humanoid({ blocky:true, special:'casual', tcRole:'casual', skin:hx(d.skin), shirt:d.shirt, pants:d.pants, boots:0x111111, hair:hx(d.hc), hairStyle:d.hair, glasses:i === 1 });
+      const x = -35 + (i % 3) * 7, z = -22 + Math.floor(i / 3) * 18 + (i % 2) * 4;
+      const b = { name:d.name, h, x, z, tx:x, tz:z, f:0, walk:0, wait:1 + i, sayAt:-9 + i * 2.6, kase:TC_CASES[(i * 5) % TC_CASES.length], done:false, t:i };
+      b.mark = new T.Sprite(markNew); b.mark.scale.set(0.38, 0.38, 1); b.mark.position.y = 2.35; h.g.add(b.mark);
+      h.g.position.set(x, 0, z); scene.add(h.g); return b;
+    });
+    let practice = { right:0, total:0 };
+    const seenCases = new Set(bots.map(b => b.kase));
+    function newCase(b) { let pool = TC_CASES.filter(c => !seenCases.has(c)); if (!pool.length) { seenCases.clear(); pool = TC_CASES; } b.kase = pool[Math.floor(Math.random() * pool.length)]; seenCases.add(b.kase); b.done = false; b.sayAt = -99; b.mark.material = markNew; }
+
+    /* ── player physics ── */
+    const pl = { x:0, y:0, z:25, vx:0, vz:0, vy:0, face:Math.PI, walk:0, ground:true };
+    let yaw = 0, pitch = 0.32, dist = 5.8, camD = 5.8;
+    const R0 = 0.42;
+    function blocked(x, z, y = 0) {
       for (const w of walls) {
         if (w.room && tcRoomOK(w.room)) continue;
+        if ((w.h || H) <= y + 0.35) continue;          // can jump over low things
         if (x > w.x1 - R0 && x < w.x2 + R0 && z > w.z1 - R0 && z < w.z2 + R0) return w;
       }
       return null;
     }
     let lastDeny = 0;
     function move(dx, dz) {
-      if (!blocked(pl.x + dx, pl.z)) pl.x += dx; else { const w = blocked(pl.x + dx, pl.z); if (w && w.room && performance.now() - lastDeny > 2500) { lastDeny = performance.now(); toast(`🔒 Interview Room ${w.room} is only for its trainer and trainee.`); } }
-      if (!blocked(pl.x, pl.z + dz)) pl.z += dz;
+      const bx = blocked(pl.x + dx, pl.z, pl.y);
+      if (!bx) pl.x += dx; else { pl.vx = 0; if (bx.room && performance.now() - lastDeny > 2500) { lastDeny = performance.now(); toast(`🔒 Interview Room ${bx.room} is only for its trainer and trainee.`); } }
+      const bz = blocked(pl.x, pl.z + dz, pl.y);
+      if (!bz) pl.z += dz; else pl.vz = 0;
+    }
+    function camHit(x, y, z) {
+      if (Math.abs(x) > 41.6 || Math.abs(z) > 31.6 || y > H - 0.25 || y < 0.15) return true;
+      for (const w of walls) { if (!w.cam) continue; if (w.room && tcRoomOK(w.room) && roomBits[w.room].open > 0.8) continue; if (y < (w.h || H) && x > w.x1 - 0.18 && x < w.x2 + 0.18 && z > w.z1 - 0.18 && z < w.z2 + 0.18) return true; }
+      return false;
     }
     function areaName() {
-      if (pl.x > RX) { const r = Object.entries(roomBits).find(([, b]) => Math.abs(pl.z - b.zc) < 7); return r ? `Interview Room ${r[0]}` : 'Interview rooms'; }
+      if (pl.x > RX) { const r = Object.entries(roomBits).find(([, b]) => Math.abs(pl.z - b.zc) < 7); return r ? (roomBits[r[0]].last ? roomBits[r[0]].last.split('\n')[0].replace(/^\S+ /, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : `Interview Room ${r[0]}`) : 'Interview rooms'; }
       if (pl.x < PX2 && pl.z > PZ1 && pl.z < PZ2) return 'Practice Yard';
-      if (pl.z < 12 && Math.abs(pl.x) < 14) return 'Briefing Hall';
+      if (pl.z < 10 && Math.abs(pl.x) < 14) return 'Briefing Hall';
       return 'Lobby';
     }
 
-    /* ── people (other players) ── */
+    /* ── other players ── */
     const ghosts = new Map(), tmpV = new T.Vector3();
     function ghostFor(p) {
       let gh = ghosts.get(p.n);
-      if (!gh) {
-        const h = humanoid(tcLook(p.n, p.av));
-        scene.add(h.g); gh = { h, x:p.x, z:p.z, f:p.f, tx:p.x, tz:p.z, tf:p.f, walk:0, name:p.n, rank:p.r }; ghosts.set(p.n, gh);
-      }
+      if (!gh) { const look = tcLook(p.n, p.av), h = makeChar(look); scene.add(h.g); gh = { h, x:p.x, z:p.z, f:p.f, tx:p.x, tz:p.z, tf:p.f, walk:0, name:p.n, rank:p.r, role:look.role, av:p.av }; ghosts.set(p.n, gh); }
       return gh;
     }
     function updateGhosts(dt) {
       const seen = new Set();
-      for (const p of (NET.players || [])) { const gh = ghostFor(p); seen.add(p.n); Object.assign(gh, { tx:p.x, tz:p.z, tf:p.f, mv:p.mv, rank:p.r }); }
+      for (const p of (NET.players || [])) { const gh = ghostFor(p); seen.add(p.n); Object.assign(gh, { tx:p.x, tz:p.z, tf:p.f, mv:p.mv, rank:p.r, ty:p.y || 0 }); }
       for (const [n, gh] of ghosts) if (!seen.has(n) || performance.now() - (NET.playersAt || 0) > 4000) { scene.remove(gh.h.g); ghosts.delete(n); }
       for (const gh of ghosts.values()) {
         const k = Math.min(1, dt * 10); gh.x += (gh.tx - gh.x) * k; gh.z += (gh.tz - gh.z) * k;
         let d = gh.tf - gh.f; d = Math.atan2(Math.sin(d), Math.cos(d)); gh.f += d * k;
-        gh.h.g.position.set(gh.x, 0, gh.z); gh.h.g.rotation.y = gh.f;
+        gh.h.g.position.set(gh.x, gh.ty || 0, gh.z); gh.h.g.rotation.y = gh.f;
         gh.walk += dt * (gh.mv ? 9 : 0); const sw = gh.mv ? Math.sin(gh.walk) * 0.6 : 0;
         gh.h.legL.rotation.x = sw; gh.h.legR.rotation.x = -sw; gh.h.armL.rotation.x = -sw * 0.8; gh.h.armR.rotation.x = sw * 0.8;
       }
@@ -5286,129 +5454,223 @@ const Game3D = (() => {
       const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, recent = (S.chat || []).filter(m => m.type === 'msg' && Date.now() - m.at < 6000);
       let html = '';
       const tag = (x, y, z, name, color, said, sub) => {
-        tmpV.set(x, y, z).project(camera); if (tmpV.z > 1) return;
-        html += `<div class="g3-tag" style="left:${(tmpV.x * 0.5 + 0.5) * w}px;top:${(-tmpV.y * 0.5 + 0.5) * h}px">${said ? `<div class="g3-bub">${esc(said)}</div>` : ''}<span style="color:${color}">${esc(name)}</span>${sub ? `<i style="font-style:normal;font-size:10px;opacity:.8">${esc(sub)}</i>` : ''}</div>`;
+        tmpV.set(x, y, z).project(camera); if (tmpV.z > 1 || Math.abs(tmpV.x) > 1.1 || Math.abs(tmpV.y) > 1.1) return;
+        html += `<div class="g3-tag tc-tag" style="left:${(tmpV.x * 0.5 + 0.5) * w}px;top:${(-tmpV.y * 0.5 + 0.5) * h}px">${said ? `<div class="g3-bub">${esc(said)}</div>` : ''}${name ? `<span style="color:${color}">${esc(name)}</span>` : ''}${sub ? `<i>${esc(sub)}</i>` : ''}</div>`;
       };
       for (const gh of ghosts.values()) {
-        if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 45) continue;
+        if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 40) continue;
         const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop();
-        tag(gh.x, 2.35, gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, (isGVAccount(gh.name) ? '👑 ' : isTrainee(gh.name) ? '🎓 Trainee · ' : '🛡️ Trainer · ') + R.label);
+        tag(gh.x, 2.45, gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, ({ host:'Host · ', trainee:'Trainee · ', trainer:'Trainer · ' }[gh.role] || '👑 ') + R.label);
       }
       const mine = recent.filter(m => S.me && key(m.user) === key(S.me.name)).pop();
-      if (mine) tag(pl.x, 2.35, pl.z, '', '#fff', mine.text);
-      for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < 22) tag(b.x, 2.35, b.z, b.name + ' 🤖', '#fde68a', d < 12 && !b.done && clock - b.sayAt < 4 ? b.kase.say : '', 'practice bot'); }
+      if (mine) tag(pl.x, pl.y + 2.45, pl.z, '', '#fff', mine.text);
+      for (const n of staffNPC) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 14) tag(n.x, n.h.g.position.y + 2.45, n.z, n.name, '#e2c46c', '', n.title);
+      for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < 18) tag(b.x, 2.65, b.z, b.name, '#e2e8f0', d < 11 && !b.done && clock - b.sayAt < 4 ? b.kase.say : '', 'practice'); }
       el('tcTags').innerHTML = html;
     }
 
-    /* ── practice decisions ── */
-    let picking = null;
-    function nearBot() { let best = null, bd = 2.8; for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < bd) { bd = d; best = b; } } return best; }
+    /* ── interactions: talk, practice decisions, dialogs ── */
+    let picking = null, dialog = false;
+    const closeDlg = () => { picking = null; dialog = false; el('tcPick').hidden = true; };
+    function showDlg(title, body, buttons) {
+      releaseLock(); dialog = true; picking = null;
+      el('tcPick').innerHTML = `<div class="tc-dlg-h">${title}</div><div class="tc-dlg-b">${body}</div><div class="tc-pick-b">${buttons.map((b, i) => `<button class="tc-btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.t}</button>`).join('')}</div><div class="tc-sub">Esc to close</div>`;
+      el('tcPick').querySelectorAll('button[data-i]').forEach(btn => btn.onclick = () => { const b = buttons[+btn.dataset.i]; closeDlg(); b.f && b.f(); });
+      el('tcPick').hidden = false;
+    }
     function openPick(b) {
-      picking = b; b.sayAt = clock;
-      el('tcPick').innerHTML = `<div class="tc-pick-t"><b>${esc(b.name)}</b> says:<span class="tc-lvl ${b.kase.lvl}">${b.kase.lvl.toUpperCase()}</span><div class="tc-quote">“${esc(b.kase.say)}”</div>What do you do?</div>
-        <div class="tc-pick-b">${[['warn', '1 ⚠️ Warn'], ['mute', '2 🔇 Mute'], ['ban', '3 🚫 Ban'], ['none', '4 👍 No action']].map(([k, t]) => `<button class="tc-btn" onclick="Game3D.tcPick('${k}')">${t}</button>`).join('')}</div>
-        <div class="tc-sub">Esc to close</div>`;
+      releaseLock(); picking = b; dialog = false; b.sayAt = clock;
+      el('tcPick').innerHTML = `<div class="tc-dlg-h">${esc(b.name)} <span class="tc-lvl ${b.kase.lvl}">${b.kase.lvl.toUpperCase()}</span></div><div class="tc-quote">“${esc(b.kase.say)}”</div><div class="tc-dlg-b">What do you do?</div>
+        <div class="tc-pick-b">${[['warn', '1 · ⚠️ Warn'], ['mute', '2 · 🔇 Mute'], ['ban', '3 · 🚫 Ban'], ['none', '4 · 👍 No action']].map(([k, t]) => `<button class="tc-btn ghost" onclick="Game3D.tcPick('${k}')">${t}</button>`).join('')}</div>
+        <div class="tc-sub">Press 1–4 · Esc to close</div>`;
       el('tcPick').hidden = false;
     }
     function decide(choice) {
-      const b = picking; if (!b) return; picking = null; el('tcPick').hidden = true;
+      const b = picking; if (!b) return; closeDlg();
       practice.total++; const ok = choice === b.kase.right; if (ok) practice.right++;
-      toast(`${ok ? '✅ Correct!' : '❌ Not quite.'} ${b.kase.why}`, 5200);
-      el('tcScore').textContent = `🎯 Practice: ${practice.right} / ${practice.total}`; el('tcScore').classList.remove('bump'); void el('tcScore').offsetWidth; el('tcScore').classList.add('bump');
+      toast(`${ok ? '✅ Correct.' : '❌ Not quite.'} ${b.kase.why}`, 5200);
+      const sc = el('tcScore'); sc.textContent = `🎯 Practice ${practice.right} / ${practice.total}`; sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
       if (S.session && !S.session.isHost && S.session.section === 'practice') act('trainingPractice', practice);
-      b.done = true; setTimeout(() => newCase(b), 4000);
+      b.done = true; b.mark.material = markDone; setTimeout(() => newCase(b), 5000);
+    }
+    const nextType = { helper:'trial', trialmod:'ridealong', headmod:'admin' };
+    async function chatCmd(t) { const r = await act('chat', { text:t }); if (r.reply) toast(r.reply.split('\n')[0], 5000); if (r.err) toast(r.err, 5000); if (r.client) handleClient(r.client); }
+    function talkAva() {
+      const me = S.me, t = me && nextType[me.rank], mine = (S.training || []).filter(r => r.user && me && key(r.user) === key(me.name) && (r.status === 'open' || r.status === 'accepted'));
+      const status = mine.length ? mine.map(r => `<div class="tc-row">${TC_TYPES[r.type]} #${r.id} · <b>${r.status === 'accepted' ? `with ${esc(r.trainer)} in Room ${r.room}` : 'waiting for a trainer'}</b></div>`).join('') : '<div class="tc-row">You have no training request right now.</div>';
+      const btns = [];
+      if (t && !mine.length) btns.push({ t:`Request ${TC_TYPES[t]}`, f:() => chatCmd('/training request ' + t) });
+      if (mine.length && mine[0].status === 'open') btns.push({ t:'Cancel my request', ghost:true, f:() => chatCmd('/training cancel ' + mine[0].id) });
+      if (S.session) btns.push({ t:'Open training panel', f:() => openTrPanel(S.session.isHost && S.session.status === 'grading') });
+      btns.push({ t:'Close', ghost:true });
+      showDlg('👋 Ava · Reception', `Welcome to the GameVault™ Training Center, <b>${esc(S.user || 'guest')}</b>!<br>The <b>Briefing Hall</b> is straight ahead, the <b>Practice Yard</b> is on the left and the <b>Interview Rooms</b> are on the right.${status}`, btns);
+    }
+    function talkRex() {
+      const s = S.session, btns = [];
+      let body = 'Training has five sections: <b>Introduction</b>, <b>Rules quiz</b>, <b>Practice yard</b>, <b>Situations</b> and the <b>Interview</b>. Your host grades everything at the end.';
+      if (s) { body = `<b>${esc(s.label)} session #${s.id}</b> is live, hosted by <b>${esc(s.host)}</b>.<br>Now: <b>${s.section ? esc(s.sections[s.section].label) : 'between sections'}</b>${s.done.length ? ` · done: ${s.done.map(k => s.sections[k].icon).join(' ')}` : ''}`; btns.push({ t:s.isHost ? '🎛️ Host controls' : '📋 My training panel', f:() => openTrPanel(false) }); if (s.isHost) btns.push({ t:'🎓 Grade results', f:() => tpGradeOpen() }); }
+      else if (lvlOf(myRank()) >= 1.5) btns.push({ t:'🎓 Host ALL training', f:() => chatCmd('/training host all') }, { t:'🎙️ Host a Trial', f:() => chatCmd('/training host trial') }, { t:'🚓 Host a Ride Along', f:() => chatCmd('/training host ridealong') });
+      btns.push({ t:'Close', ghost:true });
+      showDlg('🎤 Coach Rex · Instructor', body, btns);
+    }
+    function readBoard() {
+      const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted');
+      showDlg('📋 Training board', list.length ? list.map(r => `<div class="tc-row">#${r.id} ${TC_TYPES[r.type]} · <b>${esc(r.user)}</b> · ${r.status === 'accepted' ? `with ${esc(r.trainer)}, Room ${r.room}` : 'waiting'}</div>`).join('') : 'Nobody is waiting for training right now.', [isStaff() ? { t:'Open Training in the mod panel', f:() => { Game3D.quit(); openMod('training'); } } : null, { t:'Close', ghost:true }].filter(Boolean));
+    }
+    const spots = [
+      { x:-12.9, z:22, r:4, label:'Talk to Ava', f:talkAva },
+      { x:0, z:-6.3, r:2.6, label:'Talk to Coach Rex', f:talkRex },
+      { x:0, z:-5.8, r:4.8, label:'Read the training board', f:readBoard, low:true },
+    ];
+    function nearBot() { let best = null, bd = 2.6; for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < bd) { bd = d; best = b; } } return best; }
+    function nearSpot() { let best = null, bd = 99; for (const s of spots) { const d = Math.hypot(s.x - pl.x, s.z - pl.z); if (d < s.r && (d + (s.low ? 2 : 0)) < bd) { bd = d + (s.low ? 2 : 0); best = s; } } return best; }
+    function interact() {
+      if (picking || dialog) return;
+      const b = nearBot(); if (b) { if (!b.done) openPick(b); else toast(`${b.name} is thinking about it… try another player.`); return; }
+      const s = nearSpot(); if (s) s.f();
     }
 
-    /* ── chat ── */
+    /* ── chat + toast ── */
     function openChatBox() { const f = el('tcChat'); f.hidden = false; const i = el('tcChatIn'); i.value = ''; setTimeout(() => i.focus(), 0); releaseLock(); }
-    el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; const res = await run('chat', { text:v }); if (res && res.reply) toast(res.reply.split('\n').slice(0, 4).join(' · '), 6000); };
+    el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; const res = await act('chat', { text:v }); if (res.err) toast(res.err, 4000); if (res.reply) toast(res.reply.split('\n').slice(0, 3).join(' · '), 6000); if (res.client) handleClient(res.client); };
     el('tcChatIn').onkeydown = e => { if (e.key === 'Escape') { el('tcChat').hidden = true; e.stopPropagation(); } };
     let toastT = null;
     function toast(t, ms = 3000) { const x = el('tcToast'); x.textContent = t; x.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('on'), ms); }
 
-    /* ── input ── */
+    /* ── input: pointer-lock mouse look, drag look, wheel zoom, smooth WASD ── */
     const keys = {}, canvas = renderer.domElement;
+    const locked = () => document.pointerLockElement === canvas;
     const requestLock = () => { try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) {} };
-    const releaseLock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+    const releaseLock = () => { if (locked()) document.exitPointerLock(); };
     let drag = null;
-    canvas.addEventListener('mousedown', e => { drag = { x:e.clientX, y:e.clientY }; if (!('ontouchstart' in window)) requestLock(); });
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+    canvas.addEventListener('mousedown', e => { if (picking || dialog) return; drag = { x:e.clientX, y:e.clientY, moved:0 }; });
+    canvas.addEventListener('click', () => { if (!picking && !dialog && drag && drag.moved < 4 && !('ontouchstart' in window)) requestLock(); });
+    canvas.addEventListener('wheel', e => { e.preventDefault(); dist = clamp(dist + Math.sign(e.deltaY) * 0.6, 2.2, 10); }, { passive:false });
     const onMouseMove = e => {
-      if (document.pointerLockElement === canvas) { yaw -= e.movementX * 0.0032; pitch = clamp(pitch + e.movementY * 0.0028, -0.2, 1.2); return; }
-      if (drag) { yaw -= (e.clientX - drag.x) * 0.006; pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.2, 1.2); drag = { x:e.clientX, y:e.clientY }; }
+      if (locked()) { yaw -= e.movementX * 0.0024; pitch = clamp(pitch + e.movementY * 0.002, -0.35, 1.2); return; }
+      if (drag && e.buttons) { const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); yaw -= dx * 0.005; pitch = clamp(pitch + dy * 0.0035, -0.35, 1.2); drag.x = e.clientX; drag.y = e.clientY; }
     };
-    const onMouseUp = () => { drag = null; };
+    const onMouseUp = () => { setTimeout(() => { drag = null; }, 0); };
     document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+    // touch: drag to look
+    let tch = null;
+    canvas.addEventListener('touchstart', e => { const t = e.touches[0]; tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
+    canvas.addEventListener('touchmove', e => { const t = e.touches[0]; if (!tch) return; yaw -= (t.clientX - tch.x) * 0.006; pitch = clamp(pitch + (t.clientY - tch.y) * 0.004, -0.35, 1.2); tch = { x:t.clientX, y:t.clientY }; }, { passive:true });
     const onResize = () => { const w = root.clientWidth, h = root.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
     window.addEventListener('resize', onResize); onResize();
     const onBlur = () => { for (const k in keys) keys[k] = false; };
     window.addEventListener('blur', onBlur);
-    const onLockChange = () => {};
+    const onLockChange = () => { el('tcCross').classList.toggle('on', locked()); };
     document.addEventListener('pointerlockchange', onLockChange);
     function onKey(e, down) {
-      if (document.activeElement === el('tcChatIn')) return false;   // typing in chat
+      const ae = document.activeElement;
+      if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable)) return false;   // typing somewhere
+      if (!$('g3d').contains(e.target) && e.target !== document.body && e.target !== document.documentElement) return false;
       keys[e.code] = down;
       if (!down) return true;
       if (picking && /^Digit[1-4]$/.test(e.code)) { decide(['warn', 'mute', 'ban', 'none'][+e.code.slice(5) - 1]); return true; }
-      if (e.code === 'Escape') { if (picking) { picking = null; el('tcPick').hidden = true; } else releaseLock(); return true; }
+      if (e.code === 'Escape') { if (picking || dialog) closeDlg(); else if (!el('tcHelp').hidden) el('tcHelp').hidden = true; else releaseLock(); return true; }
+      if (picking || dialog) return true;
       if (e.code === 'Enter') { e.preventDefault(); openChatBox(); return true; }
-      if (e.code === 'KeyE') { const b = nearBot(); if (b && !b.done) openPick(b); else if (b && b.done) toast('They\'re thinking about what they did… try another one.'); return true; }
-      return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code);
+      if (e.code === 'KeyE' || e.code === 'KeyF') { interact(); return true; }
+      if (e.code === 'Tab') { e.preventDefault(); if (S.session) { TP.open ? closeTrPanel() : openTrPanel(false); } else toast('You\'re not in a training session. Talk to Ava at reception.'); return true; }
+      if (e.code === 'Space') { e.preventDefault(); if (pl.ground) { pl.vy = 5.4; pl.ground = false; } return true; }
+      return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code);
     }
+    function help(show) { el('tcHelp').hidden = show === undefined ? !el('tcHelp').hidden : !show; }
 
     /* ── loop ── */
-    let clock = 0, last = performance.now(), posT = 0, boardT = 99, camInit = false; const camTarget = new T.Vector3();
+    let clock = 0, last = performance.now(), posT = 0, boardT = 99;
+    const camTarget = new T.Vector3(), look = new T.Vector3();
     function frame(now) {
       G.raf = requestAnimationFrame(frame);
       const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
-      // move
-      const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
-      const moving = !!(fwd || side) && !picking;
-      if (moving) {
-        const sp = (keys.ShiftLeft || keys.ShiftRight ? 9 : 5) * dt, len = Math.hypot(fwd, side);
-        const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) / len * sp, dz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) / len * sp;
-        move(dx, dz); let df = Math.atan2(dx, dz) - pl.face; df = Math.atan2(Math.sin(df), Math.cos(df)); pl.face += df * Math.min(1, dt * 14);
-      }
-      pl.walk += dt * (moving ? 10 : 0); const sw = moving ? Math.sin(pl.walk) * 0.6 : 0;
-      hero.g.position.set(pl.x, 0, pl.z); hero.g.rotation.y = pl.face;
+      // movement: camera-relative, eased
+      const busy = picking || dialog || !el('tcChat').hidden;
+      const fwd = busy ? 0 : (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = busy ? 0 : (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      const run = keys.ShiftLeft || keys.ShiftRight, speed = run ? 8.5 : 4.6;
+      let tvx = 0, tvz = 0;
+      if (fwd || side) { const len = Math.hypot(fwd, side); tvx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) / len * speed; tvz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) / len * speed; }
+      const acc = 1 - Math.exp(-dt * (fwd || side ? 12 : 16)); pl.vx += (tvx - pl.vx) * acc; pl.vz += (tvz - pl.vz) * acc;
+      if (Math.abs(pl.vx) < 0.01) pl.vx = 0; if (Math.abs(pl.vz) < 0.01) pl.vz = 0;
+      move(pl.vx * dt, pl.vz * dt);
+      const sp = Math.hypot(pl.vx, pl.vz), moving = sp > 0.4;
+      if (moving) { let df = Math.atan2(pl.vx, pl.vz) - pl.face; df = Math.atan2(Math.sin(df), Math.cos(df)); pl.face += df * Math.min(1, dt * 12); }
+      // jumping + standing on the stage
+      const onStage = Math.abs(pl.x) < 9 && pl.z < -6.75 && pl.z > -11.3, floorY = onStage ? 0.5 : 0;
+      pl.vy -= 15 * dt; pl.y += pl.vy * dt; if (pl.y <= floorY) { pl.y = pl.y < floorY - 0.3 && !onStage ? floorY : floorY; pl.vy = 0; pl.ground = true; }
+      // animate hero
+      pl.walk += dt * sp * 2.1; const sw = moving ? Math.sin(pl.walk) * Math.min(0.7, sp / 8) : 0;
+      hero.g.position.set(pl.x, pl.y + (moving ? Math.abs(Math.sin(pl.walk)) * 0.04 : 0), pl.z); hero.g.rotation.y = pl.face;
       hero.legL.rotation.x = sw; hero.legR.rotation.x = -sw; hero.armL.rotation.x = -sw * 0.8; hero.armR.rotation.x = sw * 0.8;
-      if (hero.cape) hero.cape.rotation.x = 0.15 + (moving ? 0.25 : 0);
-      // camera
-      const cd = 6.5, ck = 1 - Math.exp(-dt * 14); camTarget.set(pl.x + Math.sin(yaw) * cd * Math.cos(pitch), 1.6 + Math.sin(pitch) * cd, pl.z + Math.cos(yaw) * cd * Math.cos(pitch));
-      if (!camInit) { camera.position.copy(camTarget); camInit = true; } else camera.position.lerp(camTarget, ck);
-      camera.lookAt(pl.x, 1.5, pl.z);
-      // bots wander inside the yard
+      if (!pl.ground) { hero.legL.rotation.x = -0.4; hero.legR.rotation.x = 0.3; }
+      if (hero.cape) hero.cape.rotation.x = 0.15 + Math.min(0.5, sp * 0.05);
+      // camera: orbit + collision so it never goes through walls or the ceiling
+      const hy = pl.y + 1.55;
+      camTarget.set(pl.x + Math.sin(yaw) * dist * Math.cos(pitch), hy + Math.sin(pitch) * dist, pl.z + Math.cos(yaw) * dist * Math.cos(pitch));
+      let allow = dist;
+      for (let i = 1; i <= 30; i++) { const s = i / 30, x = pl.x + (camTarget.x - pl.x) * s, y = hy + (camTarget.y - hy) * s, z = pl.z + (camTarget.z - pl.z) * s; if (camHit(x, y, z)) { allow = Math.max(0.6, dist * (i - 1.5) / 30); break; } }
+      camD += (allow - camD) * (allow < camD ? 1 : 1 - Math.exp(-dt * 5));
+      camera.position.set(pl.x + Math.sin(yaw) * camD * Math.cos(pitch), hy + Math.sin(pitch) * camD, pl.z + Math.cos(yaw) * camD * Math.cos(pitch));
+      look.set(pl.x, hy - 0.1, pl.z); camera.lookAt(look);
+      hero.g.visible = camD > 1.0;
+      // doors slide open for the right people
+      for (const b of Object.values(roomBits)) {
+        const want = tcRoomOK(b.gate.room) && Math.hypot(pl.x - RX, pl.z - b.zc) < 4.5 ? 1 : 0;
+        b.open += (want - b.open) * Math.min(1, dt * 6);
+        b.door.position.z = b.zc + b.open * (doorW - 0.1); b.door.material.opacity = 0.22 + (tcRoomOK(b.gate.room) ? 0 : 0.12);
+        b.door.material.color.set(tcRoomOK(b.gate.room) ? 0x9fd8b4 : 0xd8a0a0);
+      }
+      // staff NPCs: idle, look at the player when near
+      for (const n of staffNPC) {
+        n.t += dt; const d = Math.hypot(pl.x - n.x, pl.z - n.z);
+        let want = d < 6 ? Math.atan2(pl.x - n.x, pl.z - n.z) : n.baseFace, df = want - n.h.g.rotation.y; df = Math.atan2(Math.sin(df), Math.cos(df)); n.h.g.rotation.y += df * Math.min(1, dt * 4);
+        n.h.armR.rotation.x = d < 4 ? -0.25 + Math.sin(n.t * 3) * 0.15 : Math.sin(n.t * 0.8) * 0.05; n.h.head.rotation.y = Math.sin(n.t * 0.6) * 0.15;
+        n.h.body.position.y = 1.12 + Math.sin(n.t * 1.6) * 0.008;
+      }
+      // practice bots wander the yard and keep apart
       for (const b of bots) {
-        b.wait -= dt;
-        if (b.wait <= 0 && Math.hypot(b.tx - b.x, b.tz - b.z) < 0.3) { b.tx = PX1 + 3 + Math.random() * (PX2 - PX1 - 6); b.tz = PZ1 + 3 + Math.random() * (PZ2 - PZ1 - 6); b.wait = 2 + Math.random() * 4; }
-        const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz), near = Math.hypot(pl.x - b.x, pl.z - b.z) < 3;
+        b.wait -= dt; b.t += dt;
+        if (b.wait <= 0 && Math.hypot(b.tx - b.x, b.tz - b.z) < 0.3) { b.tx = PX1 + 2.5 + Math.random() * (PX2 - PX1 - 5); b.tz = PZ1 + 2.5 + Math.random() * (PZ2 - PZ1 - 5); b.wait = 2 + Math.random() * 5; }
+        const near = Math.hypot(pl.x - b.x, pl.z - b.z) < 3.2;
+        let dx = b.tx - b.x, dz = b.tz - b.z; const d = Math.hypot(dx, dz);
         const mv = d > 0.3 && b.wait <= 0 && !near && picking !== b;
-        if (mv) { b.x += dx / d * 1.4 * dt; b.z += dz / d * 1.4 * dt; b.f = Math.atan2(dx, dz); }
-        else if (near) b.f = Math.atan2(pl.x - b.x, pl.z - b.z);
+        let sx = 0, sz = 0; for (const o of bots) if (o !== b) { const ex = b.x - o.x, ez = b.z - o.z, ed = Math.hypot(ex, ez); if (ed < 1.4 && ed > 0.01) { sx += ex / ed * (1.4 - ed); sz += ez / ed * (1.4 - ed); } }
+        if (mv) { b.x += (dx / d * 1.3 + sx) * dt; b.z += (dz / d * 1.3 + sz) * dt; } else { b.x += sx * dt; b.z += sz * dt; }
+        b.x = clamp(b.x, PX1 + 1, PX2 - 1); b.z = clamp(b.z, PZ1 + 1, PZ2 - 1);
+        const wantF = near || picking === b ? Math.atan2(pl.x - b.x, pl.z - b.z) : mv ? Math.atan2(dx, dz) : b.f;
+        let df = wantF - b.f; df = Math.atan2(Math.sin(df), Math.cos(df)); b.f += df * Math.min(1, dt * 6);
         if (!b.done && clock - b.sayAt > 9 + (b.name.length % 5)) b.sayAt = clock;
-        b.walk += dt * (mv ? 8 : 0); const s2 = mv ? Math.sin(b.walk) * 0.5 : 0;
-        b.h.g.position.set(b.x, 0, b.z); b.h.g.rotation.y = b.f; b.h.legL.rotation.x = s2; b.h.legR.rotation.x = -s2;
+        b.walk += dt * (mv ? 7.5 : 0); const s2 = mv ? Math.sin(b.walk) * 0.5 : 0;
+        b.h.g.position.set(b.x, 0, b.z); b.h.g.rotation.y = b.f; b.h.legL.rotation.x = s2; b.h.legR.rotation.x = -s2; b.h.armL.rotation.x = -s2 * 0.7; b.h.armR.rotation.x = mv ? s2 * 0.7 : (clock - b.sayAt < 4 && !b.done ? -0.6 + Math.sin(b.t * 6) * 0.25 : 0);
+        b.h.head.rotation.y = mv ? 0 : Math.sin(b.t * 0.7) * 0.25;
+        b.mark.position.y = 2.35 + Math.sin(b.t * 3) * 0.05;
       }
       updateGhosts(dt);
-      for (let i = 0; i < strips.length; i++) strips[i].material.color.setHSL(0.72, 0.8, 0.78 + Math.sin(clock * 1.4 + i * 0.7) * 0.06);
-      logo.rotation.y = Math.sin(clock * 0.8) * 0.35; logo.position.y = 2.6 + Math.sin(clock * 1.6) * 0.08;
-      // hints, board, signs
-      const nb = nearBot();
-      el('tcHint').textContent = picking ? 'Press 1–4 to choose' : nb ? `E: deal with ${nb.name}` : 'WASD to move · drag (or click) to look · Shift to run · Enter to chat';
-      el('tcArea').textContent = areaName() + (heroLook.tcRole ? ` · You: ${heroLook.tcRole === 'trainer' ? '🛡️ Trainer' : '🎓 Trainee'}` : '');
-      boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); }
-      posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:0, z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
+      // prompt + hint + HUD
+      const nb = nearBot(), ns = !nb && nearSpot();
+      const pr = el('tcPrompt'), ptxt = busy ? '' : nb ? (nb.done ? `${nb.name} is thinking…` : `<kbd>E</kbd> Deal with ${esc(nb.name)}`) : ns ? `<kbd>E</kbd> ${ns.label}` : '';
+      if (pr.dataset.t !== ptxt) { pr.dataset.t = ptxt; pr.innerHTML = ptxt; pr.hidden = !ptxt; }
+      const hint = picking ? 'Press 1–4 to choose' : locked() ? 'Mouse locked · Esc to free it · ? for controls' : 'Click to look around · WASD to move · Shift run · Space jump · ? for controls';
+      if (el('tcHint').textContent !== hint) el('tcHint').textContent = hint;
+      const an = areaName() + ` · ${{ host:'Host', trainer:'Trainer', trainee:'Trainee' }[heroLook.role] || 'Owner'}`;
+      if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
+      boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); refreshLooks(); }
+      posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
       drawTags();
       renderer.render(scene, camera);
     }
-    G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur, tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; } } };
+    G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
+      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava, rex } } };
     setWhere('🎓 Training Center');
     drawBoard(); drawRoomSigns();
-    toast(`Welcome to the Training Center! ${lvlOf(myRank()) >= 2 ? 'You can enter every interview room.' : 'Doors turn green when an interview room is yours.'}`, 5000);
+    toast(`Welcome to the Training Center! Click to look around. Talk to Ava at reception (E).`, 5000);
     G.raf = requestAnimationFrame(frame);
   }
 
   return {
-    launch, quit, tcPick:k => G && G.tc && G.tc.decide(k), tc:() => G && G.tc,
+    launch, quit, tcPick:k => G && G.tc && G.tc.decide(k), tc:() => G && G.tc, tcHelp:() => G && G.tc && G.tc.help && G.tc.help(),
     begin:c => G && G.api.begin(c), resume:() => G && G.api.resume(), respawn:() => G && G.api.respawn(),
     pause:() => G && G.api.pause(), view:() => G && G.api.view(), shop:(k, a) => G && G.api.shop(k, a), closeShop:() => G && G.api.toggleShop(false),
     act:(w, a) => G && G.api.act(w, a), inv:o => G && G.api.toggleInv(o),
@@ -5436,8 +5698,10 @@ const GV_AVATARS = {
 };
 const GV_THEME = {
   gv:    { shirt:'#7c3aed', dark:'#5b21b6', pants:'#1e1b4b', hair:'#111827', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#a78bfa', ring:'#fbbf24', bg1:'#2e1065', bg2:'#0e7490', shades:true, glint:'#c4b5fd' },
-  trainer: { trim:'#fbbf24', crown:'#fbbf24', gem:'#fbbf24', glint:'#fde68a', shades:true },
-  trainee: { trim:'#4ade80', crown:'#e2e8f0', gem:'#4ade80', glint:'#bbf7d0', shades:false },
+  host:    { trim:'#d4af37', crown:'#d4af37', gem:'#d4af37', glint:'#fde68a', shades:true },
+  trainer: { trim:'#c9a227', crown:'#d4af37', gem:'#c9a227', glint:'#fde68a', shades:true },
+  trainee: { trim:'#8b5cf6', crown:'#cbd5e1', gem:'#8b5cf6', glint:'#c4b5fd', shades:false },
+  casual:  { trim:'#64748b', crown:'#cbd5e1', gem:'#64748b', glint:'#e2e8f0', shades:false },
   ethan: { shirt:'#0891b2', dark:'#0f172a', pants:'#111827', hair:'#3b2417', trim:'#22d3ee', crown:'#e0f2fe', crownEdge:'#38bdf8', gem:'#22d3ee', ring:'#22d3ee', bg1:'#0f172a', bg2:'#0891b2', shades:true, glint:'#67e8f9' },
 };
 let gvSvgN = 0;
