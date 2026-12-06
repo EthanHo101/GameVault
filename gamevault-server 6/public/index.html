@@ -894,6 +894,25 @@
   .g3-hs.ab + .g3-hs.ab { margin-left:0; }
   .g3-hs.ab i { position:absolute; left:0; right:0; bottom:0; background:rgba(0,0,0,.65); }
   .g3-mp { position:absolute; top:76px; left:16px; font-size:12px; color:#bbf7d0; background:rgba(0,0,0,.55); border:1px solid #14532d; padding:4px 10px; border-radius:8px; pointer-events:none; }
+  .tc-hud { position:absolute; inset:0; pointer-events:none; color:#fff; font-size:14px; }
+  .tc-hud > * { pointer-events:auto; }
+  .tc-tl { position:absolute; left:14px; top:12px; background:rgba(15,23,42,.8); border:1px solid #334155; border-radius:12px; padding:8px 12px; display:flex; flex-direction:column; gap:2px; }
+  .tc-tl span { color:#a5b4fc; font-size:12px; }
+  .tc-tr { position:absolute; right:14px; top:12px; display:flex; gap:8px; align-items:center; }
+  .tc-tr span { background:rgba(15,23,42,.8); border:1px solid #334155; border-radius:10px; padding:7px 11px; }
+  .tc-btn { background:#7c3aed; color:#fff; border:none; border-radius:10px; padding:8px 13px; font-weight:700; cursor:pointer; font-size:13px; }
+  .tc-btn:hover { background:#6d28d9; }
+  .tc-hint { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); background:rgba(15,23,42,.8); border-radius:10px; padding:7px 13px; font-size:13px; color:#cbd5e1; pointer-events:none; }
+  .tc-toast { position:absolute; left:50%; top:70px; transform:translateX(-50%); max-width:min(620px,90vw); background:rgba(15,23,42,.94); border:1px solid #7c3aed; border-radius:12px; padding:10px 15px; opacity:0; transition:opacity .25s; pointer-events:none; text-align:center; }
+  .tc-toast.on { opacity:1; }
+  .tc-pick { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(460px,92vw); background:rgba(15,23,42,.97); border:1px solid #475569; border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:12px; }
+  .tc-pick[hidden], .tc-chat[hidden] { display:none; }
+  .tc-quote { margin:8px 0; padding:9px 12px; background:#1e293b; border-left:3px solid #f59e0b; border-radius:8px; font-style:italic; }
+  .tc-pick-b { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .tc-sub { font-size:12px; color:#94a3b8; text-align:center; }
+  .tc-chat { position:absolute; left:50%; bottom:60px; transform:translateX(-50%); width:min(520px,92vw); }
+  .tc-chat input { width:100%; background:rgba(15,23,42,.95); border:1px solid #7c3aed; color:#fff; border-radius:10px; padding:10px 12px; font-size:14px; outline:none; }
+  .tc-tags { position:absolute; inset:0; pointer-events:none; }
   .g3-tag { position:absolute; transform:translate(-50%,-100%); display:flex; flex-direction:column; align-items:center; gap:3px; pointer-events:none; font-size:12px; font-weight:700; text-shadow:0 1px 3px #000; white-space:nowrap; }
   .g3-tag i { font-style:normal; font-size:8px; padding:1px 4px; border-radius:3px; margin-left:4px; }
   .g3-tag > span { display:inline-flex; align-items:center; background:rgba(0,0,0,.45); padding:1px 7px; border-radius:6px; }
@@ -1363,6 +1382,12 @@
     { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
+    { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
+    { n:'unlink',   lvl:0, a:'',                          d:'Unlink your Discord account' },
+    { n:'training', lvl:0, a:'[request|list|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'pass',     lvl:0.3, a:'<name|#id>',              d:'Pass someone\'s training (promotes them here and on Discord)' },
+    { n:'fail',     lvl:0.3, a:'<name|#id> [feedback]',   d:'Mark someone\'s training as not passed yet' },
+    { n:'tc',       lvl:0, a:'',                          d:'Go to the Training Center' },
   ];
   const STRONG = ['fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'bastard', 'motherfucker', 'kys', 'retard'];
   const MILD = ['damn', 'crap', 'idiot', 'stupid', 'moron', 'dumb', 'trash', 'garbage', 'sucks', 'hate', 'scam', 'scammers', 'jail', 'pathetic', 'loser'];
@@ -1561,6 +1586,20 @@
         case 'warn': if (!name) return R('Usage: /warn <name> [reason]', 'warn'); { const r = M.warn(db, w, name, tail); if (!r.err) chatPush(db, { type:'system', text:`⚠️ ${db.accounts[key(name)].name} received a warning${tail ? `: ${tail}` : ''}.` }); return fromRes(r); }
         case 'unwarn': return name ? fromRes(M.unwarn(db, w, name)) : R('Usage: /unwarn <name>', 'warn');
         case 'kick': return name ? fromRes(M.kick(db, w, name)) : R('Usage: /kick <name>', 'warn');
+        case 'link': return name ? fromRes(ops.linkDiscord(db, { name:w.name }, { code:name })) : R('Type /link in Discord to get a 6-digit code, then type /link <code> here.' + (w.acct && w.acct.discordTag ? ` (Linked now: ${w.acct.discordTag})` : ''), 'info');
+        case 'unlink': return fromRes(ops.unlinkDiscord(db, { name:w.name }));
+        case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name)));
+          return okIn ? { ok:true, client:{ training:true } } : R('🔒 The Training Center is for Helpers+ and people with a training request (/training request trial).', 'bad'); }
+        case 'pass': case 'fail': { if (!name) return R(`Usage: /${cmd} <name|#id>${cmd === 'fail' ? ' [feedback]' : ''}`, 'warn'); if (!w.acct) return R('Please sign in first.', 'bad'); return fromRes(trAct(db, trActor(db, w), cmd, name, tail)); }
+        case 'training': {
+          const sub = (name || '').toLowerCase(), arg = parts[1], more = parts.slice(2).join(' ');
+          if (!w.acct && sub) return R('Please sign in first.', 'bad');
+          if (sub === 'request') return arg ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, arg, { ready:more })) : R('Usage: /training request <trial|ridealong|admin> [why you\'re ready]', 'warn');
+          if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
+          if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
+          const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
+          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Moderators → Admin)\n• /tc  go to the Training Center\nTrainers: /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+        }
         case 'ban': return name ? fromRes(M.ban(db, w, name, false, tail)) : R('Usage: /ban <name> [reason]', 'warn');
         case 'unban': return name ? fromRes(M.unban(db, w, name)) : R('Usage: /unban <name>', 'warn');
         case 'clear': return fromRes(M.clear(db, w));
@@ -1760,6 +1799,123 @@
     };
 
     /* ══ VIEW: what a given person is allowed to see ══ */
+    /* ── staff training: shared by the website and the Discord bot ──
+       trial: Helper → Trial Moderator · ridealong: Trial Moderator → Moderator · admin (optional): Moderator → Admin.
+       Hosts: Admins+ on the site (Superadmins+ for Admin Training), or a linked Discord Head Moderator+ (Superadmin+). */
+    const TR_TYPES = {
+      trial:     { label:'Trial',          emoji:'🎓', need:'helper',   to:'trialmod', host:2, hostD:5, dNeed:2, dTo:'Trial Moderator', hostName:'Head Moderator+' },
+      ridealong: { label:'Ride Along',     emoji:'🚓', need:'trialmod', to:'mod',      host:2, hostD:5, dNeed:3, dTo:'Moderator',       hostName:'Head Moderator+' },
+      admin:     { label:'Admin Training', emoji:'🛡️', need:'mod',      to:'admin',    host:3, hostD:7, dNeed:5, dTo:'Admin',           hostName:'Superadmin+', optional:true },
+    };
+    const TR_ALIAS = { trial:'trial', ridealong:'ridealong', ride:'ridealong', ra:'ridealong', admin:'admin', admintraining:'admin' };
+    const trList = db => db.training || (db.training = {});
+    const dLvl = id => (id && opt.discordLevel ? opt.discordLevel(id) || 0 : 0);
+    const trEmit = (evt, r, by) => { try { opt.onTraining && opt.onTraining(evt, r, by); } catch (_) {} };
+    // who is acting: { name (site account or null), label, siteLvl, dLvl, discordId, discordTag }
+    function trActor(db, w) { const a = w.acct; return { name:a ? a.name : null, label:w.label, siteLvl:w.lvl, discordId:a && a.discordId || null, discordTag:a && a.discordTag || null, dLvl:dLvl(a && a.discordId) }; }
+    const canHost = (t, a) => a.siteLvl >= t.host || a.dLvl >= t.hostD;
+    const sameReq = (r, who) => (who.name && r.user && key(r.user) === key(who.name)) || (who.discordId && r.discordId === who.discordId);
+    function trFind(db, ref, status) {
+      const all = Object.values(trList(db)), n = String(ref || '').replace(/^#/, '');
+      if (/^\d+$/.test(n) && trList(db)[n]) return trList(db)[n];
+      return all.filter(r => (!status || r.status === status) && ((r.user && key(r.user) === key(n)) || (r.discordTag && r.discordTag.toLowerCase() === n.toLowerCase()))).sort((x, y) => y.at - x.at)[0] || null;
+    }
+    // who: { name, discordId, discordTag }; opts.checked = the Discord bot already checked their Discord rank
+    function trCreate(db, who, type, form, opts = {}) {
+      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: trial, ridealong, admin.');
+      const tk = Object.keys(TR_TYPES).find(k => TR_TYPES[k] === t);
+      const acct = who.name ? db.accounts[key(who.name)] : null;
+      if (!opts.checked) {
+        if (!acct) return E('Please sign in first.');
+        if (acct.rank !== t.need) return E(`${t.emoji} ${t.label} is for ${RANKS[t.need].label}s only. You're ${RANKS[acct.rank].label}.`);
+      }
+      if (Object.values(trList(db)).some(r => r.type === tk && (r.status === 'open' || r.status === 'accepted') && sameReq(r, who))) return E(`You already have a ${t.label} request waiting.`);
+      db.trNext = (db.trNext || 0) + 1;
+      const r = trList(db)[db.trNext] = { id:db.trNext, type:tk, user:acct ? acct.name : (who.name || null), discordId:who.discordId || (acct && acct.discordId) || null, discordTag:who.discordTag || (acct && acct.discordTag) || null,
+        at:now(), status:'open', avail:String(form && form.avail || '').slice(0, 300), ready:String(form && form.ready || '').slice(0, 900), notes:String(form && form.notes || '').slice(0, 900), src:opts.src || 'site' };
+      log(db, { label:r.user || r.discordTag || 'Discord' }, t.emoji, `<strong>${esc(r.user || r.discordTag)}</strong> requested ${esc(t.label)} #${r.id}.`, 'staff');
+      trEmit('new', r);
+      return OK(`${t.emoji} Your ${t.label} request #${r.id} was sent! A ${t.hostName} will pick it up.`, { icon:t.emoji, data:{ id:r.id }, request:r });
+    }
+    // a: actor from trActor (or built by the bot). action: accept | deny | pass | fail | cancel
+    function trAct(db, a, action, ref, why) {
+      const want = { accept:'open', deny:'open', pass:'accepted', fail:'accepted', cancel:null }[action];
+      if (want === undefined) return E('Unknown training action.');
+      const r = trFind(db, ref, want || null); if (!r) return E(`No ${want ? want + ' ' : ''}training request for “${ref}”.`);
+      const t = TR_TYPES[r.type];
+      if (action === 'cancel') {
+        if (!sameReq(r, a) && !canHost(t, a)) return E('You can only cancel your own request.');
+        if (r.status !== 'open' && r.status !== 'accepted') return E('That request is already finished.');
+        r.status = 'cancelled'; r.doneAt = now(); r.by = a.label; trEmit('cancel', r, a); return OK(`Cancelled ${t.label} request #${r.id}.`);
+      }
+      if (r.status !== want) return E(`Request #${r.id} is ${r.status}, not ${want}.`);
+      if (!canHost(t, a)) return E(`Only ${t.hostName} can run ${t.label}s.`);
+      if (sameReq(r, a)) return E('You can\'t run your own training.');
+      const who = r.user || r.discordTag || 'them';
+      if (action === 'accept') {
+        const busy = new Set(Object.values(trList(db)).filter(x => x.status === 'accepted').map(x => x.room));
+        r.status = 'accepted'; r.trainer = a.label; r.trainerName = a.name; r.trainerDiscord = a.discordId || null; r.acceptedAt = now(); r.room = ['A', 'B', 'C'].find(x => !busy.has(x)) || 'A';
+        if (r.user) notify(db, r.user, t.emoji, `${a.label} accepted your ${t.label}! Meet them in Interview Room ${r.room} at the Training Center (/tc).`);
+        log(db, { label:a.label }, '✅', `Accepted ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong> (Room ${r.room}).`, 'staff');
+        trEmit('accept', r, a); return OK(`✅ You're running ${who}'s ${t.label}. Meet in Interview Room ${r.room} (/tc). Then /pass ${who} or /fail ${who} [feedback].`, { icon:'✅', request:r });
+      }
+      r.why = String(why || '').slice(0, 500); r.doneAt = now(); r.by = a.label;
+      if (action === 'deny' || action === 'fail') {
+        r.status = action === 'deny' ? 'denied' : 'failed';
+        if (r.user) notify(db, r.user, action === 'deny' ? '❌' : '📝', action === 'deny' ? `Your ${t.label} request was denied${r.why ? `: ${r.why}` : '.'}` : `You didn't pass your ${t.label} this time${r.why ? `. Feedback: ${r.why}` : ''}. You can request again whenever you're ready.`);
+        log(db, { label:a.label }, action === 'deny' ? '❌' : '📝', `${action === 'deny' ? 'Denied' : 'Not passed:'} ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong>.`, 'staff');
+        trEmit(action, r, a); return OK(action === 'deny' ? `❌ Denied ${who}'s ${t.label}.` : `📝 Marked ${who}'s ${t.label} as not passed. They got your feedback.`, { request:r });
+      }
+      // pass: promote on the site (Discord is promoted by the bot)
+      r.status = 'passed'; r.sitePromoted = false;
+      const acct = r.user && db.accounts[key(r.user)];
+      if (acct && acct.rank === t.need) {
+        acct.rank = t.to; r.sitePromoted = true;
+        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${RANKS[t.to].label}.`);
+        chatPush(db, { type:'system', text:`🎉 ${acct.name} passed their ${t.label} and is now ${RANKS[t.to].label}!` });
+      }
+      log(db, { label:a.label }, '🎉', `<strong>${esc(who)}</strong> passed ${esc(t.label)} #${r.id}${r.sitePromoted ? ` and is now ${RANKS[t.to].label}` : ''}.`, 'staff');
+      trEmit('pass', r, a);
+      return OK(`🎉 ${who} passed! ${r.sitePromoted ? `They're now ${RANKS[t.to].label} on the site` : 'Site rank unchanged (no matching site account)'}${r.discordId ? ' and Discord is being updated.' : '.'}`, { icon:'🎉', request:r });
+    }
+    /* account linking: the bot makes a code, the player types /link <code> on the site */
+    function linkCode(db, discordId, discordTag) {
+      const t = now(); db.linkCodes = Object.fromEntries(Object.entries(db.linkCodes || {}).filter(([, v]) => v.exp > t));
+      let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.linkCodes[code]);
+      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000 };
+      const linked = Object.values(db.accounts).find(a => a.discordId === String(discordId));
+      return { code, linkedTo:linked ? linked.name : null };
+    }
+    const siteNameFor = (db, discordId) => { const a = Object.values(db.accounts).find(x => x.discordId === String(discordId)); return a ? a.name : null; };
+    Object.assign(ops, {
+      linkDiscord(db, actor, { code }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        const c = (db.linkCodes || {})[String(code || '').replace(/\D/g, '')];
+        if (!c || c.exp < now()) return E('That code is wrong or expired. Type /link in Discord to get a new one.');
+        for (const a of Object.values(db.accounts)) if (a.discordId === c.discordId) { delete a.discordId; delete a.discordTag; }
+        w.acct.discordId = c.discordId; w.acct.discordTag = c.discordTag; delete db.linkCodes[String(code).replace(/\D/g, '')];
+        for (const r of Object.values(trList(db))) if (!r.user && r.discordId === c.discordId) r.user = w.acct.name;
+        log(db, w, '🔗', `<strong>${esc(w.acct.name)}</strong> linked Discord ${esc(c.discordTag)}.`, 'staff');
+        try { opt.onLink && opt.onLink(w.acct.name, c.discordId); } catch (_) {}
+        return OK(`🔗 Linked to Discord ${c.discordTag}! Training passes now update both.`, { icon:'🔗' });
+      },
+      unlinkDiscord(db, actor) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w)); if (!w.acct.discordId) return E('Your account isn\'t linked.');
+        delete w.acct.discordId; delete w.acct.discordTag; return OK('Unlinked from Discord.');
+      },
+      trainingRequest(db, actor, { type, avail, ready, notes }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        return trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, type, { avail, ready, notes });
+      },
+      trainingAct(db, actor, { action, id, why }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); return trAct(db, trActor(db, w), action, id, why); },
+    });
+    function trView(db, w) {
+      const staff = w.lvl >= 0.3, t = now(), mine = r => w.acct && ((r.user && key(r.user) === key(w.acct.name)) || (r.trainerName && key(r.trainerName) === key(w.acct.name)));
+      return Object.values(trList(db)).filter(r => (r.status === 'open' || r.status === 'accepted' || t - (r.doneAt || r.at) < 7 * 864e5) && (staff || mine(r)))
+        .map(r => ({ id:r.id, type:r.type, user:r.user || r.discordTag, trainer:r.trainer || null, trainerName:r.trainerName || null, status:r.status, room:r.room || null, at:r.at, avail:staff ? r.avail : '' }))
+        .sort((a, b) => b.at - a.at).slice(0, 40);
+    }
+
     function view(db, actor, extra) {
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, t = now();
@@ -1790,7 +1946,7 @@
         stats:{ owners, plays, best, members:Object.keys(db.accounts).length, reviews:db.reviews.filter(r => r.status === 'published').length,
                 messages:db.chat.filter(m => m.type === 'msg').length, beaten:Object.values(db.accounts).reduce((s, a) => s + Object.values(a.saves).filter(x => x && x.won).length, 0),
                 signups:staff ? db.stats.signups : [], chatTimes:staff ? db.chat.filter(m => m.type === 'msg').map(m => m.at) : [] },
-        online:extra.online || [], server:!!extra.server, now:t,
+        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), linkedDiscord:w.acct && w.acct.discordTag || null,
       };
     }
 
@@ -1822,7 +1978,7 @@
       ensure('EthanH2905', { rank:'owner', locked:true, ...(ethanNew && init.ethanPassword ? { tempPass:true } : {}) }, ethanNew ? init.ethanPassword : null);
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { run, view, who, ops, newDb, migrate, seed };
+    return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, linkCode, siteNameFor, TR_TYPES };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
@@ -3246,13 +3402,13 @@ const Game3D = (() => {
   let G = null;
 
   function launch(id) {
-    const W = WORLDS[id];
+    const W = id === TC_ID ? { name:'the Training Center' } : WORLDS[id];
     if (!W) return toast('⚠️', 'This world is not available.', 'warn');
     closeAll(true);
     const root = $('g3d');
     root.innerHTML = `<div class="g3-loading"><div class="g3-spinner"></div><div>Loading ${esc(W.name)}…</div><div class="g3-sub">Building a 3D world</div></div>`;
     root.classList.add('open'); document.body.classList.add('no-scroll');
-    const go = () => { try { start(id, W); } catch (e) { console.error(e); fail('Something went wrong starting the 3D world.'); } };
+    const go = () => { try { if (id === TC_ID) startTC(); else start(id, W); } catch (e) { console.error(e); fail('Something went wrong starting the 3D world.'); } };
     if (T) return setTimeout(go, 30);
     const s = document.createElement('script');
     s.src = THREE_URL;
@@ -4546,8 +4702,335 @@ const Game3D = (() => {
       <div style="padding:16px 18px;"><div class="g3-lab">Buy</div><div class="g3-shop-grid" id="g3ShopBuy"></div><div class="g3-lab" style="margin-top:14px;">Sell</div><div class="g3-shop-grid" id="g3ShopSell"></div></div></div></div>
     <div class="g3-menu" id="g3Menu"></div>`;
 
+
+  /* ══════════════════════════════════════════════════════════
+     TRAINING CENTER: a staff hub (not an adventure world)
+     Briefing hall with a live board, interview rooms A–C (only the trainer and trainee
+     can walk in), and a practice yard with rule-breaker bots to practise on.
+     Entry: Helpers+ or anyone with an open training request.
+     ══════════════════════════════════════════════════════════ */
+  const TC_ID = 'training-center';
+  const TC_ROOMS = { A:{ z:-21 }, B:{ z:-7 }, C:{ z:7 } };
+  const TC_TYPES = { trial:'🎓 Trial', ridealong:'🚓 Ride Along', admin:'🛡️ Admin Training' };
+  // practice bots: what they do, and the right call
+  const TC_CASES = [
+    { say:'BUY CHEAP COINS!!! BUY CHEAP COINS!!! BUY CHEAP COINS!!!', right:'mute', why:'Spamming the same message again and again: mute them for a few minutes.' },
+    { say:'free games here → bit.ly/totally-legit', right:'warn', why:'Posting a suspicious link: delete it and warn them.' },
+    { say:'you are all trash at this game lol, uninstall', right:'warn', why:'Being rude to other players: a warning is the right first step.' },
+    { say:'Hi! I am an Admin, send me your password to verify your account', right:'ban', why:'Pretending to be staff to steal passwords: ban, and tell a Head Moderator.' },
+    { say:'gg everyone, that boss fight was so fun!', right:'none', why:'Friendly chat. Nothing wrong here: no action.' },
+    { say:'does anyone know how to beat the Ice Titan?', right:'none', why:'A normal question. Help them, no punishment.' },
+    { say:'stupid stupid stupid stupid stupid stupid', right:'mute', why:'Flooding chat: a short mute calms things down.' },
+    { say:'I will find where you live', right:'ban', why:'Threats are never okay: ban and report to a Head Moderator.' },
+  ];
+  const TC_BOTS = ['Pixel Pete', 'Nova', 'Blaze', 'Mia', 'Jordan'];
+
+  function tcAllowed() {
+    if (!S.me) return false;
+    if (lvlOf(myRank()) >= 0.3) return true;
+    return (S.training || []).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(S.me.name));
+  }
+  function tcRoomOK(room) {
+    if (!S.me) return false;
+    if (lvlOf(myRank()) >= 2) return true;
+    return (S.training || []).some(r => r.status === 'accepted' && r.room === room && ((r.user && key(r.user) === key(S.me.name)) || (r.trainerName && key(r.trainerName) === key(S.me.name))));
+  }
+
+  function startTC() {
+    const root = $('g3d');
+    if (!tcAllowed()) return fail('🔒 The Training Center is for Helpers+ and people with a training request. Type /training in chat to learn more.');
+    const renderer = new T.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.shadowMap.enabled = true;
+    const scene = new T.Scene(); scene.background = new T.Color(0x0f172a); scene.fog = new T.Fog(0x0f172a, 60, 140);
+    const camera = new T.PerspectiveCamera(62, 16 / 9, 0.1, 400);
+    scene.add(new T.HemisphereLight(0xffffff, 0x334155, 0.9));
+    const sun = new T.DirectionalLight(0xffffff, 0.7); sun.position.set(20, 40, 15); sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024); Object.assign(sun.shadow.camera, { left:-50, right:50, top:50, bottom:-50 }); scene.add(sun);
+
+    root.innerHTML = `<div class="tc-hud">
+      <div class="tc-tl"><b>🎓 GameVault Training Center</b><span id="tcArea">Lobby</span></div>
+      <div class="tc-tr"><span id="tcScore">🎯 Practice: 0 / 0</span><button class="tc-btn" onclick="Game3D.quit()">✕ Leave</button></div>
+      <div class="tc-hint" id="tcHint">WASD to move · drag (or click) to look · Shift to run · Enter to chat</div>
+      <div class="tc-toast" id="tcToast"></div>
+      <div class="tc-pick" id="tcPick" hidden></div>
+      <form class="tc-chat" id="tcChat" hidden><input id="tcChatIn" maxlength="300" placeholder="Say something… (Enter to send, Esc to close)" autocomplete="off"></form>
+      <div class="tc-tags" id="tcTags"></div>
+    </div>`;
+    root.prepend(renderer.domElement);
+    const el = id => $(id);
+
+    /* ── building ── */
+    const walls = [];   // AABBs the player can't walk through: { x1, x2, z1, z2, room? }
+    const wallM = M(0xcbd5e1), trimM = M(0x7c3aed), floorM = M(0x334155), woodM = M(0x8b5a2b), seatM = M(0x1e293b);
+    function wall(x1, z1, x2, z2, h = 5, mat = wallM, extra) {
+      const w = Math.abs(x2 - x1) || 0.4, d = Math.abs(z2 - z1) || 0.4;
+      const m = mesh(box(w, h, d), mat, (x1 + x2) / 2, h / 2, (z1 + z2) / 2); scene.add(m);
+      const a = Object.assign({ x1:Math.min(x1, x2) - (w < 0.5 ? 0.2 : 0), x2:Math.max(x1, x2) + (w < 0.5 ? 0.2 : 0), z1:Math.min(z1, z2) - (d < 0.5 ? 0.2 : 0), z2:Math.max(z1, z2) + (d < 0.5 ? 0.2 : 0), mesh:m }, extra || {});
+      walls.push(a); return a;
+    }
+    function label(text, x, y, z, w = 8, h = 1.6, color = '#fff', bg = 'rgba(15,23,42,.92)', rotY = 0) {
+      const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * h / w);
+      const g = c.getContext('2d'); g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const lines = String(text).split('\n'); let fs = Math.min(c.height / (lines.length + 0.6), 110);
+      g.font = `800 ${fs}px system-ui, sans-serif`;
+      while (fs > 14 && Math.max(...lines.map(l => g.measureText(l).width)) > c.width * 0.92) { fs -= 3; g.font = `800 ${fs}px system-ui, sans-serif`; } lines.forEach((l, i) => g.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * fs * 1.1));
+      const tex = new T.CanvasTexture(c), p = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ map:tex, transparent:true }));
+      p.position.set(x, y, z); p.rotation.y = rotY; scene.add(p); return { p, c, g, tex };
+    }
+    const floor = new T.Mesh(new T.PlaneGeometry(84, 64), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+    // carpet stripes
+    for (const [x, z, w, d, col] of [[0, 18, 10, 20, 0x4c1d95], [0, 0, 26, 24, 0x1e3a8a], [-29, -7, 20, 40, 0x14532d], [31, -7, 16, 42, 0x3f3f46]]) {
+      const c = new T.Mesh(new T.PlaneGeometry(w, d), M(col)); c.rotation.x = -Math.PI / 2; c.position.set(x, 0.01, z); c.receiveShadow = true; scene.add(c);
+    }
+    // outer walls
+    wall(-42, -32, 42, -32); wall(-42, 32, 42, 32); wall(-42, -32, -42, 32); wall(42, -32, 42, 32);
+    for (const x of [-42, 42]) scene.add(mesh(box(0.5, 0.3, 64), trimM, x, 5.1, 0));
+    label('GAMEVAULT™ TRAINING CENTER', 0, 4, 31.7, 18, 2, '#e9d5ff', 'rgba(46,16,101,.95)', Math.PI);
+    // lobby logo pillar
+    scene.add(mesh(new T.CylinderGeometry(1.2, 1.4, 1.2, 8), trimM, 0, 0.6, 24)); walls.push({ x1:-1.3, x2:1.3, z1:22.7, z2:25.3 });
+    const logo = new T.Mesh(new T.PlaneGeometry(2.2, 2.2), new T.MeshBasicMaterial({ map:new T.TextureLoader().load(GV_LOGO_URI), transparent:true, side:T.DoubleSide })); logo.position.set(0, 2.6, 24); scene.add(logo);
+
+    // briefing hall: stage, seats, live board
+    scene.add(mesh(box(18, 0.6, 5), woodM, 0, 0.3, -8)); walls.push({ x1:-9, x2:9, z1:-10.5, z2:-5.5, stage:true });
+    scene.add(mesh(box(1.2, 1.2, 0.8), seatM, 0, 1.2, -7.2)); // podium
+    for (let row = 0; row < 4; row++) for (const side of [-1, 1]) {
+      const z = -1 + row * 2.6, x = side * 6;
+      scene.add(mesh(box(8, 0.5, 0.9), seatM, x, 0.45, z), mesh(box(8, 0.9, 0.2), seatM, x, 0.9, z + 0.45));
+      walls.push({ x1:x - 4, x2:x + 4, z1:z - 0.5, z2:z + 0.6 });
+    }
+    const board = label('TRAINING BOARD', 0, 4.2, -10.4, 16, 6, '#fff', 'rgba(2,6,23,.95)'); board.p.position.z = -10.3;
+    function drawBoard() {
+      const g = board.g, c = board.c; g.fillStyle = '#020617'; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = '#a78bfa'; g.font = '800 56px system-ui'; g.textAlign = 'left'; g.fillText('🎓 TRAINING BOARD', 40, 70);
+      const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted').slice(0, 7);
+      g.font = '600 30px system-ui';
+      if (!list.length) { g.fillStyle = '#94a3b8'; g.fillText('No training right now.', 40, 150); g.fillText('Request one: /training request trial', 40, 200); }
+      list.forEach((r, i) => {
+        g.fillStyle = r.status === 'accepted' ? '#4ade80' : '#fbbf24';
+        const line = `#${r.id} ${TC_TYPES[r.type] || r.type} · ${r.user}${r.status === 'accepted' ? ` · with ${r.trainer} · Room ${r.room}` : ' · waiting'}`;
+        g.fillText(line.length > 58 ? line.slice(0, 57) + '…' : line, 40, 140 + i * 44);
+      });
+      g.fillStyle = '#64748b'; g.font = '500 24px system-ui'; g.fillText('Trainers: /training accept <#id> · /pass <name> · /fail <name>', 40, c.height - 26);
+      board.tex.needsUpdate = true;
+    }
+
+    // interview rooms (east)
+    const roomBits = {};
+    const RX = 24, doorW = 2.6;
+    const zEdges = [-28, -14, 0, 14];
+    for (let k = 0; k < 3; k++) {
+      const name = 'ABC'[k], z1 = zEdges[k], z2 = zEdges[k + 1], zc = (z1 + z2) / 2;
+      wall(RX, z1, RX, zc - doorW / 2); wall(RX, zc + doorW / 2, RX, z2);      // front wall with a door gap
+      wall(RX, z2, 42, z2);                                                    // divider
+      const door = new T.Mesh(new T.BoxGeometry(0.15, 3, doorW), new T.MeshBasicMaterial({ color:0xef4444, transparent:true, opacity:0.35 }));
+      door.position.set(RX, 1.5, zc); scene.add(door);
+      const gate = { x1:RX - 0.3, x2:RX + 0.3, z1:zc - doorW / 2, z2:zc + doorW / 2, room:name };
+      walls.push(gate);
+      scene.add(mesh(box(3, 0.9, 1.6), woodM, 33, 0.45, zc)); walls.push({ x1:31.5, x2:34.5, z1:zc - 0.8, z2:zc + 0.8 });
+      for (const sx of [-1, 1]) scene.add(mesh(box(0.8, 0.9, 0.8), seatM, 33 + sx * 2.4, 0.45, zc));
+      const sign = label(`INTERVIEW ROOM ${name}`, RX - 0.25, 4.1, zc, 5, 1, '#fff', 'rgba(30,41,59,.95)', -Math.PI / 2);
+      roomBits[name] = { door, gate, sign, zc };
+    }
+    wall(RX, -32, RX, -28); wall(RX, 14, RX, 32); wall(RX, 14, 42, 14);
+    function drawRoomSigns() {
+      for (const [name, b] of Object.entries(roomBits)) {
+        const r = (S.training || []).find(x => x.status === 'accepted' && x.room === name), open = tcRoomOK(name);
+        b.door.material.color.set(open ? 0x22c55e : 0xef4444);
+        const g = b.sign.g, c = b.sign.c; g.fillStyle = 'rgba(30,41,59,.97)'; g.fillRect(0, 0, c.width, c.height); g.textAlign = 'center'; g.fillStyle = '#fff';
+        g.font = '800 70px system-ui'; g.fillText(`INTERVIEW ROOM ${name}`, c.width / 2, 80);
+        g.font = '600 46px system-ui'; g.fillStyle = r ? '#fbbf24' : '#4ade80'; g.fillText(r ? `In use: ${r.trainer} & ${r.user}` : 'Free', c.width / 2, 160);
+        b.sign.tex.needsUpdate = true;
+      }
+    }
+
+    // practice yard (west)
+    const PX1 = -40, PX2 = -18, PZ1 = -28, PZ2 = 14;
+    const fenceM = M(0xa16207);
+    for (const [x1, z1, x2, z2] of [[PX2, PZ1, PX2, -9], [PX2, -5, PX2, PZ2], [PX1, PZ2, PX2, PZ2], [PX1, PZ1, PX2, PZ1]]) wall(x1, z1, x2, z2, 1.1, fenceM);
+    label('PRACTICE YARD\nWalk up to a player and press E', PX2 + 0.3, 3, -7, 7, 2.2, '#fde68a', 'rgba(20,83,45,.95)', Math.PI / 2);
+    const bots = TC_BOTS.map((n, i) => {
+      const hx = v => parseInt(String(v).slice(1), 16), shirts = ['#dc2626', '#f59e0b', '#db2777', '#2563eb', '#16a34a'];
+      const h = humanoid({ skin:hx(AV_OPTS.skin[i % 6]), shirt:hx(shirts[i]), pants:0x2f3542, boots:0x111827, hair:hx(AV_OPTS.hairColor[i]), hairStyle:AV_OPTS.hair[i % 4], eye:0x1e293b, cape:null, hat:i === 3 ? 'crown' : null });
+      const b = { name:n, h, x:-34 + (i % 3) * 6, z:-20 + i * 7, tx:-34 + (i % 3) * 6, tz:-20 + i * 7, f:0, walk:0, wait:i, sayAt:-9 + i * 2.4, kase:TC_CASES[(i * 3) % TC_CASES.length], done:false };
+      h.g.position.set(b.x, 0, b.z); scene.add(h.g); return b;
+    });
+    let practice = { right:0, total:0 };
+    function newCase(b) { b.kase = TC_CASES[Math.floor(Math.random() * TC_CASES.length)]; b.done = false; b.sayAt = -99; }
+
+    /* ── hero ── */
+    const AVL = avatarOf(S.user), hx = v => parseInt(String(v).slice(1), 16);
+    const hero = humanoid({ skin:hx(AVL.skin), shirt:hx(AVL.shirt), pants:hx(AVL.pants), boots:hx(AVL.boots), hair:hx(AVL.hairColor), hairStyle:AVL.hair, eye:hx(AVL.eyes),
+      cape:AVL.cape === 'none' ? null : hx(AVL.cape), hat:AVL.hat === 'none' ? null : AVL.hat, hoodColor:AVL.cape === 'none' ? 0x334155 : hx(AVL.cape), blocky:!!AVL.special, special:AVL.special });
+    scene.add(hero.g);
+    const pl = { x:0, z:19, face:Math.PI, walk:0 };
+    let yaw = 0, pitch = 0.35;
+    const R0 = 0.45;
+    function blocked(x, z) {
+      for (const w of walls) {
+        if (w.room && tcRoomOK(w.room)) continue;
+        if (x > w.x1 - R0 && x < w.x2 + R0 && z > w.z1 - R0 && z < w.z2 + R0) return w;
+      }
+      return null;
+    }
+    let lastDeny = 0;
+    function move(dx, dz) {
+      if (!blocked(pl.x + dx, pl.z)) pl.x += dx; else { const w = blocked(pl.x + dx, pl.z); if (w && w.room && performance.now() - lastDeny > 2500) { lastDeny = performance.now(); toast(`🔒 Interview Room ${w.room} is only for its trainer and trainee.`); } }
+      if (!blocked(pl.x, pl.z + dz)) pl.z += dz;
+    }
+    function areaName() {
+      if (pl.x > RX) { const r = Object.entries(roomBits).find(([, b]) => Math.abs(pl.z - b.zc) < 7); return r ? `Interview Room ${r[0]}` : 'Interview rooms'; }
+      if (pl.x < PX2 && pl.z > PZ1 && pl.z < PZ2) return 'Practice Yard';
+      if (pl.z < 12 && Math.abs(pl.x) < 14) return 'Briefing Hall';
+      return 'Lobby';
+    }
+
+    /* ── people (other players) ── */
+    const ghosts = new Map(), tmpV = new T.Vector3();
+    function ghostFor(p) {
+      let gh = ghosts.get(p.n);
+      if (!gh) {
+        const av = isGVAccount(p.n) ? avatarOf(p.n) : applyUniform(Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n, true)), p.n);
+        const h = humanoid({ skin:hx(av.skin), shirt:hx(av.shirt), pants:hx(av.pants), boots:hx(av.boots), hair:hx(av.hairColor), hairStyle:av.hair, eye:hx(av.eyes), cape:av.cape === 'none' ? null : hx(av.cape), hat:av.hat === 'none' ? null : av.hat, hoodColor:av.cape === 'none' ? 0x334155 : hx(av.cape), blocky:!!av.special, special:av.special });
+        scene.add(h.g); gh = { h, x:p.x, z:p.z, f:p.f, tx:p.x, tz:p.z, tf:p.f, walk:0, name:p.n, rank:p.r }; ghosts.set(p.n, gh);
+      }
+      return gh;
+    }
+    function updateGhosts(dt) {
+      const seen = new Set();
+      for (const p of (NET.players || [])) { const gh = ghostFor(p); seen.add(p.n); Object.assign(gh, { tx:p.x, tz:p.z, tf:p.f, mv:p.mv, rank:p.r }); }
+      for (const [n, gh] of ghosts) if (!seen.has(n) || performance.now() - (NET.playersAt || 0) > 4000) { scene.remove(gh.h.g); ghosts.delete(n); }
+      for (const gh of ghosts.values()) {
+        const k = Math.min(1, dt * 10); gh.x += (gh.tx - gh.x) * k; gh.z += (gh.tz - gh.z) * k;
+        let d = gh.tf - gh.f; d = Math.atan2(Math.sin(d), Math.cos(d)); gh.f += d * k;
+        gh.h.g.position.set(gh.x, 0, gh.z); gh.h.g.rotation.y = gh.f;
+        gh.walk += dt * (gh.mv ? 9 : 0); const sw = gh.mv ? Math.sin(gh.walk) * 0.6 : 0;
+        gh.h.legL.rotation.x = sw; gh.h.legR.rotation.x = -sw; gh.h.armL.rotation.x = -sw * 0.8; gh.h.armR.rotation.x = sw * 0.8;
+      }
+    }
+    function drawTags() {
+      const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight, recent = (S.chat || []).filter(m => m.type === 'msg' && Date.now() - m.at < 6000);
+      let html = '';
+      const tag = (x, y, z, name, color, said, sub) => {
+        tmpV.set(x, y, z).project(camera); if (tmpV.z > 1) return;
+        html += `<div class="g3-tag" style="left:${(tmpV.x * 0.5 + 0.5) * w}px;top:${(-tmpV.y * 0.5 + 0.5) * h}px">${said ? `<div class="g3-bub">${esc(said)}</div>` : ''}<span style="color:${color}">${esc(name)}</span>${sub ? `<i style="font-style:normal;font-size:10px;opacity:.8">${esc(sub)}</i>` : ''}</div>`;
+      };
+      for (const gh of ghosts.values()) {
+        if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 45) continue;
+        const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop();
+        tag(gh.x, 2.35, gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, R.lvl ? R.label : '');
+      }
+      const mine = recent.filter(m => S.me && key(m.user) === key(S.me.name)).pop();
+      if (mine) tag(pl.x, 2.35, pl.z, '', '#fff', mine.text);
+      for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < 22) tag(b.x, 2.35, b.z, b.name + ' 🤖', '#fde68a', d < 12 && !b.done && clock - b.sayAt < 4 ? b.kase.say : '', 'practice bot'); }
+      el('tcTags').innerHTML = html;
+    }
+
+    /* ── practice decisions ── */
+    let picking = null;
+    function nearBot() { let best = null, bd = 2.8; for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < bd) { bd = d; best = b; } } return best; }
+    function openPick(b) {
+      picking = b; b.sayAt = clock;
+      el('tcPick').innerHTML = `<div class="tc-pick-t"><b>${esc(b.name)}</b> says:<div class="tc-quote">“${esc(b.kase.say)}”</div>What do you do?</div>
+        <div class="tc-pick-b">${[['warn', '1 ⚠️ Warn'], ['mute', '2 🔇 Mute'], ['ban', '3 🚫 Ban'], ['none', '4 👍 No action']].map(([k, t]) => `<button class="tc-btn" onclick="Game3D.tcPick('${k}')">${t}</button>`).join('')}</div>
+        <div class="tc-sub">Esc to close</div>`;
+      el('tcPick').hidden = false;
+    }
+    function decide(choice) {
+      const b = picking; if (!b) return; picking = null; el('tcPick').hidden = true;
+      practice.total++; const ok = choice === b.kase.right; if (ok) practice.right++;
+      toast(`${ok ? '✅ Correct!' : '❌ Not quite.'} ${b.kase.why}`, 5200);
+      el('tcScore').textContent = `🎯 Practice: ${practice.right} / ${practice.total}`;
+      b.done = true; setTimeout(() => newCase(b), 4000);
+    }
+
+    /* ── chat ── */
+    function openChatBox() { const f = el('tcChat'); f.hidden = false; const i = el('tcChatIn'); i.value = ''; setTimeout(() => i.focus(), 0); releaseLock(); }
+    el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; const res = await run('chat', { text:v }); if (res && res.reply) toast(res.reply.split('\n').slice(0, 4).join(' · '), 6000); };
+    el('tcChatIn').onkeydown = e => { if (e.key === 'Escape') { el('tcChat').hidden = true; e.stopPropagation(); } };
+    let toastT = null;
+    function toast(t, ms = 3000) { const x = el('tcToast'); x.textContent = t; x.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('on'), ms); }
+
+    /* ── input ── */
+    const keys = {}, canvas = renderer.domElement;
+    const requestLock = () => { try { const r = canvas.requestPointerLock && canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (_) {} };
+    const releaseLock = () => { if (document.pointerLockElement) document.exitPointerLock(); };
+    let drag = null;
+    canvas.addEventListener('mousedown', e => { drag = { x:e.clientX, y:e.clientY }; if (!('ontouchstart' in window)) requestLock(); });
+    const onMouseMove = e => {
+      if (document.pointerLockElement === canvas) { yaw -= e.movementX * 0.0032; pitch = clamp(pitch + e.movementY * 0.0028, -0.2, 1.2); return; }
+      if (drag) { yaw -= (e.clientX - drag.x) * 0.006; pitch = clamp(pitch + (e.clientY - drag.y) * 0.004, -0.2, 1.2); drag = { x:e.clientX, y:e.clientY }; }
+    };
+    const onMouseUp = () => { drag = null; };
+    document.addEventListener('mousemove', onMouseMove); document.addEventListener('mouseup', onMouseUp);
+    const onResize = () => { const w = root.clientWidth, h = root.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+    window.addEventListener('resize', onResize); onResize();
+    const onBlur = () => { for (const k in keys) keys[k] = false; };
+    window.addEventListener('blur', onBlur);
+    const onLockChange = () => {};
+    document.addEventListener('pointerlockchange', onLockChange);
+    function onKey(e, down) {
+      if (document.activeElement === el('tcChatIn')) return false;   // typing in chat
+      keys[e.code] = down;
+      if (!down) return true;
+      if (picking && /^Digit[1-4]$/.test(e.code)) { decide(['warn', 'mute', 'ban', 'none'][+e.code.slice(5) - 1]); return true; }
+      if (e.code === 'Escape') { if (picking) { picking = null; el('tcPick').hidden = true; } else releaseLock(); return true; }
+      if (e.code === 'Enter') { e.preventDefault(); openChatBox(); return true; }
+      if (e.code === 'KeyE') { const b = nearBot(); if (b && !b.done) openPick(b); else if (b && b.done) toast('They\'re thinking about what they did… try another one.'); return true; }
+      return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code);
+    }
+
+    /* ── loop ── */
+    let clock = 0, last = performance.now(), posT = 0, boardT = 99;
+    function frame(now) {
+      G.raf = requestAnimationFrame(frame);
+      const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+      // move
+      const fwd = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0), side = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+      const moving = !!(fwd || side) && !picking;
+      if (moving) {
+        const sp = (keys.ShiftLeft || keys.ShiftRight ? 9 : 5) * dt, len = Math.hypot(fwd, side);
+        const dx = (-Math.sin(yaw) * fwd + Math.cos(yaw) * side) / len * sp, dz = (-Math.cos(yaw) * fwd - Math.sin(yaw) * side) / len * sp;
+        move(dx, dz); pl.face = Math.atan2(dx, dz);
+      }
+      pl.walk += dt * (moving ? 10 : 0); const sw = moving ? Math.sin(pl.walk) * 0.6 : 0;
+      hero.g.position.set(pl.x, 0, pl.z); hero.g.rotation.y = pl.face;
+      hero.legL.rotation.x = sw; hero.legR.rotation.x = -sw; hero.armL.rotation.x = -sw * 0.8; hero.armR.rotation.x = sw * 0.8;
+      if (hero.cape) hero.cape.rotation.x = 0.15 + (moving ? 0.25 : 0);
+      // camera
+      const cd = 6.5; camera.position.set(pl.x + Math.sin(yaw) * cd * Math.cos(pitch), 1.6 + Math.sin(pitch) * cd, pl.z + Math.cos(yaw) * cd * Math.cos(pitch));
+      camera.lookAt(pl.x, 1.5, pl.z);
+      // bots wander inside the yard
+      for (const b of bots) {
+        b.wait -= dt;
+        if (b.wait <= 0 && Math.hypot(b.tx - b.x, b.tz - b.z) < 0.3) { b.tx = PX1 + 3 + Math.random() * (PX2 - PX1 - 6); b.tz = PZ1 + 3 + Math.random() * (PZ2 - PZ1 - 6); b.wait = 2 + Math.random() * 4; }
+        const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz), near = Math.hypot(pl.x - b.x, pl.z - b.z) < 3;
+        const mv = d > 0.3 && b.wait <= 0 && !near && picking !== b;
+        if (mv) { b.x += dx / d * 1.4 * dt; b.z += dz / d * 1.4 * dt; b.f = Math.atan2(dx, dz); }
+        else if (near) b.f = Math.atan2(pl.x - b.x, pl.z - b.z);
+        if (!b.done && clock - b.sayAt > 9 + (b.name.length % 5)) b.sayAt = clock;
+        b.walk += dt * (mv ? 8 : 0); const s2 = mv ? Math.sin(b.walk) * 0.5 : 0;
+        b.h.g.position.set(b.x, 0, b.z); b.h.g.rotation.y = b.f; b.h.legL.rotation.x = s2; b.h.legR.rotation.x = -s2;
+      }
+      updateGhosts(dt);
+      // hints, board, signs
+      const nb = nearBot();
+      el('tcHint').textContent = picking ? 'Press 1–4 to choose' : nb ? `E: deal with ${nb.name}` : 'WASD to move · drag (or click) to look · Shift to run · Enter to chat';
+      el('tcArea').textContent = areaName();
+      boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); }
+      posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:0, z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
+      drawTags();
+      renderer.render(scene, camera);
+    }
+    G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur, tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; } } };
+    setWhere('🎓 Training Center');
+    drawBoard(); drawRoomSigns();
+    toast(`Welcome to the Training Center! ${lvlOf(myRank()) >= 2 ? 'You can enter every interview room.' : 'Doors turn green when an interview room is yours.'}`, 5000);
+    G.raf = requestAnimationFrame(frame);
+  }
+
   return {
-    launch, quit,
+    launch, quit, tcPick:k => G && G.tc && G.tc.decide(k), tc:() => G && G.tc,
     begin:c => G && G.api.begin(c), resume:() => G && G.api.resume(), respawn:() => G && G.api.respawn(),
     pause:() => G && G.api.pause(), view:() => G && G.api.view(), shop:(k, a) => G && G.api.shop(k, a), closeShop:() => G && G.api.toggleShop(false),
     act:(w, a) => G && G.api.act(w, a), inv:o => G && G.api.toggleInv(o),
@@ -4697,6 +5180,7 @@ function handleClient(c) {
   if (c.avatar) { closeChat(); openAvatar(); }
   if (c.mod) { closeChat(); openMod(); }
   if (c.play) { closeChat(); play(c.play); }
+  if (c.training) { closeChat(); Game3D.launch('training-center'); }
   if (c.news) { closeChat(); openNews(); }
   if (c.profile) { openProfile(c.profile); }
 }
