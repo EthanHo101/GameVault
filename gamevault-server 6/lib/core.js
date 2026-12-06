@@ -67,10 +67,15 @@
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
     { n:'unlink',   lvl:0, a:'',                          d:'Unlink your Discord account' },
-    { n:'training', lvl:0, a:'[request|list|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'training', lvl:0, a:'[request|list|host|join|accept|deny|cancel] …', d:'Staff training: Trial, Ride Along, Admin Training' },
+    { n:'startsection', lvl:0.3, a:'<intro|quiz|practice|situations|interview>', d:'Start a section of the training you\'re hosting' },
+    { n:'endsection', lvl:0.3, a:'<section>',            d:'End a training section' },
+    { n:'graderesults', lvl:0.3, a:'',                     d:'Open the grade panel for your training session' },
+    { n:'cancel', lvl:0, a:'training',                    d:'Cancel the training session you\'re hosting (or leave it)' },
     { n:'pass',     lvl:0.3, a:'<name|#id>',              d:'Pass someone\'s training (promotes them here and on Discord)' },
     { n:'fail',     lvl:0.3, a:'<name|#id> [feedback]',   d:'Mark someone\'s training as not passed yet' },
     { n:'tc',       lvl:0, a:'',                          d:'Go to the Training Center' },
+    { n:'sc',       lvl:0.3, a:'<message>',                 d:'Send a message to staff chat (Helpers+ only)' },
   ];
   const STRONG = ['fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'bastard', 'motherfucker', 'kys', 'retard'];
   const MILD = ['damn', 'crap', 'idiot', 'stupid', 'moron', 'dumb', 'trash', 'garbage', 'sucks', 'hate', 'scam', 'scammers', 'jail', 'pathetic', 'loser'];
@@ -279,10 +284,17 @@
           if (!w.acct && sub) return R('Please sign in first.', 'bad');
           if (sub === 'request') return arg ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, arg, { ready:more })) : R('Usage: /training request <trial|ridealong|admin> [why you\'re ready]', 'warn');
           if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
+          if (sub === 'host') return arg ? fromRes(sessCreate(db, w, arg)) : R('Usage: /training host <trial|ridealong|admin> (group session) or /training host <#request id> (1-on-1)', 'warn');
+          if (sub === 'join') return fromRes(sessJoin(db, w, arg));
+          if (sub === 'panel') return { ok:true, client:{ trPanel:true } };
           if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
           const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
-          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Moderators → Admin)\n• /tc  go to the Training Center\nTrainers: /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+          return R('🎓 Staff training\n• /training request trial (Helpers → Trial Moderator)\n• /training request ridealong (Trial Moderators → Moderator)\n• /training request admin (optional, Moderators → Admin)\n• /training join  join a live session\n• /tc  go to the Training Center\nTrainers: /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
         }
+        case 'startsection': case 'endsection': return name ? fromRes(sessSection(db, w, name, cmd === 'startsection')) : R(`Usage: /${cmd} <intro|quiz|practice|situations|interview>`, 'warn');
+        case 'graderesults': { const [s, e] = sessOwn(db, w); if (e) return fromRes(e); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
+        case 'sc': return rest ? fromRes(ops.staffChat(db, { name:w.name }, { text:rest }), '🛡️ Sent to staff chat.') : { ok:true, client:{ staffChat:true } };
+        case 'cancel': return (name || '').toLowerCase() === 'training' ? fromRes(sessCancel(db, w)) : R('Usage: /cancel training', 'warn');
         case 'ban': return name ? fromRes(M.ban(db, w, name, false, tail)) : R('Usage: /ban <name> [reason]', 'warn');
         case 'unban': return name ? fromRes(M.unban(db, w, name)) : R('Usage: /unban <name>', 'warn');
         case 'clear': return fromRes(M.clear(db, w));
@@ -422,9 +434,19 @@
         (clean.match(/@([A-Za-z0-9_\-]{3,20})/g) || []).slice(0, 5).forEach(m => { const t = db.accounts[key(m.slice(1))]; if (t && t !== w.acct) notify(db, t.name, '💬', `${w.acct.name} mentioned you: “${clean.slice(0, 80)}”`); });
         return { ok:true };
       },
+      staffChat(db, actor, { text }, extra) {
+        const w = who(db, actor); text = String(text || '').trim(); if (!text) return { ok:true };
+        if (text.startsWith('/')) return command(db, w, text, extra);
+        if (!w.acct || w.lvl < 0.3) return E('Staff chat is for Helpers and above.');
+        if (w.acct.status !== 'active') return E('Banned accounts can’t chat.');
+        const sc = db.staffChat || (db.staffChat = []), clean = text.slice(0, 500);
+        sc.push({ id:uid(), at:now(), type:'msg', user:w.acct.name, text:clean, staff:true }); if (sc.length > 300) db.staffChat = sc.slice(-300);
+        (clean.match(/@([A-Za-z0-9_\-]{3,20})/g) || []).slice(0, 5).forEach(m => { const t = db.accounts[key(m.slice(1))]; if (t && t !== w.acct && lvlOf(t.rank) >= 0.3) notify(db, t.name, '🛡️', `${w.acct.name} mentioned you in staff chat: “${clean.slice(0, 80)}”`); });
+        return { ok:true };
+      },
       deleteMsg(db, actor, { id }) {
         const w = who(db, actor); if (!can(w, 'chatDelete')) return E('Your rank can’t delete messages.');
-        const m = db.chat.find(x => x.id === id); if (!m) return E('Message not found.');
+        const m = db.chat.find(x => x.id === id) || (db.staffChat || []).find(x => x.id === id); if (!m) return E('Message not found.');
         if (m.user && lvlOf(rankOf(db, m.user)) >= w.lvl && (!w.acct || key(m.user) !== key(w.acct.name))) return E('You can’t delete messages from equal or higher ranks.');
         m.deleted = true; m.text = ''; log(db, w, '🗑️', `Deleted a chat message by <strong>${esc(m.user)}</strong>.`, 'chat'); return OK('Message deleted.');
       },
@@ -598,6 +620,162 @@
         .map(r => ({ id:r.id, type:r.type, user:r.user || r.discordTag, trainer:r.trainer || null, trainerName:r.trainerName || null, status:r.status, room:r.room || null, at:r.at, avail:staff ? r.avail : '' }))
         .sort((a, b) => b.at - a.at).slice(0, 40);
     }
+    /* ── training sessions: a host runs a Trial / Ride Along / Admin Training with sections and a grade panel ── */
+    const TR_SECTIONS = {
+      intro:      { label:'Introduction',  icon:'👋' },
+      quiz:       { label:'Rules quiz',    icon:'📝' },
+      practice:   { label:'Practice yard', icon:'🎯' },
+      situations: { label:'Situations',    icon:'🧭' },
+      interview:  { label:'Interview',     icon:'🎤' },
+    };
+    const SEC_ALIAS = { intro:'intro', introduction:'intro', quiz:'quiz', rules:'quiz', rulesquiz:'quiz', practice:'practice', practiceyard:'practice', yard:'practice', situations:'situations', situation:'situations', scenarios:'situations', interview:'interview' };
+    // [question, [choices], index of the right answer]
+    const TR_QUIZ = [
+      ['Someone posts the same message 6 times in a row. What do you do first?', ['Ban them', 'Mute them for a few minutes', 'Ignore it', 'Kick them'], 1],
+      ['A player asks for your password "to verify" you. What is it?', ['A normal staff check', 'A scam: never share it, report them', 'Fine if they are an Admin', 'A bug'], 1],
+      ['Who can give someone the Moderator rank?', ['Any staff member', 'Trial Moderators', 'Admins and above', 'Helpers'], 2],
+      ['A friend breaks the rules. You should…', ['Let it slide', 'Treat them like anyone else', 'Ban them harder', 'Ask them to leave quietly'], 1],
+      ['What should a warning include?', ['Nothing, just warn', 'A short, clear reason', 'A joke', 'Their password'], 1],
+      ['Someone is upset and arguing with you. Best move?', ['Argue back', 'Stay calm, explain the rule, involve a senior if needed', 'Mute them right away', 'Leave the server'], 1],
+      ['Where do you report a serious problem (threats, scams)?', ['Public chat', 'To a Head Moderator / Admin', 'Nowhere', 'On social media'], 1],
+      ['Before punishing someone you should…', ['Check what really happened', 'Punish fast, ask later', 'Ask the player to punish themselves', 'Flip a coin'], 0],
+    ];
+    const TR_SITUATIONS = [
+      ['Two players are insulting each other in chat. One says the other started it.', ['Warn both and ask them to stop', 'Ban the one who complained', 'Do nothing', 'Mute everyone in chat'], 0],
+      ['A new player keeps asking how to start a game. Others are getting annoyed.', ['Mute the new player', 'Help them politely and point them to /help', 'Kick them', 'Tell them to leave'], 1],
+      ['Someone says "I\'m staff, give me Admin" but has no staff role.', ['Give them Admin', 'Ignore it but stay alert', 'Tell them staff never ask for ranks, report it to a Head Moderator', 'Ban everyone'], 2],
+      ['A player posts a link to a "free coins" site.', ['Click it to check', 'Delete it, warn them, tell players not to click', 'Share it', 'Ignore it'], 1],
+      ['You made a mistake and muted the wrong person.', ['Hide it', 'Unmute them, apologise and note it', 'Blame another mod', 'Mute them longer'], 1],
+      ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2],
+    ];
+    const sessList = db => db.sessions || (db.sessions = {});
+    const liveSessionOf = (db, name) => Object.values(sessList(db)).find(s => (s.status === 'live' || s.status === 'grading') && (key(s.hostName || '') === key(name) || Object.keys(s.trainees).some(n => key(n) === key(name)))) || null;
+    const pct = (a, b) => (b ? Math.round(a / b * 100) : null);
+    function sessScores(s, n) {
+      const t = s.trainees[n] || {}, q = t.quiz || {}, si = t.situations || {}, p = t.practice || { right:0, total:0 };
+      const ran = k => s.section === k || s.done.includes(k), qN = ran('quiz') ? TR_QUIZ.length : 0, sN = ran('situations') ? TR_SITUATIONS.length : 0;
+      return { quiz:pct(q.right || 0, qN), quizN:`${q.right || 0}/${qN}`, situations:pct(si.right || 0, sN), situationsN:`${si.right || 0}/${sN}`, practice:pct(p.right, p.total), practiceN:`${p.right}/${p.total}` };
+    }
+    function sessHost(db, w, type) {
+      const t = TR_TYPES[type]; if (!t) return E('Training types: trial, ridealong, admin.');
+      if (!canHost(t, trActor(db, w))) return E(`Only ${t.hostName} can host ${t.label}s.`);
+      return null;
+    }
+    function sessCreate(db, w, ref) {
+      if (!w.acct) return E('Please sign in first.');
+      if (liveSessionOf(db, w.acct.name)) return E('You\'re already in a training session. End it with /cancel training first.');
+      let type = TR_ALIAS[String(ref || '').toLowerCase().replace(/[\s_-]/g, '')], req = null;
+      if (!type) { req = trFind(db, ref, null); if (!req || (req.status !== 'open' && req.status !== 'accepted')) return E('Usage: /training host <trial|ridealong|admin> for a group session, or /training host <#request id> for a 1-on-1.'); type = req.type; }
+      const bad = sessHost(db, w, type); if (bad) return bad;
+      const t = TR_TYPES[type];
+      db.sessNext = (db.sessNext || 0) + 1;
+      const s = sessList(db)[db.sessNext] = { id:db.sessNext, type, hostName:w.acct.name, at:now(), status:'live', section:null, done:[], trainees:{}, mode:req ? 'one' : 'group' };
+      if (req) {
+        if (req.status === 'open') { const r = trAct(db, trActor(db, w), 'accept', req.id); if (r.err) { delete sessList(db)[s.id]; return r; } }
+        if (req.user) { s.trainees[req.user] = { joinedAt:now(), req:req.id }; notify(db, req.user, t.emoji, `${w.acct.name} started your ${t.label}! Open the training panel (/training) or go to the Training Center (/tc).`); }
+      } else {
+        // everyone waiting for this type gets told
+        for (const r of Object.values(trList(db))) if (r.type === type && r.status === 'open' && r.user) notify(db, r.user, t.emoji, `${w.acct.name} is hosting a ${t.label} session now! Type /training join to take part.`);
+        chatPush(db, { type:'system', text:`${t.emoji} ${w.acct.name} is hosting a ${t.label} session. ${RANKS[t.need].label}s: type /training join to take part.` });
+      }
+      (db.staffChat || (db.staffChat = [])).push({ id:uid(), at:now(), type:'system', text:`${t.emoji} ${w.acct.name} started ${t.label} session #${s.id}${req ? ` for ${req.user || req.discordTag}` : ' (group)'}.` });
+      log(db, w, t.emoji, `Hosting ${esc(t.label)} session #${s.id}${req ? ` for <strong>${esc(req.user || req.discordTag)}</strong>` : ''}.`, 'staff');
+      trEmit('session_start', Object.assign({ session:true }, s));
+      return OK(`${t.emoji} You're hosting ${t.label} session #${s.id}. Use /startsection intro to begin. Sections: intro, quiz, practice, situations, interview. Then /graderesults.`, { icon:t.emoji, client:{ trPanel:true } });
+    }
+    function sessJoin(db, w, ref) {
+      if (!w.acct) return E('Please sign in first.');
+      const live = Object.values(sessList(db)).filter(s => s.status === 'live');
+      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => w.acct.rank === TR_TYPES[x.type].need) || null;
+      if (!s || s.status !== 'live') return E('No live training session to join right now.');
+      const t = TR_TYPES[s.type];
+      if (key(s.hostName) === key(w.acct.name)) return E('You\'re the host of that session.');
+      if (w.acct.rank !== t.need) return E(`${t.label} sessions are for ${RANKS[t.need].label}s.`);
+      if (s.trainees[w.acct.name]) return OK('You\'re already in this session.', { client:{ trPanel:true } });
+      const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session.');
+      let req = Object.values(trList(db)).find(r => r.type === s.type && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
+      if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, s.type, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
+      if (req.status === 'open') { const host = db.accounts[key(s.hostName)]; if (host) trAct(db, trActor(db, who(db, { name:host.name })), 'accept', req.id); }
+      s.trainees[w.acct.name] = { joinedAt:now(), req:req.id };
+      notify(db, s.hostName, '🙋', `${w.acct.name} joined your ${t.label} session.`);
+      return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session!`, { icon:t.emoji, client:{ trPanel:true } });
+    }
+    function sessOwn(db, w) {
+      const s = w.acct && liveSessionOf(db, w.acct.name);
+      if (!s) return [null, E('You\'re not hosting a training session. Start one with /training host <trial|ridealong|admin>.')];
+      if (key(s.hostName) !== key(w.acct.name)) return [null, E('Only the host can do that.')];
+      return [s, null];
+    }
+    function sessSection(db, w, which, start) {
+      const [s, e] = sessOwn(db, w); if (e) return e;
+      const sec = SEC_ALIAS[String(which || '').toLowerCase().replace(/[\s_-]/g, '')];
+      if (!sec) return E('Sections: intro, quiz, practice, situations, interview.');
+      const L = TR_SECTIONS[sec];
+      if (start) {
+        s.status = 'live';
+        s.section = sec; s.sectionAt = now();
+        for (const n of Object.keys(s.trainees)) notify(db, n, L.icon, `${L.label} has started in your training. ${sec === 'practice' ? 'Go to the Practice Yard (/tc).' : sec === 'interview' ? `Meet ${s.hostName} in the Training Center (/tc).` : 'Open the training panel.'}`);
+        return OK(`${L.icon} ${L.label} started.`, { client:{ trPanel:true } });
+      }
+      if (s.section !== sec) return E(`${L.label} isn't the current section.`);
+      s.section = null; if (!s.done.includes(sec)) s.done.push(sec);
+      return OK(`${L.icon} ${L.label} ended.${s.done.length >= 3 ? ' Use /graderesults when you\'re ready.' : ''}`, { client:{ trPanel:true } });
+    }
+    function sessAnswer(db, w, { sid, section, q, choice }) {
+      const s = sessList(db)[sid]; if (!s || !w.acct || !s.trainees[w.acct.name]) return E('You\'re not in that session.');
+      if (s.section !== section || !['quiz', 'situations'].includes(section)) return E('That section isn\'t open.');
+      const bank = section === 'quiz' ? TR_QUIZ : TR_SITUATIONS, item = bank[q | 0]; if (!item) return E('Unknown question.');
+      const tr = s.trainees[w.acct.name], rec = tr[section] || (tr[section] = { answers:{}, right:0, total:0 });
+      if (rec.answers[q] !== undefined) return E('Already answered.');
+      rec.answers[q] = choice | 0; rec.total++; if ((choice | 0) === item[2]) rec.right++;
+      return OK('Answer saved.');
+    }
+    function sessPractice(db, w, { right, total }) {
+      const s = w.acct && liveSessionOf(db, w.acct.name); if (!s || !s.trainees[w.acct.name] || s.section !== 'practice') return OK('');
+      s.trainees[w.acct.name].practice = { right:clamp(right | 0, 0, 200), total:clamp(total | 0, 0, 200) }; return OK('');
+    }
+    function sessGrade(db, w, { results }) {
+      const [s, e] = sessOwn(db, w); if (e) return e;
+      const a = trActor(db, w), out = [];
+      for (const r of (results || [])) {
+        const tr = s.trainees[r.name]; if (!tr || tr.result) continue;
+        const sc = sessScores(s, r.name), fb = String(r.feedback || '').slice(0, 400);
+        const sum = `Quiz ${sc.quizN}, Situations ${sc.situationsN}, Practice ${sc.practiceN}`;
+        const res = trAct(db, a, r.result === 'pass' ? 'pass' : 'fail', tr.req, r.result === 'pass' ? '' : `${fb}${fb ? ' · ' : ''}${sum}`);
+        tr.result = r.result === 'pass' ? 'pass' : 'fail'; tr.feedback = fb; out.push(`${r.name}: ${res.err ? res.err : tr.result === 'pass' ? 'passed 🎉' : 'not yet 📝'}`);
+      }
+      if (!out.length) return E('Pick Pass or Not yet for at least one trainee.');
+      if (Object.values(s.trainees).every(t => t.result)) { s.status = 'done'; s.endedAt = now(); trEmit('session_end', Object.assign({ session:true }, s)); }
+      return OK('Graded: ' + out.join(' · '), { icon:'🎓' });
+    }
+    function sessCancel(db, w) {
+      const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not in a training session.');
+      if (key(s.hostName) !== key(w.acct.name)) { delete s.trainees[w.acct.name]; return OK('You left the training session.'); }
+      s.status = 'cancelled'; s.endedAt = now();
+      for (const n of Object.keys(s.trainees)) notify(db, n, '🚫', `${s.hostName} cancelled the ${TR_TYPES[s.type].label} session. Your request is still waiting.`);
+      for (const t of Object.values(s.trainees)) { const r = trList(db)[t.req]; if (r && r.status === 'accepted' && !t.result) { r.status = 'open'; delete r.trainer; delete r.trainerName; delete r.room; trEmit('reopen', r); } }
+      trEmit('session_end', Object.assign({ session:true, cancelled:true }, s));
+      return OK('🚫 Training session cancelled. Requests went back to the waiting list.');
+    }
+    Object.assign(ops, {
+      trainingHost(db, actor, { ref }) { return sessCreate(db, who(db, actor), ref); },
+      trainingJoin(db, actor, { sid }) { return sessJoin(db, who(db, actor), sid); },
+      trainingSection(db, actor, { section, start }) { return sessSection(db, who(db, actor), section, !!start); },
+      trainingAnswer(db, actor, args) { return sessAnswer(db, who(db, actor), args || {}); },
+      trainingPractice(db, actor, args) { return sessPractice(db, who(db, actor), args || {}); },
+      trainingGrade(db, actor, args) { return sessGrade(db, who(db, actor), args || {}); },
+      trainingCancelSession(db, actor) { return sessCancel(db, who(db, actor)); },
+    });
+    function sessView(db, w) {
+      if (!w.acct) return null;
+      const s = liveSessionOf(db, w.acct.name); if (!s) return null;
+      const host = key(s.hostName) === key(w.acct.name), me = s.trainees[w.acct.name];
+      const qs = sec => (sec === 'quiz' ? TR_QUIZ : TR_SITUATIONS).map(([q, c]) => ({ q, c }));
+      return { id:s.id, type:s.type, label:TR_TYPES[s.type].label, emoji:TR_TYPES[s.type].emoji, host:s.hostName, isHost:host, status:s.status, mode:s.mode, section:s.section, done:s.done,
+        sections:TR_SECTIONS, questions:(s.section === 'quiz' || s.section === 'situations') ? qs(s.section) : null,
+        mine:me ? { quiz:me.quiz ? me.quiz.answers : {}, situations:me.situations ? me.situations.answers : {}, result:me.result || null } : null,
+        trainees:Object.keys(s.trainees).map(n => Object.assign({ name:n, result:s.trainees[n].result || null }, host ? sessScores(s, n) : {})) };
+    }
 
     function view(db, actor, extra) {
       extra = extra || {};
@@ -623,13 +801,13 @@
       return {
         me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts,
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
-        reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), announcements,
+        reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
         codeCustom:w.lvl >= 5 ? Object.keys(db.codeOverrides).filter(r => r !== 'owner') : [],
         stats:{ owners, plays, best, members:Object.keys(db.accounts).length, reviews:db.reviews.filter(r => r.status === 'published').length,
                 messages:db.chat.filter(m => m.type === 'msg').length, beaten:Object.values(db.accounts).reduce((s, a) => s + Object.values(a.saves).filter(x => x && x.won).length, 0),
                 signups:staff ? db.stats.signups : [], chatTimes:staff ? db.chat.filter(m => m.type === 'msg').map(m => m.at) : [] },
-        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), linkedDiscord:w.acct && w.acct.discordTag || null,
+        online:extra.online || [], server:!!extra.server, now:t, training:trView(db, w), session:sessView(db, w), sessions:staff ? Object.values(sessList(db)).filter(x => x.status === 'live' || x.status === 'grading').map(x => ({ id:x.id, type:x.type, host:x.hostName, section:x.section, status:x.status, mode:x.mode, trainees:Object.keys(x.trainees).length, at:x.at })) : [], linkedDiscord:w.acct && w.acct.discordTag || null,
       };
     }
 
