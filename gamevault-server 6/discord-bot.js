@@ -1042,6 +1042,26 @@ async function trSync(evt, r) {
     if (u) dm(u, emb(`🎉 You passed your ${t.label}!`, `You're now **${t.to}**${promoted ? ' on Discord' : ''}${r.sitePromoted ? ' and on the website' : ''}. Check #staff-handbook for your new duties.`, GREEN));
   }
 }
+/* live training sessions hosted on the website (/training host) */
+const SEC_NAMES = { intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview' };
+async function sessSync(evt, s) {
+  const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
+  const out = chanByWord(g, 'training-requests'); if (!out) return;
+  const t = TRAINING[s.type], names = Object.keys(s.trainees || {});
+  if (evt === 'session_start') {
+    const st = SITE_TR[s.type], need = RANKS.find(x => x.lvl === st.need), role = need && roleByWord(g, need.word);
+    const e = emb(`${t.emoji} ${t.label} session #${s.id} is live!`, `**${s.hostName}** is hosting a **${t.label}** ${s.mode === 'group' ? 'group session' : '1-on-1'} on the website right now.` +
+      (s.mode === 'group' ? `\n\n**Want to join?** Sign in on the website and type \`/training join\` in the chat.` : names.length ? `\nTrainee: **${names.join(', ')}**` : '') +
+      `\n\n**Sections:** ${Object.values(SEC_NAMES).join(' · ')}`, BLUE);
+    return out.send({ content:s.mode === 'group' && role ? `${role}` : undefined, embeds:[e], allowedMentions:{ roles:s.mode === 'group' && role ? [role.id] : [] } }).catch(() => {});
+  }
+  if (evt === 'session_end') {
+    const lines = names.map(n => { const x = s.trainees[n]; return `${x.result === 'pass' ? '🎉' : x.result === 'fail' ? '📝' : '•'} **${n}**${x.result === 'pass' ? ' passed' : x.result === 'fail' ? ': not yet' : ''}`; });
+    const e = emb(s.cancelled ? `🚫 ${t.label} session #${s.id} cancelled` : `🏁 ${t.label} session #${s.id} finished`,
+      `Host: **${s.hostName}**${s.done && s.done.length ? `\nSections done: ${s.done.map(k => SEC_NAMES[k]).join(' · ')}` : ''}\n\n${lines.join('\n') || '*No trainees joined.*'}` + (s.cancelled ? '\n\nOpen requests went back to the waiting list.' : ''), s.cancelled ? GREY : GREEN);
+    return out.send({ embeds:[e] }).catch(() => {});
+  }
+}
 async function onTrainingShared(i) {
   const f = k => { try { return i.fields.getTextInputValue(k); } catch (_) { return ''; } };
   const [act, a, b] = i.customId.split(':');
@@ -1110,7 +1130,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
       for (const g of client.guilds.cache.values()) await g.members.fetch().catch(() => {});
       global.GV_BOT = {
         levelOf: id => { const g = client.guilds.cache.first(), m = g && g.members.cache.get(String(id)); return m ? levelOf(m) : 0; },
-        onTraining: (evt, r) => { trSync(evt, r).catch(e => console.log('training sync: ' + e.message)); },
+        onTraining: (evt, r) => { (r && r.session ? sessSync : trSync)(evt, r).catch(e => console.log('training sync: ' + e.message)); },
       };
       console.log('   🔗 Synced with the GameVault website (training + /link).');
     }
