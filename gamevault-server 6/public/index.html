@@ -1626,6 +1626,7 @@
       avatar(db, actor, { av }) {
         const w = who(db, actor); if (!w.acct) return E(needAcct(w));
         const clean = {}; for (const k of Object.keys(AV_OPTS)) clean[k] = AV_OPTS[k].includes(av && av[k]) ? av[k] : AV_DEFAULT[k];
+        if (av && av.uniform && lvlOf(w.acct.rank) >= 0.3) clean.uniform = true;   // staff uniform: Helper and up can choose to wear it
         w.acct.avatar = clean; return OK('Avatar saved. Your hero will look like this in every world.', { icon:'🎨' });
       },
       notifRead(db, actor, { id }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); w.acct.notifs.forEach(n => { if (!id || n.id === id) n.read = true; }); return { ok:true }; },
@@ -4197,7 +4198,7 @@ const Game3D = (() => {
     function ghostFor(p) {
       let gh = ghosts.get(p.n);
       if (!gh) {
-        const av = isGVAccount(p.n) ? avatarOf(p.n) : Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n)), hx2 = v => parseInt(String(v).slice(1), 16);
+        const av = isGVAccount(p.n) ? avatarOf(p.n) : applyUniform(Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n, true)), p.n), hx2 = v => parseInt(String(v).slice(1), 16);
         const h = humanoid({ skin:hx2(av.skin), shirt:hx2(av.shirt), pants:hx2(av.pants), boots:hx2(av.boots), hair:hx2(av.hairColor), hairStyle:av.hair, eye:hx2(av.eyes), cape:av.cape === 'none' ? null : hx2(av.cape), hat:av.hat === 'none' ? null : av.hat, hoodColor:av.cape === 'none' ? 0x334155 : hx2(av.cape), blocky:!!av.special, special:av.special });
         h.g.position.set(p.x, p.y, p.z); scene.add(h.g);
         gh = { h, x:p.x, y:p.y, z:p.z, f:p.f, tx:p.x, ty:p.y, tz:p.z, tf:p.f, walk:0, name:p.n, rank:p.r }; ghosts.set(p.n, gh);
@@ -4606,10 +4607,18 @@ function gvAvatarSVG(size, full, kind = 'gv') {
 const AV_LABELS = { skin:'Skin', hair:'Hair style', hairColor:'Hair colour', eyes:'Eyes', shirt:'Tunic', pants:'Trousers', boots:'Boots', cape:'Cape', hat:'Headwear' };
 const AV_NAMES = { short:'Short', long:'Long', ponytail:'Ponytail', mohawk:'Mohawk', bald:'Bald', none:'None', hood:'Hood', crown:'Crown', wizard:'Wizard hat', cap:'Cap' };
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
-function avatarOf(name) {
+/* Staff uniform: Helper+ can choose to wear it. Navy uniform, rank-coloured badge, armband and collar.
+   Only shows while the person really has a staff rank (it disappears if they're demoted). */
+const UNIFORM = { shirt:'#1e293b', pants:'#0f172a', boots:'#0b0b12' };
+const canWearUniform = name => lvlOf(rankOf(name)) >= 0.3;
+function applyUniform(av, name) {
+  if (!av || !av.uniform || !canWearUniform(name)) return Object.assign(av || {}, { uniformRank:null });
+  return Object.assign(av, UNIFORM, { uniformRank:rankOf(name) });
+}
+function avatarOf(name, raw = false) {   // raw: the person's own colours, without the staff uniform on top
   if (specialOf(name)) return Object.assign({}, AV_DEFAULT, GV_AVATARS[specialOf(name)]);
   const acc = name && S ? (S.me && key(S.me.name) === key(name) ? S.me : S.accounts[key(name)]) : null, saved = acc && acc.avatar;
-  if (saved) return Object.assign({}, AV_DEFAULT, saved);
+  if (saved) return raw ? Object.assign({}, AV_DEFAULT, saved) : applyUniform(Object.assign({}, AV_DEFAULT, saved), name);
   const h = hashStr(name || 'guest');   // members who never customised still look different from each other
   return Object.assign({}, AV_DEFAULT, { shirt:AV_OPTS.shirt[h % 10], hairColor:AV_OPTS.hairColor[(h >> 3) % 6], skin:AV_OPTS.skin[(h >> 5) % 6], hair:AV_OPTS.hair[(h >> 7) % 4] });
 }
@@ -4623,8 +4632,11 @@ function avatarSVG(av, size = 32, full = false) {
                 wizard:`<path d="M18 19 L32 -2 L46 19 Z" fill="#4c1d95"/><rect x="15" y="17" width="34" height="4" rx="2" fill="#4c1d95"/>`,
                 cap:`<path d="M18 22 Q18 11 32 11 Q46 11 46 22 Z" fill="#dc2626"/><rect x="30" y="19" width="20" height="4" rx="2" fill="#b91c1c"/>` }[av.hat] || '';
   const face = `<circle cx="32" cy="30" r="13" fill="${av.skin}"/><circle cx="27" cy="31" r="1.9" fill="${av.eyes}"/><circle cx="37" cy="31" r="1.9" fill="${av.eyes}"/><path d="M28 37 Q32 39.5 36 37" stroke="#7f1d1d" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+  const uc = av.uniformRank && RANKS[av.uniformRank] ? RANKS[av.uniformRank].color : null;   // staff uniform trim colour
+  const shield = (x, y, s) => `<path d="M${x} ${y} l${5 * s} ${-2 * s} l${5 * s} ${2 * s} v${4 * s} q0 ${5 * s} ${-5 * s} ${7 * s} q${-5 * s} ${-2 * s} ${-5 * s} ${-7 * s} z" fill="${uc}" stroke="#0b1220" stroke-width=".8"/><path d="M${x + 5 * s} ${y + 1.2 * s} l${1 * s} ${2 * s} h${2 * s} l${-1.6 * s} ${1.3 * s} l${.6 * s} ${2 * s} l${-2 * s} ${-1.2 * s} l${-2 * s} ${1.2 * s} l${.6 * s} ${-2 * s} l${-1.6 * s} ${-1.3 * s} h${2 * s} z" fill="#0b1220" opacity=".55"/>`;
+  const uniformFull = uc ? `<path d="M26 46 L32 53 L38 46" stroke="${uc}" stroke-width="2.4" fill="none" stroke-linejoin="round"/>${shield(34, 56, 0.9)}<rect x="12" y="56" width="7" height="4" fill="${uc}"/><rect x="21" y="62" width="9" height="2" rx="1" fill="#e2e8f0" opacity=".85"/>` : '';
   if (!full) return `<svg class="av-svg" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="32" fill="#1a1e28"/>
-    <clipPath id="avc${size}"><circle cx="32" cy="32" r="32"/></clipPath><g clip-path="url(#avc${size})">${hairBack}<rect x="28" y="40" width="8" height="8" fill="${av.skin}"/><path d="M10 64 Q12 46 32 46 Q52 46 54 64 Z" fill="${av.shirt}"/>${face}${hairTop}${hat}</g></svg>`;
+    <clipPath id="avc${size}"><circle cx="32" cy="32" r="32"/></clipPath><g clip-path="url(#avc${size})">${hairBack}<rect x="28" y="40" width="8" height="8" fill="${av.skin}"/><path d="M10 64 Q12 46 32 46 Q52 46 54 64 Z" fill="${av.shirt}"/>${uc ? `<path d="M26 46 L32 52 L38 46" stroke="${uc}" stroke-width="2.4" fill="none" stroke-linejoin="round"/>${shield(36, 51, 0.8)}` : ''}${face}${hairTop}${hat}</g></svg>`;
   const cape = av.cape !== 'none' ? `<path d="M20 50 L44 50 L50 116 L14 116 Z" fill="${av.cape}" opacity=".95"/>` : '';
   return `<svg class="av-svg" width="${size}" height="${size * 2.2}" viewBox="0 -6 64 146" aria-hidden="true">${cape}${hairBack}
     <rect x="22" y="94" width="8" height="30" rx="3" fill="${av.pants}"/><rect x="34" y="94" width="8" height="30" rx="3" fill="${av.pants}"/>
@@ -4632,14 +4644,14 @@ function avatarSVG(av, size = 32, full = false) {
     <rect x="12" y="50" width="7" height="34" rx="3.5" fill="${av.shirt}"/><rect x="45" y="50" width="7" height="34" rx="3.5" fill="${av.shirt}"/>
     <circle cx="15.5" cy="86" r="4" fill="${av.skin}"/><circle cx="48.5" cy="86" r="4" fill="${av.skin}"/>
     <rect x="19" y="46" width="26" height="50" rx="8" fill="${av.shirt}"/><rect x="19" y="78" width="26" height="5" fill="#2a1d14"/><rect x="29.5" y="78" width="5" height="5" fill="#d4af37"/>
-    <rect x="28" y="40" width="8" height="8" fill="${av.skin}"/>${face}${hairTop}${hat}</svg>`;
+    <rect x="28" y="40" width="8" height="8" fill="${av.skin}"/>${uniformFull}${face}${hairTop}${hat}</svg>`;
 }
 /* ── editor ── */
 let avDraft = null;
 function openAvatar() {
   if (!S.user) { pendingAfterAuth = () => openAvatar(); return openAuth('signup', 'Create a free account to customise your hero.'); }
   closeAll(true); rememberFocus();
-  avDraft = avatarOf(S.user);
+  avDraft = avatarOf(S.user, true);
   $('avatarModal').classList.add('open'); $('scrim').classList.add('open'); document.body.classList.add('no-scroll');
   renderAvatarEditor();
 }
@@ -4650,9 +4662,10 @@ function renderAvatarEditor() {
     if (v === 'none') return `<button class="av-opt ${on ? 'on' : ''}" title="No cape" onclick="avSet('${k}','none')">∅</button>`;
     return `<button class="av-opt ${on ? 'on' : ''}" style="background:${v}" title="${v}" aria-label="${AV_LABELS[k]} ${v}" onclick="avSet('${k}','${v}')"></button>`;
   };
-  $('avPreview').innerHTML = avatarSVG(isGVAccount(S.user) ? avatarOf(S.user) : avDraft, 120, true);
+  $('avPreview').innerHTML = avatarSVG(isGVAccount(S.user) ? avatarOf(S.user) : applyUniform(Object.assign({}, avDraft), S.user), 120, true);
   if (isGVAccount(S.user)) { $('avOptions').innerHTML = '<div class="av-row"><div class="av-lab">👑 Official ' + (specialOf(S.user) === 'ethan' ? 'EthanH2905' : 'GameVault') + ' look</div><div style="font-size:13px;color:var(--muted);line-height:1.5">This account has its own one-of-a-kind avatar: a blocky hero with the GameVault logo on the chest and cape, and a crown. It shows everywhere: chat, profiles and every 3D world.</div></div>'; return; }
-  $('avOptions').innerHTML = Object.keys(AV_OPTS).map(k => `<div class="av-row"><div class="av-lab">${AV_LABELS[k]}</div><div class="av-sw">${AV_OPTS[k].map(v => sw(k, v)).join('')}</div></div>`).join('');
+  const uni = canWearUniform(S.user) ? `<div class="av-row"><div class="av-lab">🛡️ Staff uniform <span style="font-weight:400;color:var(--muted)">(Helper+ only)</span></div><div class="av-sw"><button class="av-opt txt ${avDraft.uniform ? 'on' : ''}" onclick="avSet('uniform', true)">Wear it</button><button class="av-opt txt ${avDraft.uniform ? '' : 'on'}" onclick="avSet('uniform', false)">Off</button></div><div style="font-size:12px;color:var(--muted);margin-top:4px">Navy uniform with your rank colour on the badge, collar and armband. It replaces your tunic, trousers and boots while it's on.</div></div>` : '';
+  $('avOptions').innerHTML = uni + Object.keys(AV_OPTS).map(k => `<div class="av-row"><div class="av-lab">${AV_LABELS[k]}</div><div class="av-sw">${AV_OPTS[k].map(v => sw(k, v)).join('')}</div></div>`).join('');
 }
 function avSet(k, v) { avDraft[k] = v; renderAvatarEditor(); }
 function avRandom() { Object.keys(AV_OPTS).forEach(k => avDraft[k] = pick(AV_OPTS[k])); renderAvatarEditor(); }
