@@ -333,6 +333,16 @@
   .user-menu button:hover, .user-menu button:focus-visible { background:var(--bg3); }
   .user-menu button.danger { color:#fca5a5; }
   .user-menu hr { border:none; border-top:1px solid var(--border); margin:6px 0; }
+  .vf-chip { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(34,197,94,.15); color:#86efac; border:1px solid rgba(34,197,94,.35); vertical-align:middle; }
+  .vf-status { display:flex; align-items:center; gap:10px; padding:12px; border-radius:12px; background:var(--bg3); border:1px solid var(--border); margin:10px 0 14px; font-size:14px; }
+  .vf-status.ok { border-color:rgba(34,197,94,.4); background:rgba(34,197,94,.08); }
+  .vf-code { text-align:center; padding:16px 10px; border-radius:14px; background:linear-gradient(135deg, rgba(88,101,242,.25), rgba(124,58,237,.2)); border:1px solid rgba(129,140,248,.45); margin:10px 0 14px; }
+  .vf-code .vf-big { display:block; font-size:38px; letter-spacing:8px; color:#fff; font-variant-numeric:tabular-nums; margin:4px 0; }
+  .vf-code small { color:var(--muted); font-size:12px; }
+  .vf-steps { margin:0 0 14px 0; padding-left:20px; font-size:13px; line-height:1.7; color:var(--text); }
+  .vf-steps code { background:var(--bg3); padding:1px 6px; border-radius:6px; font-size:12px; color:#c7d2fe; }
+  .vf-row { display:flex; gap:8px; margin-top:8px; }
+  .vf-row .input { flex:1; }
   /* ── GAME PLAYER ── */
   .player { position:fixed; inset:0; z-index:1800; background:#05070a; display:none; flex-direction:column; align-items:center; padding:12px 16px 16px; }
   .player.open { display:flex; animation:fadeIn .2s ease; }
@@ -1366,7 +1376,7 @@
         </ul>
       </div>
     </div>
-    <div class="footer-bottom">© <span id="year">2026</span> GameVault™. All rights reserved.<br><span class="footer-tm">GameVault™, the GameVault logo and the GameVault games are trademarks of GameVault. Need help? Email <a href="mailto:ethanch8905@gmail.com?subject=GameVault%20help">ethanch8905@gmail.com</a> or join our <a href="https://discord.gg/R9vQY7z7zk" target="_blank" rel="noopener">Discord</a></span></div>
+    <div class="footer-bottom">© 2025 GameVault™. All rights reserved.<br><span class="footer-tm">GameVault™, the GameVault logo and the GameVault games are trademarks of GameVault. Need help? Email <a href="mailto:ethanch8905@gmail.com?subject=GameVault%20help">ethanch8905@gmail.com</a> or join our <a href="https://discord.gg/R9vQY7z7zk" target="_blank" rel="noopener">Discord</a></span></div>
   </div>
 </footer>
 
@@ -1475,6 +1485,12 @@
     <div class="field"><label for="pwNew2">Confirm new password</label><input class="input" id="pwNew2" type="password" autocomplete="new-password"></div>
     <div class="form-error" id="pwErr" role="alert"></div>
     <button class="btn-primary btn-block" type="button" onclick="savePassword()">Save password</button></div>
+</div>
+
+<!-- DISCORD VERIFICATION -->
+<div class="modal small" id="verifyModal" role="dialog" aria-modal="true" aria-labelledby="vfTitle">
+  <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
+  <div class="auth-body"><div class="auth-title" id="vfTitle">🔗 Discord verification</div><div id="vfBody"></div></div>
 </div>
 
 <!-- AVATAR EDITOR -->
@@ -2192,6 +2208,13 @@
         try { opt.onLink && opt.onLink(w.acct.name, c.discordId); } catch (_) {}
         return OK(`🔗 Linked to Discord ${c.discordTag}! Training passes now update both.`, { icon:'🔗' });
       },
+      // "That wasn't me": throw away any pending Discord verification codes for your account
+      verifyCancel(db, actor) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        let n = 0; for (const [c, v] of Object.entries(db.verifyCodes || {})) if (key(v.name) === key(w.acct.name)) { delete db.verifyCodes[c]; n++; }
+        if (n) log(db, w, '🛑', `<strong>${esc(w.acct.name)}</strong> cancelled a Discord verification request.`, 'staff');
+        return n ? OK('Cancelled. Nobody can use that code now.', { icon:'🛑' }) : E('There is no code waiting.');
+      },
       unlinkDiscord(db, actor) {
         const w = who(db, actor); if (!w.acct) return E(needAcct(w)); if (!w.acct.discordId) return E('Your account isn\'t linked.');
         delete w.acct.discordId; delete w.acct.discordTag; return OK('Unlinked from Discord.');
@@ -2574,10 +2597,11 @@
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
+                            discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best, verified:!!a.discordId };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
@@ -3157,6 +3181,8 @@ function refreshAll() {
   if (!S) return;
   S.user = S.me ? S.me.name : null;
   renderTrPanel();
+  if ($('verifyModal') && $('verifyModal').classList.contains('open')) renderVerify();
+  watchVerify();
   if (typeof Game3D !== 'undefined' && Game3D.running) { refreshAll.pending = true; return; }   // the 3D world covers the page
   renderHome(); renderHero(); renderBrowse(); renderAuth(); renderCounts(); renderHub(); renderChat(); renderBell(); checkPopups();
   if ($('drawer').classList.contains('open')) renderDrawer();
@@ -3555,6 +3581,7 @@ function renderAuth() {
           <button role="menuitem" onclick="closeUserMenu();openProfile(S.user)">👤 My profile</button>
           <button role="menuitem" onclick="closeUserMenu();openAvatar()">🎨 Customise avatar</button>
           <button role="menuitem" onclick="closeUserMenu();openPassword()">🔐 Change password</button>
+          <button role="menuitem" onclick="closeUserMenu();openVerify()">🔗 Discord verification${S.me.discordTag ? ' ✅' : S.me.verify ? ' <b style="color:#fbbf24">· code!</b>' : ''}</button>
           <button role="menuitem" onclick="closeUserMenu();openChat()">💬 Community chat</button>
           <button role="menuitem" onclick="closeUserMenu();openGfx()">⚙️ Graphics &amp; device</button>
           ${canPanel() ? `<button role="menuitem" onclick="closeUserMenu();openMod()">🛡️ Moderation panel</button>` : ''}
@@ -3578,7 +3605,7 @@ function accountClick() { S.user ? openDrawer('library') : openAuth('signin'); }
 let lastFocus = null;
 function rememberFocus() { if (!lastFocus) lastFocus = document.activeElement; }
 function closeAll(keepFocus) {
-  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','popupModal'].forEach(id => $(id).classList.remove('open'));
+  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','popupModal','verifyModal'].forEach(id => $(id).classList.remove('open'));
   setTimeout(() => { if (typeof checkPopups === 'function') checkPopups(); }, 400);
   $('scrim').classList.remove('open');
   document.body.classList.remove('no-scroll');
@@ -6196,7 +6223,7 @@ const Game3D = (() => {
       updateGhosts(dt);
       tagT += dt; if (tagT > (LOW ? 0.07 : 0.035)) { tagT = 0; drawTags(); }
       posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:id, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false, s:W.state ? W.state() : '' }); }
-      hudT += dt; if (hudT > 0.15) { hudT = 0; const s = nearSpot(), pr = el('tcPrompt'), lab = W.prompt ? W.prompt() : s ? spotLabel(s) : '';
+      hudT += dt; if (hudT > 0.15) { hudT = 0; const s = nearSpot(), pr = el('tcPrompt'), lab = (W.prompt && W.prompt()) || (s ? spotLabel(s) : '');
         if (lab && !busy) { pr.innerHTML = `${touchUI ? '' : '<kbd>E</kbd> '}${lab}`; pr.hidden = false; } else pr.hidden = true;
         el('tcAct').classList.toggle('ready', !!lab);
         if (W.hud) W.hud(el('rmStat'), el('rmBars'));
@@ -6312,17 +6339,19 @@ const Game3D = (() => {
     let A = null, car = null, inCar = false, carSpeed = 0, payT = 0, emote = null, gunOut = false, rob = null;
     const houses = [], npcs = [], lamps = [], robSpots = []; let jail = null;
     let tod = 0.35;
+    Object.assign(P, { bag:{ phone:1 }, held:null, decor:[], houseColor:null, locked:false, tasksDone:0, autoTask:true, fcol:'red', petOut:true });
     const W = {
       name:C.name, sky:C.sky, fogFar:C.fog, bound:150, menuIcon:'🎭',
-      help:`<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div><div><kbd>E</kbd> use · get in or out of a car${C.cops ? ' · rob · arrest' : ''} · <kbd>Enter</kbd> chat</div><div><kbd>R</kbd> roleplay menu · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>G</kbd> blaster · <kbd>F</kbd> / click shoot · <kbd>V</kbd> first person</div><div>In a car: <kbd>W</kbd>/<kbd>S</kbd> drive, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Space</kbd> brake, <kbd>H</kbd> horn</div>`,
+      help:`<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div><div><kbd>E</kbd> use · get in or out of a car${C.cops ? ' · rob · arrest' : ''} · <kbd>Enter</kbd> chat</div><div><kbd>J</kbd> job task · <kbd>P</kbd> phone · <kbd>B</kbd> bag · go inside buildings and houses</div><div><kbd>R</kbd> roleplay menu · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>G</kbd> blaster · <kbd>F</kbd> / click shoot · <kbd>V</kbd> first person</div><div>In a car: <kbd>W</kbd>/<kbd>S</kbd> drive, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Space</kbd> brake, <kbd>H</kbd> horn</div>`,
       welcome:C.welcome,
       outfit:() => { const j = JOBS[P.job]; return j && j.shirt ? { shirt:j.shirt, pants:j.pants || undefined, hat:j.hat || undefined, cape:'none' } : null; },
       outfitFor:st => { const j = RP_JOBS[st.job]; return j && j.shirt ? { shirt:j.shirt, pants:j.pants || undefined, hat:j.hat || undefined, cape:'none' } : null; },
       parseState:s => Object.fromEntries(String(s).split('|').filter(Boolean).map(x => x.split(':'))),
-      state:() => [`job:${P.job}`, inCar ? `car:${P.car}` : '', P.house !== null ? `h:${P.house}` : '', emote ? `e:${emote}` : '', P.wanted > 0 ? `w:${Math.ceil(P.wanted / 60)}` : '', P.jailT > 0 ? 'j:1' : '', gunOut ? 'g:1' : ''].filter(Boolean).join('|'),
-      lookSig:st => `${st.job || ''}/${st.car || ''}/${st.g || ''}`,
+      state:() => [`job:${P.job}`, inCar ? `car:${P.car}` : '', P.house !== null ? `h:${P.house}` : '', emote ? `e:${emote}` : '', P.wanted > 0 ? `w:${Math.ceil(P.wanted / 60)}` : '', P.jailT > 0 ? 'j:1' : '', gunOut ? 'g:1' : '', P.held ? `it:${P.held}` : '', P.pets > 0 && P.petOut !== false ? 'pet:1' : ''].filter(Boolean).join('|'),
+      lookSig:st => `${st.job || ''}/${st.car || ''}/${st.g || ''}/${st.it || ''}`,
       tagFor:st => { const j = RP_JOBS[st.job]; return [j && st.job !== 'none' ? `${j.icon} ${j.t}` : '', st.w ? '⭐'.repeat(Math.min(5, +st.w || 1)) + ' WANTED' : '', st.j ? '🔒 In jail' : '', st.e && EMOTES[st.e] ? EMOTES[st.e].split(' ')[0] : ''].filter(Boolean).join(' '); },
-      ghostExtra:(st, gh) => { if (st.car) return makeCar(CARS[st.car] || CARS.red, st.car); if (st.g) { const gm = gunMesh(ITEMS.blaster); gm.rotation.set(Math.PI / 2, 0, 0); gh.h.hand && gh.h.hand.add(gm); } return null; },
+      ghostExtra:(st, gh) => { if (st.car) return makeCar(CARS[st.car] || CARS.red, st.car); if (st.g) { const gm = gunMesh(ITEMS.blaster); gm.rotation.set(Math.PI / 2, 0, 0); gh.h.hand && gh.h.hand.add(gm); }
+        if (st.it === 'skateboard') gh.h.g.add(boardMesh()); else if (st.it && RPI[st.it] && gh.h.hand) gh.h.hand.add(itemMesh(st.it)); return null; },
       animGhost(gh) {
         if (gh.extra) { gh.extra.position.set(gh.x, 0, gh.z); gh.extra.rotation.y = gh.f; gh.h.g.position.y = 0.55; gh.h.legL.rotation.x = gh.h.legR.rotation.x = -1.4; }
         const e = gh.st && gh.st.e, t = performance.now() / 1000;
@@ -6346,10 +6375,11 @@ const Game3D = (() => {
       hud(stat, bars) {
         const j = JOBS[P.job], ph = tod < 0.23 || tod > 0.77 ? '🌙' : '☀️';
         stat.textContent = `💵 $${P.money}`;
-        bars.innerHTML = `<div class="rm-chip">${j.icon} ${j.t}${j.pay && P.job !== 'none' ? ` · payday in ${Math.ceil(60 - payT)}s` : ''}</div><div class="rm-chip">${ph} ${clockStr()}</div>${P.house !== null ? `<div class="rm-chip">🏠 House ${P.house + 1}</div>` : ''}${P.wanted > 0 ? `<div class="rm-chip wanted">${'⭐'.repeat(Math.min(5, Math.ceil(P.wanted / 60)))} Wanted ${Math.ceil(P.wanted)}s</div>` : ''}${rob ? `<div class="rm-chip wanted">💰 Robbing… ${Math.round(rob.p * 100)}%</div>` : ''}${gunOut ? '<div class="rm-chip">🔫 Blaster out</div>' : ''}`;
+        bars.innerHTML = `<div class="rm-chip">${j.icon} ${j.t}${j.pay && P.job !== 'none' ? ` · payday in ${Math.ceil(60 - payT)}s` : ''}</div><div class="rm-chip">${ph} ${clockStr()}</div>${P.house !== null ? `<div class="rm-chip">🏠 House ${P.house + 1}</div>` : ''}${P.wanted > 0 ? `<div class="rm-chip wanted">${'⭐'.repeat(Math.min(5, Math.ceil(P.wanted / 60)))} Wanted ${Math.ceil(P.wanted)}s</div>` : ''}${rob ? `<div class="rm-chip wanted">💰 Robbing… ${Math.round(rob.p * 100)}%</div>` : ''}${gunOut ? '<div class="rm-chip">🔫 Blaster out</div>' : ''}${curStep() ? `<div class="rm-chip">📋 ${esc(curStep().label)} · ${Math.round(Math.hypot(curStep().x - A.pl.x, curStep().z - A.pl.z))}m${RPX.hold ? ` · ${Math.round(RPX.hold.p * 100)}%` : ''}</div>` : hasTask() ? '<div class="rm-chip">📋 J: job task</div>' : ''}${P.held ? `<div class="rm-chip">${RPI[P.held][0]}</div>` : ''}`;
       },
       prompt() {
         if (P.jailT > 0) return null;
+        const ts = nearStep(); if (ts && !ts.auto) return RPX.hold ? `${ts.label}… ${Math.round(RPX.hold.p * 100)}%` : ts.label;
         if (inCar) return 'Get out of the car';
         const t = arrestTarget(); if (t) return `🚔 Arrest ${t.name}`;
         if (car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2 && !A.spots.some(s => Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < 1.6)) return 'Get in your car';
@@ -6357,6 +6387,7 @@ const Game3D = (() => {
       },
       interact() {
         if (P.jailT > 0) { A.say(`🔒 You're in jail for ${Math.ceil(P.jailT)}s more.`); return true; }
+        const ts = nearStep(); if (ts && !ts.auto && !RPX.hold && !inCar) { RPX.hold = { p:0 }; A.say(`${ts.label}… stay here`); return true; }
         if (inCar) { exitCar(); return true; }
         const t = arrestTarget(); if (t) { arrest(t); return true; }
         if (car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2 && !A.spots.some(s => Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < 1.6)) { enterCar(); return true; }
@@ -6367,14 +6398,17 @@ const Game3D = (() => {
         if (code === 'KeyH' && inCar) { A.say('📯 Beep beep!', 1200); return true; }
         if (code === 'KeyG') { gunOut = !gunOut; A.say(gunOut ? '🔫 Blaster out. F or click to shoot.' : 'Blaster away.'); syncGun(); return true; }
         if (code === 'KeyF') { shoot(); return true; }
+        if (code === 'KeyJ') { if (RPX.task) cancelTask(); else startTask(); return true; }
+        if (code === 'KeyB') { bagMenu(); return true; }
+        if (code === 'KeyP') { phoneMenu(); return true; }
         const em = { Digit1:'wave', Digit2:'dance', Digit3:'sit', Digit4:'cheer', Digit5:'sleep', Digit6:'hands' }[code]; if (em && !inCar) { setEmote(em); return true; }
         return false;
       },
       click() { if (gunOut) { shoot(); return true; } return false; },
       onJump() { if (inCar) { carSpeed *= 0.5; return true; } if (emote) emote = null; return false; },
       inCar:() => inCar,
-      camDist:d => inCar ? Math.max(d, 8) : d,
-      speedMul:() => P.jailT > 0 ? 0.6 : 1,
+      camDist:d => inCar ? Math.max(d, 8) : BUILDINGS.some(b => Math.abs(A.pl.x - b.x) < b.w / 2 && Math.abs(A.pl.z - b.z) < b.d / 2) ? Math.min(d, 3) : d,   // indoors: keep the camera inside
+      speedMul:() => P.jailT > 0 ? 0.6 : P.held === 'skateboard' ? 1.75 : 1,
       drive(dt, busy) {
         if (!inCar) return false;
         const k = A.keys, th = busy ? 0 : (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = busy ? 0 : (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
@@ -6421,16 +6455,16 @@ const Game3D = (() => {
         }
         updateShots(dt);
         if (Math.floor(clock * 2) !== W._sigT) { W._sigT = Math.floor(clock * 2); const owners = {}; for (const gh of A.ghosts.values()) if (gh.st && gh.st.h !== undefined) owners[+gh.st.h] = gh.name; if (P.house !== null) owners[P.house] = S.user || 'You';
-          houses.forEach(h => { const o = owners[h.n - 1] || null; if (o !== h.owner) { h.owner = o; h.sign.set(o ? `${o}'s house` : `House ${h.n} · FREE`); } }); }
+          houses.forEach(h => { const o = owners[h.n - 1] || null; if (o !== h.owner) { if (h.decorFrom && h.decorFrom !== o && h.n - 1 !== P.house) { clearDecor(h); h.decorFrom = null; } h.owner = o; h.sign.set(o ? `${o}'s house` : `House ${h.n} · FREE`); } }); }
       },
       extraTags(tag, pl) { for (const n of npcs) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 16) tag(n.x, 2.4, n.z, n.name, '#e2e8f0', '', n.role); },
       menu() {
-        A.showDlg('🎭 Roleplay menu', `<div class="tc-row">Job: <b>${JOBS[P.job].icon} ${JOBS[P.job].t}</b> · Money: <b>$${P.money}</b>${P.house !== null ? ` · 🏠 House ${P.house + 1}` : ''}${P.wanted ? ` · ⭐ Wanted` : ''}</div><div class="tc-row"><small>Jobs: ${C.jobs.map(k => RP_JOBS[k].icon + ' ' + RP_JOBS[k].t).join(' · ')}. Get one at the ${C.places[0][0].toLowerCase()}.</small></div><small>Emotes: 1–6 · Blaster: G</small>`,
-          [...Object.entries(EMOTES).map(([k, t]) => ({ t, ghost:emote !== k, f:() => setEmote(k) })), { t:gunOut ? '🔫 Put blaster away' : '🔫 Take out blaster', f:() => { gunOut = !gunOut; syncGun(); } }, { t:'🚗 Call my car', off:P.jailT > 0, f:() => spawnCar(true) }, { t:'🏠 Go home', off:P.house === null || P.jailT > 0, f:() => { const h = houses[P.house]; Object.assign(A.pl, { x:h.x, z:h.z + 1 }); } }, { t:'Close', ghost:true }]);
+        A.showDlg('🎭 Roleplay menu', `<div class="tc-row">Job: <b>${JOBS[P.job].icon} ${JOBS[P.job].t}</b> · Money: <b>$${P.money}</b>${P.house !== null ? ` · 🏠 House ${P.house + 1}` : ''}${P.wanted ? ` · ⭐ Wanted` : ''}</div><div class="tc-row"><small>Jobs: ${C.jobs.map(k => RP_JOBS[k].icon + ' ' + RP_JOBS[k].t).join(' · ')}. Get one at the ${C.places[0][0].toLowerCase()}.</small></div><small>Emotes: 1–6 · Blaster: G · Phone: P · Bag: B · Job task: J</small>`,
+          [{ t:'📱 Phone (P)', f:phoneMenu }, { t:'🎒 Bag (B)', f:bagMenu }, { t:RPX.task ? '📋 Cancel task (J)' : '📋 Job task (J)', off:!RPX.task && !hasTask(), f:() => RPX.task ? cancelTask() : startTask() }, ...(P.house !== null ? [{ t:'🛋️ Decorate house', f:decorMenu }] : []), ...Object.entries(EMOTES).map(([k, t]) => ({ t, ghost:emote !== k, f:() => setEmote(k) })), { t:gunOut ? '🔫 Put blaster away' : '🔫 Take out blaster', f:() => { gunOut = !gunOut; syncGun(); } }, { t:'🚗 Call my car', off:P.jailT > 0, f:() => spawnCar(true) }, { t:'🏠 Go home', off:P.house === null || P.jailT > 0, f:() => { const h = houses[P.house]; Object.assign(A.pl, { x:h.x, z:h.z + 1 }); } }, { t:'Close', ghost:true }]);
       },
       dialogKey() {},
       build,
-      load(sv) { if (sv) Object.assign(P, sv); if (!JOBS[P.job]) P.job = 'none'; tod = P.time || 0.35; Object.assign(A.pl, { x:P.x, z:P.z, face:P.face }); A.rebuildHero(); if (P.car && CARS[P.car]) spawnCar(false); },
+      load(sv) { if (sv) Object.assign(P, sv); if (!JOBS[P.job]) P.job = 'none'; tod = P.time || 0.35; Object.assign(A.pl, { x:P.x, z:P.z, face:P.face }); A.rebuildHero(); if (P.car && CARS[P.car]) spawnCar(false); P.bag = Object.assign({ phone:1 }, P.bag || {}); P.decor = P.decor || []; syncHeld(); syncPet(); myDecor(); if (hasTask() && P.autoTask) setTimeout(() => { if (!RPX.task && G && G.roamId === gid) startTask(); }, 5000); },
       saveData:() => { P.x = A.pl.x; P.z = A.pl.z; P.face = A.pl.face; return JSON.parse(JSON.stringify(P)); },
       score:() => Math.round(P.money + P.earned * 2 + (P.house !== null ? 500 : 0) + P.minutes * 5 + P.arrests * 50),
     };
@@ -6497,16 +6531,396 @@ const Game3D = (() => {
     }
     function enterCar() { inCar = true; emote = null; carSpeed = 0; A.say('🚗 W/S drive · A/D steer · Space brake · H horn · E to get out'); }
     function exitCar(quiet) { inCar = false; carSpeed = 0; const a = car.rotation.y + Math.PI / 2; A.pl.x = car.position.x + Math.sin(a) * 2; A.pl.z = car.position.z + Math.cos(a) * 2; A.pl.y = 0; if (!quiet) A.say('You got out.'); }
+
+    /* ═════════ RP+ : furnished interiors, job tasks, items & phone, pets, traffic, house decorating ═════════ */
+    const RPX = { beds:[], task:null, hold:null, fx:[], marker:null, carry:null, held:null, board:null, pet:null, gpets:new Map(), traffic:[], tlights:[], decorSendT:0, plane:null };
+    const FCOL = { red:0xdc2626, blue:0x2563eb, green:0x16a34a, yellow:0xfacc15, purple:0x7c3aed, pink:0xec4899, white:0xf1f5f9, black:0x1f2937, brown:0x92400e, teal:0x14b8a6 };
+    const FURN = {
+      sofa:['🛋️ Sofa', 40], tv:['📺 TV', 60], table:['🍽️ Table & chairs', 30], bed:['🛏️ Bed', 35], plant:['🪴 Plant', 8], lamp:['💡 Lamp', 12],
+      shelf:['📚 Bookshelf', 25], rug:['🟥 Rug', 10], fridge:['🧊 Fridge', 45], piano:['🎹 Piano', 90], painting:['🖼️ Painting', 15], desk:['🖥️ Computer desk', 50],
+      armchair:['💺 Armchair', 22], bath:['🛁 Bathtub', 55], aquarium:['🐠 Fish tank', 70], arcade:['🕹️ Arcade machine', 80],
+    };
+    function furnMesh(type, col) {
+      const g = new T.Group(), c = sm(FCOL[col] || col || 0x92400e), wood = sm(0x92400e), dark = sm(0x111827), white = sm(0xf8fafc), metal = sm(0x9ca3af, { metalness:0.6, roughness:0.35 });
+      const add = (geo, m, x, y, z) => { const q = mesh(geo, m, x, y, z); g.add(q); return q; };
+      const glow = (c2, i = 0.7) => sm(c2, { emissive:c2, emissiveIntensity:i });
+      switch (type) {
+        case 'sofa': add(box(2.4, 0.5, 0.9), c, 0, 0.45, 0); add(box(2.4, 0.8, 0.25), c, 0, 0.9, -0.35); add(box(0.25, 0.6, 0.9), c, -1.1, 0.7, 0); add(box(0.25, 0.6, 0.9), c, 1.1, 0.7, 0); break;
+        case 'armchair': add(box(1, 0.5, 0.9), c, 0, 0.45, 0); add(box(1, 0.8, 0.22), c, 0, 0.9, -0.35); add(box(0.2, 0.55, 0.9), c, -0.45, 0.7, 0); add(box(0.2, 0.55, 0.9), c, 0.45, 0.7, 0); break;
+        case 'tv': add(box(1.6, 0.5, 0.5), wood, 0, 0.25, 0); add(box(1.8, 1, 0.08), dark, 0, 1.05, 0); add(box(1.6, 0.85, 0.02), glow(0x38bdf8, 0.6), 0, 1.05, 0.05); break;
+        case 'table': add(box(1.6, 0.08, 1), c, 0, 0.8, 0); for (const [x, z] of [[-0.7, -0.4], [0.7, -0.4], [-0.7, 0.4], [0.7, 0.4]]) add(box(0.08, 0.8, 0.08), c, x, 0.4, z);
+          for (const z of [-0.85, 0.85]) { add(box(0.5, 0.06, 0.5), wood, 0, 0.5, z); add(box(0.5, 0.6, 0.06), wood, 0, 0.8, z + (z > 0 ? 0.22 : -0.22)); } break;
+        case 'bed': add(box(1.6, 0.4, 2.4), wood, 0, 0.25, 0); add(box(1.5, 0.2, 2.3), white, 0, 0.55, 0); add(box(1.5, 0.22, 1.5), c, 0, 0.58, 0.35); add(box(0.6, 0.15, 0.4), white, 0, 0.72, -0.85); add(box(1.6, 0.9, 0.12), wood, 0, 0.7, -1.2); break;
+        case 'plant': add(new T.CylinderGeometry(0.25, 0.2, 0.45, 10), sm(0xb45309), 0, 0.22, 0); add(new T.SphereGeometry(0.45, 10, 8), sm(0x16a34a), 0, 0.8, 0); break;
+        case 'lamp': add(new T.CylinderGeometry(0.2, 0.25, 0.08, 10), dark, 0, 0.04, 0); add(new T.CylinderGeometry(0.04, 0.04, 1.5, 6), dark, 0, 0.8, 0); add(new T.ConeGeometry(0.35, 0.4, 12, 1, true), sm(FCOL[col] || 0xfef3c7, { emissive:0xfef08a, emissiveIntensity:0.6, side:T.DoubleSide }), 0, 1.6, 0); break;
+        case 'shelf': add(box(1.4, 2, 0.4), wood, 0, 1, 0); for (let y = 0; y < 4; y++) for (let i = 0; i < 5; i++) add(box(0.18, 0.35, 0.3), sm([0xdc2626, 0x2563eb, 0x16a34a, 0xfacc15, 0x7c3aed][(i + y) % 5]), -0.5 + i * 0.25, 0.3 + y * 0.48, 0.03); break;
+        case 'store': add(box(1.8, 1.8, 0.6), metal, 0, 0.9, 0); for (let y = 0; y < 3; y++) for (let i = 0; i < 6; i++) add(box(0.22, 0.3, 0.3), sm([0xef4444, 0xf97316, 0x22c55e, 0x3b82f6, 0xeab308, 0xec4899][(i * 2 + y) % 6]), -0.65 + i * 0.26, 0.4 + y * 0.55, 0.15); break;
+        case 'rug': add(box(2.4, 0.03, 1.6), c, 0, 0.1, 0); add(box(2, 0.035, 1.2), sm(0xfef3c7), 0, 0.105, 0); break;
+        case 'fridge': add(box(0.9, 1.9, 0.8), sm(0xe5e7eb, { metalness:0.4, roughness:0.3 }), 0, 0.95, 0); add(box(0.05, 0.6, 0.05), dark, 0.35, 1.3, 0.42); break;
+        case 'piano': add(box(1.6, 1.1, 0.6), dark, 0, 0.55, 0); add(box(1.5, 0.05, 0.25), white, 0, 0.85, 0.4); add(box(1.6, 0.6, 0.08), dark, 0, 1.4, -0.25); break;
+        case 'painting': add(box(1.2, 0.9, 0.06), wood, 0, 1.7, 0); add(box(1, 0.7, 0.07), c, 0, 1.7, 0.01); add(new T.SphereGeometry(0.15, 8, 6), sm(0xfacc15), 0.2, 1.8, 0.05); break;
+        case 'desk': add(box(1.6, 0.08, 0.8), c, 0, 0.8, 0); add(box(0.08, 0.8, 0.7), c, -0.75, 0.4, 0); add(box(0.08, 0.8, 0.7), c, 0.75, 0.4, 0); add(box(0.8, 0.5, 0.05), dark, 0, 1.15, -0.2); add(box(0.75, 0.42, 0.02), glow(0x3b82f6, 0.5), 0, 1.15, -0.17); add(box(0.5, 0.5, 0.5), dark, 0, 0.3, 0.7); break;
+        case 'bath': add(box(1, 0.6, 2), white, 0, 0.3, 0); add(box(0.8, 0.05, 1.8), sm(0x7dd3fc, { metalness:0.3, roughness:0.1 }), 0, 0.55, 0); add(box(0.08, 0.4, 0.08), metal, 0, 0.75, -0.9); break;
+        case 'aquarium': add(box(1.6, 0.7, 0.6), wood, 0, 0.35, 0); add(box(1.5, 0.8, 0.5), sm(0x38bdf8, { transparent:true, opacity:0.55, emissive:0x0ea5e9, emissiveIntensity:0.3 }), 0, 1.1, 0); for (let i = 0; i < 4; i++) add(box(0.14, 0.08, 0.04), sm([0xf97316, 0xfacc15, 0xef4444, 0xa855f7][i]), -0.5 + i * 0.32, 0.9 + (i % 2) * 0.3, 0); break;
+        case 'arcade': add(box(0.9, 1.8, 0.8), c, 0, 0.9, 0); add(box(0.7, 0.55, 0.05), glow(0x22d3ee, 0.8), 0, 1.35, 0.42); add(box(0.7, 0.08, 0.3), dark, 0, 0.95, 0.5); break;
+        // building props
+        case 'board': add(box(4, 1.6, 0.1), sm(0x14532d), 0, 1.7, 0); add(box(4.2, 0.12, 0.2), wood, 0, 0.88, 0.05); break;
+        case 'schooldesk': add(box(0.9, 0.06, 0.6), sm(0xd6a35c), 0, 0.72, 0); add(box(0.06, 0.7, 0.06), metal, -0.4, 0.36, 0); add(box(0.06, 0.7, 0.06), metal, 0.4, 0.36, 0); add(box(0.5, 0.06, 0.5), sm(0x2563eb), 0, 0.45, 0.6); add(box(0.5, 0.5, 0.06), sm(0x2563eb), 0, 0.7, 0.85); break;
+        case 'counter': add(box(3, 1.05, 0.8), c, 0, 0.52, 0); add(box(3.1, 0.08, 0.9), sm(0xe7e5e4), 0, 1.08, 0); break;
+        case 'case': add(box(1.8, 0.9, 0.7), wood, 0, 0.45, 0); add(box(1.7, 0.5, 0.6), sm(0xbae6fd, { transparent:true, opacity:0.45 }), 0, 1.15, 0); for (let i = 0; i < 4; i++) add(new T.TorusGeometry(0.08, 0.025, 6, 12), sm(0xfacc15, { metalness:0.9, roughness:0.2 }), -0.6 + i * 0.4, 0.98, 0); break;
+        case 'vault': add(new T.CylinderGeometry(1.2, 1.2, 0.3, 24), metal, 0, 1.3, 0).rotation.x = Math.PI / 2; add(new T.TorusGeometry(0.4, 0.06, 8, 20), dark, 0, 1.3, 0.18); break;
+        case 'hoop': add(box(0.12, 3, 0.12), metal, 0, 1.5, 0); add(box(1.6, 1, 0.06), white, 0, 3.2, 0.2); add(new T.TorusGeometry(0.3, 0.03, 6, 16), sm(0xf97316), 0, 2.9, 0.55).rotation.x = Math.PI / 2; break;
+        case 'bleacher': for (let r = 0; r < 3; r++) add(box(4, 0.3, 0.7), sm(r % 2 ? 0x1d4ed8 : 0x94a3b8), 0, 0.3 + r * 0.45, -r * 0.7); break;
+        case 'flag': add(new T.CylinderGeometry(0.04, 0.04, 2.6, 6), metal, 0, 1.3, 0); add(box(0.9, 0.55, 0.02), c, 0.47, 2.25, 0); break;
+        case 'podium': add(box(0.9, 1.15, 0.6), wood, 0, 0.58, 0); add(new T.CylinderGeometry(0.03, 0.03, 0.4, 6), dark, 0, 1.35, 0.15); break;
+        case 'bench': add(box(2.2, 0.08, 0.5), wood, 0, 0.5, 0); add(box(2.2, 0.5, 0.06), wood, 0, 0.8, -0.22); add(box(0.08, 0.5, 0.4), dark, -0.9, 0.25, 0); add(box(0.08, 0.5, 0.4), dark, 0.9, 0.25, 0); break;
+        case 'crate': add(box(1, 1, 1), sm(0x8b5e34), 0, 0.5, 0); add(box(0.6, 0.35, 0.4), sm(0x16a34a), 0, 1.15, 0); break;
+        case 'lift': add(box(0.3, 2.6, 0.3), metal, -1.4, 1.3, 0); add(box(0.3, 2.6, 0.3), metal, 1.4, 1.3, 0); add(box(3, 0.15, 1.6), sm(0xfacc15), 0, 1.4, 0); add(box(2.5, 0.8, 1.2), sm(0x64748b), 0, 1.9, 0); break;
+        case 'fireplace': add(box(2, 1.6, 0.7), sm(0x78716c), 0, 0.8, 0); add(box(1.2, 0.8, 0.3), dark, 0, 0.6, 0.25); add(new T.ConeGeometry(0.3, 0.6, 7), glow(0xf97316, 1.2), 0, 0.5, 0.3); break;
+        case 'camera': add(box(0.08, 1.4, 0.08), dark, 0, 0.7, 0); add(box(0.5, 0.35, 0.7), dark, 0, 1.55, 0); add(new T.CylinderGeometry(0.12, 0.12, 0.25, 10), metal, 0, 1.55, 0.45).rotation.x = Math.PI / 2; break;
+        case 'screen': add(box(3.2, 1.8, 0.1), dark, 0, 2.2, 0); add(box(3, 1.6, 0.02), glow(0xbe185d, 0.5), 0, 2.2, 0.06); break;
+        case 'judge': add(box(3, 1.5, 1), wood, 0, 0.75, 0); add(box(1, 1.6, 0.2), sm(0x7f1d1d), 0, 1.5, -0.5); break;
+        case 'cell': add(box(2.2, 0.5, 0.8), metal, 0, 0.25, 0); break;
+        case 'skis': add(box(2, 1.5, 0.15), wood, 0, 0.75, 0); for (let i = 0; i < 5; i++) add(box(0.1, 1.6, 0.04), sm([0xef4444, 0x3b82f6, 0x22c55e, 0xfacc15, 0xa855f7][i]), -0.8 + i * 0.4, 0.85, 0.12); break;
+        case 'register': add(box(1.4, 1, 0.7), sm(0x475569), 0, 0.5, 0); add(box(0.5, 0.3, 0.4), dark, 0.3, 1.15, 0); add(box(0.4, 0.25, 0.03), glow(0x22c55e, 0.6), 0.3, 1.2, 0.21); break;
+      }
+      g.traverse(o => { if (o.isMesh) { o.castShadow = !A.LOW; o.receiveShadow = true; } });
+      return g;
+    }
+    // put a prop inside a building: lx = left/right from the middle, t = how far from the back wall
+    function put(b, type, col, lx, t, rot = 0, solidIt = true, sz = 0.6) {
+      const g = furnMesh(type, col), x = b.x + lx, z = b.back + b.faceZ * t;
+      g.position.set(x, 0.12, z); g.rotation.y = (b.faceZ > 0 ? 0 : Math.PI) + rot; A.scene.add(g);
+      if (solidIt) A.solid(x - sz, x + sz, z - sz, z + sz, 1.1);
+      return { x, z, g };
+    }
+    function ceilingLight(b) { const m = mesh(box(Math.min(4, b.w / 3), 0.1, 1), sm(0xfffbeb, { emissive:0xfef3c7, emissiveIntensity:0.9 }), b.x, b.h - 0.15, b.z); A.scene.add(m); }
+    function furnish(b, kind, name) {
+      const K = kind || '', N = (name || '').toUpperCase(), Wd = b.w / 2 - 1.4, D = b.d;
+      const along = (fn, step = 2.6, from = 3.2) => { for (let t = from; t < D - 2.6; t += step) fn(t); };
+      ceilingLight(b);
+      const is = (...res) => res.some(r => r.test(K) || r.test(N));
+      if (is(/hospital/, /job:nurse/, /CLINIC/)) {
+        along(t => { for (const s of [-1, 1]) { const p = put(b, 'bed', 'teal', s * (Wd - 0.4), t, s * Math.PI / 2, true, 0.8); RPX.beds.push({ x:p.x - s * 1.6, z:p.z, bx:p.x, bz:p.z, rot:p.g.rotation.y }); } }, 3);
+        put(b, 'plant', 0, -Wd, D - 1.8, 0, false);
+      } else if (is(/job:police/, /job:swat/, /SHERIFF/, /POLICE/)) {
+        along(t => { put(b, 'desk', 'black', -Wd + 0.6, t, Math.PI / 2); put(b, 'desk', 'black', Wd - 0.6, t, -Math.PI / 2); }, 3);
+        put(b, 'flag', 'blue', -Wd, 1, 0, false); put(b, 'flag', 'red', Wd, 1, 0, false);
+      } else if (is(/^jobs$/)) {
+        put(b, 'podium', 0, 0, 4.4); put(b, 'flag', 'red', -2, 1.2, 0, false); put(b, 'flag', 'blue', 2, 1.2, 0, false);
+        along(t => { for (let s = -1; s <= 1; s += 2) put(b, 'bench', 0, s * (Wd * 0.55), t, 0, true, 0.9); }, 2.4, 7);
+        put(b, 'plant', 0, -Wd, D - 1.5, 0, false); put(b, 'plant', 0, Wd, D - 1.5, 0, false);
+      } else if (is(/job:fire/)) {
+        const tk = makeCar(0xb91c1c, 'fire'); tk.scale.set(1.25, 1.35, 1.5); tk.position.set(b.x - Wd * 0.45, 0, b.z); tk.rotation.y = b.faceZ > 0 ? 0 : Math.PI; A.scene.add(tk); A.solid(b.x - Wd * 0.45 - 1.4, b.x - Wd * 0.45 + 1.4, b.z - 3, b.z + 3, 1.6);
+        put(b, 'store', 0, Wd - 0.6, 3, -Math.PI / 2); put(b, 'bench', 0, Wd - 0.8, 6.5, -Math.PI / 2);
+      } else if (is(/job:teacher/, /CLASSROOM/)) {
+        b.board = put(b, 'board', 0, 0, 0.45, 0, false);
+        for (let t = 6; t < D - 2; t += 2) for (let s = -2; s <= 2; s++) if (s) put(b, 'schooldesk', 0, s * Math.min(2.2, Wd / 2.2), t, 0, true, 0.45);
+      } else if (is(/library/)) {
+        along(t => { put(b, 'shelf', 0, -Wd, t, Math.PI / 2, true, 0.7); put(b, 'shelf', 0, Wd, t, -Math.PI / 2, true, 0.7); }, 2);
+        put(b, 'table', 'brown', 0, D * 0.55, 0, true, 0.9);
+      } else if (is(/job:coach/, /GYM/)) {
+        put(b, 'hoop', 0, 0, 0.6, 0, false); put(b, 'bleacher', 0, -Wd + 1.2, D / 2, Math.PI / 2, true, 1.6);
+        const f = mesh(box(b.w - 2, 0.02, D - 2), sm(0xd6a35c, { roughness:0.5 }), b.x, 0.14, b.z); A.scene.add(f);
+      } else if (is(/cafe/, /restaurant/, /cafeteria/, /DINER/, /BISTRO/, /COCOA/)) {
+        put(b, 'counter', is(/cafeteria/) ? 'white' : 'brown', -Wd * 0.4, 3.2, 0, true, 1.4);
+        along(t => { for (const s of [-1, 1]) put(b, 'table', ['red', 'teal', 'yellow', 'white'][Math.floor(t) % 4], s * (Wd - 1.2), t, Math.PI / 2, true, 0.9); }, 3, 5);
+        put(b, 'plant', 0, Wd, 1.2, 0, false);
+      } else if (is(/market/, /MALL/, /STORE/)) {
+        along(t => { put(b, 'store', 0, -Wd * 0.5, t, 0, true, 0.9); put(b, 'store', 0, Wd * 0.5, t, 0, true, 0.9); }, 3, 5.5);
+        put(b, 'register', 0, Wd - 0.8, D - 3, -Math.PI / 2); put(b, 'fridge', 0, -Wd, 2, Math.PI / 2);
+      } else if (is(/^bank$/, /rob:bank/)) {
+        put(b, 'vault', 0, Wd * 0.5, 0.35, 0, false); put(b, 'counter', 'white', -Wd * 0.4, 4.5, 0, true, 1.4); put(b, 'plant', 0, Wd, D - 1.5, 0, false); put(b, 'bench', 0, -Wd + 0.6, D - 3, Math.PI / 2);
+      } else if (is(/rob:jewelry/)) {
+        along(t => { put(b, 'case', 0, -Wd + 0.8, t, Math.PI / 2); put(b, 'case', 0, Wd - 0.8, t, -Math.PI / 2); }, 2.4, 4.5);
+      } else if (is(/rob:gas/)) {
+        put(b, 'store', 0, -Wd * 0.5, 5, 0); put(b, 'fridge', 0, Wd, 3, -Math.PI / 2); put(b, 'register', 0, Wd * 0.4, 4.5, 0);
+        for (const s of [-1, 1]) { const px = b.x + s * 4, pz = b.front + b.faceZ * 6; A.addBox(0.8, 1.8, 0.6, sm(0xef4444), px, 0.9, pz); }
+      } else if (is(/dealer/)) {
+        let i = 0; for (const s of [-1, 1]) { const cc = makeCar([0x2563eb, 0xdc2626, 0x16a34a, 0xfacc15][i++ % 4], 'x'); cc.position.set(b.x + s * Wd * 0.5, 0.12, b.z); cc.rotation.y = 0.6 * s; A.scene.add(cc); A.solid(b.x + s * Wd * 0.5 - 1.5, b.x + s * Wd * 0.5 + 1.5, b.z - 2.4, b.z + 2.4, 1.3); }
+      } else if (is(/jail/)) {
+        put(b, 'cell', 0, 0, b.d / 2 + 2, 0, false); put(b, 'desk', 'black', -Wd + 0.6, D - 3, Math.PI / 2);
+      } else if (is(/job:pilot/)) {
+        along(t => { put(b, 'bench', 0, -Wd * 0.4, t, 0, true, 1); put(b, 'bench', 0, Wd * 0.4, t, 0, true, 1); }, 3, 5);
+        const pl = planeMesh(); const px = b.x, pz = b.front + b.faceZ * 22; pl.position.set(px, 0, pz); pl.rotation.y = Math.PI / 2; A.scene.add(pl); A.solid(px - 7, px + 7, pz - 2, pz + 2, 2);
+        const run = mesh(box(80, 0.04, 10), sm(0x334155), px, 0.03, pz + b.faceZ * 9); A.scene.add(run); RPX.plane = { x:px, z:pz - b.faceZ * 3 };
+      } else if (is(/job:lifeguard/)) {
+        put(b, 'store', 0, -Wd, 3, Math.PI / 2); put(b, 'bench', 0, Wd - 0.6, 4, -Math.PI / 2);
+      } else if (is(/job:skiteacher/, /LODGE/)) {
+        put(b, 'fireplace', 0, 0, 0.6, 0, false); put(b, 'skis', 0, -Wd, 4, Math.PI / 2); put(b, 'sofa', 'red', Wd - 1, 5, -Math.PI / 2); put(b, 'rug', 'red', 0, 4, 0, false);
+      } else if (is(/job:ranger/)) {
+        put(b, 'table', 'brown', 0, 5, 0, true, 0.9); put(b, 'shelf', 0, -Wd, 3, Math.PI / 2); put(b, 'plant', 0, Wd, 2, 0, false);
+      } else if (is(/job:reporter/)) {
+        put(b, 'screen', 0, 0, 0.4, 0, false); put(b, 'counter', 'pink', 0, 4.2, 0, true, 1.4); put(b, 'camera', 0, -2, 7.5, Math.PI); put(b, 'camera', 0, 2, 7.5, Math.PI);
+      } else if (is(/job:taxi/)) {
+        for (const s of [-1, 1]) { const cc = makeCar(0xfacc15, 'taxi'); cc.position.set(b.x + s * Wd * 0.5, 0.12, b.z); A.scene.add(cc); A.solid(b.x + s * Wd * 0.5 - 1.2, b.x + s * Wd * 0.5 + 1.2, b.z - 2.3, b.z + 2.3, 1.3); }
+      } else if (is(/job:mechanic/)) {
+        put(b, 'lift', 0, -Wd * 0.4, D / 2, 0, true, 1.5); put(b, 'store', 0, Wd - 0.6, 3, -Math.PI / 2);
+      } else if (is(/job:judge/)) {
+        put(b, 'judge', 0, 0, 1.2, 0, false); along(t => { put(b, 'bench', 0, -Wd * 0.5, t); put(b, 'bench', 0, Wd * 0.5, t); }, 2.4, 6.5);
+      } else if (is(/job:criminal/)) {
+        put(b, 'crate', 0, -Wd, 2.5); put(b, 'crate', 0, -Wd + 1.2, 2.5); put(b, 'table', 'black', 0, 5, 0, true, 0.9); put(b, 'arcade', 'purple', Wd - 0.6, 3, -Math.PI / 2);
+      } else if (is(/job:principal/)) {
+        put(b, 'desk', 'brown', 0, 4.5, Math.PI); put(b, 'shelf', 0, -Wd, 2.5, Math.PI / 2); put(b, 'flag', 'red', Wd, 1.2, 0, false);
+      } else { put(b, 'plant', 0, -Wd, 2, 0, false); put(b, 'bench', 0, Wd - 0.6, 4, -Math.PI / 2); }
+    }
+    function planeMesh() {
+      const g = new T.Group(), w = sm(0xf8fafc, { metalness:0.3, roughness:0.4 }), bl = sm(0x0369a1), add = (geo, m, x, y, z) => { const q = mesh(geo, m, x, y, z); g.add(q); return q; };
+      add(new T.CylinderGeometry(1.1, 1.1, 12, 14), w, 0, 2, 0).rotation.x = Math.PI / 2; add(new T.ConeGeometry(1.1, 2.2, 14), w, 0, 2, 7.1).rotation.x = Math.PI / 2;
+      add(box(14, 0.2, 2.2), w, 0, 1.9, 0.5); add(box(5, 0.15, 1.2), w, 0, 2.6, -5.4); add(box(0.15, 2.2, 1.6), bl, 0, 3.6, -5.4); add(box(2.3, 0.3, 11.5), bl, 0, 2, 0);
+      for (const s of [-1, 1]) add(new T.CylinderGeometry(0.5, 0.5, 1.6, 10), sm(0x94a3b8), s * 3.5, 1.3, 0.8).rotation.x = Math.PI / 2;
+      g.traverse(o => { if (o.isMesh) o.castShadow = !A.LOW; }); return g;
+    }
+
+    /* ── items you carry (shops sell them; they show in your hand for everyone) ── */
+    const RPI = {
+      phone:['📱 Phone'], pizza:['🍕 Pizza', 1], coffee:['☕ Coffee', 1], donut:['🍩 Donut', 1], burger:['🍔 Burger', 1], cake:['🍰 Cake', 1], cocoa:['🍫 Hot cocoa', 1], pasta:['🍝 Pasta', 1], sushi:['🍣 Sushi', 1],
+      apple:['🍎 Apple', 1], milk:['🥛 Milk', 1], salad:['🥗 Salad', 1], icecream:['🍦 Ice cream', 1], balloon:['🎈 Balloon'], flowers:['💐 Flowers'], guitar:['🎸 Guitar'], skateboard:['🛹 Skateboard'],
+      umbrella:['☂️ Umbrella'], camera:['📷 Camera'], flashlight:['🔦 Flashlight'], book:['📖 Book'], basketball:['🏀 Basketball'],
+    };
+    function itemMesh(id) {
+      const g = new T.Group(), add = (geo, m, x, y, z) => { const q = mesh(geo, m, x, y, z); g.add(q); return q; };
+      const col = { pizza:0xfbbf24, coffee:0xf8fafc, donut:0xf472b6, burger:0xb45309, cake:0xfde68a, cocoa:0x78350f, pasta:0xfde047, sushi:0xf8fafc, apple:0xdc2626, milk:0xf8fafc, salad:0x22c55e, icecream:0xfbcfe8, flowers:0xec4899, book:0x2563eb, basketball:0xf97316 }[id] || 0x94a3b8;
+      if (id === 'balloon') { add(new T.CylinderGeometry(0.01, 0.01, 1.6, 4), sm(0xffffff), 0, -0.8, 0); add(new T.SphereGeometry(0.35, 12, 10), sm(0xef4444, { roughness:0.3 }), 0, -1.75, 0); }
+      else if (id === 'guitar') { add(box(0.45, 0.6, 0.12), sm(0xb45309), 0, -0.1, 0.25); add(box(0.08, 0.7, 0.05), sm(0x451a03), 0, -0.6, 0.25); }
+      else if (id === 'umbrella') { add(new T.CylinderGeometry(0.02, 0.02, 1.2, 6), sm(0x111827), 0, -0.55, 0); add(new T.ConeGeometry(0.9, 0.35, 10, 1, true), sm(0x7c3aed, { side:T.DoubleSide }), 0, -1.2, 0).rotation.x = Math.PI; }
+      else if (id === 'phone') add(box(0.12, 0.22, 0.03), sm(0x111827), 0, -0.05, 0.1);
+      else if (id === 'flashlight') { add(new T.CylinderGeometry(0.05, 0.06, 0.3, 8), sm(0x111827), 0, -0.05, 0.1).rotation.x = Math.PI / 2; add(new T.CylinderGeometry(0.06, 0.06, 0.02, 8), sm(0xfef08a, { emissive:0xfef08a, emissiveIntensity:1 }), 0, -0.05, 0.26).rotation.x = Math.PI / 2; }
+      else if (id === 'flowers') { add(new T.CylinderGeometry(0.05, 0.03, 0.3, 6), sm(0x16a34a), 0, -0.05, 0.1); add(new T.SphereGeometry(0.14, 8, 6), sm(col), 0, -0.25, 0.1); }
+      else if (id === 'basketball') add(new T.SphereGeometry(0.15, 10, 8), sm(col), 0, -0.12, 0.12);
+      else if (id === 'camera') add(box(0.25, 0.16, 0.12), sm(0x111827), 0, -0.05, 0.12);
+      else add(box(0.2, 0.18, 0.2), sm(col), 0, -0.08, 0.12);
+      return g;
+    }
+    function boardMesh() { const g = new T.Group(); g.add(mesh(box(0.35, 0.05, 1.1), sm(0xf97316), 0, 0.1, 0)); for (const z of [-0.38, 0.38]) for (const x of [-0.14, 0.14]) g.add(mesh(new T.CylinderGeometry(0.05, 0.05, 0.05, 8), sm(0x111827), x, 0.04, z)); return g; }
+    function syncHeld() {
+      if (RPX.held) { RPX.held.parent && RPX.held.parent.remove(RPX.held); RPX.held = null; }
+      if (RPX.board) { RPX.board.parent && RPX.board.parent.remove(RPX.board); RPX.board = null; }
+      if (!P.held || !(P.bag[P.held] > 0)) { P.held = null; return; }
+      if (P.held === 'skateboard') { RPX.board = boardMesh(); A.hero.g.add(RPX.board); return; }
+      if (A.hero.hand) { RPX.held = itemMesh(P.held); A.hero.hand.add(RPX.held); }
+    }
+    function give(id, msg) { P.bag[id] = (P.bag[id] || 0) + 1; A.say(`${msg || RPI[id][0]} · added to your bag (B)`); }
+    function useItem(id) {
+      const it = RPI[id]; if (!it || !(P.bag[id] > 0)) return;
+      if (it[1]) { P.bag[id]--; if (!P.bag[id]) delete P.bag[id]; if (P.held === id) P.held = null; syncHeld(); A.say(`${it[0]} · yum!`); setEmote('cheer'); return; }
+      P.held = P.held === id ? null : id; syncHeld(); A.say(P.held ? `${it[0]} in hand${id === 'skateboard' ? ' · you move faster!' : ''}` : 'Put it away.');
+    }
+    function bagMenu() {
+      const ids = Object.keys(P.bag).filter(k => P.bag[k] > 0 && RPI[k]);
+      A.showDlg('🎒 Your bag', ids.length ? 'Tap an item to hold it (everyone sees it) or eat it.' : 'Your bag is empty. Buy things at shops, cafés and restaurants.',
+        [...ids.map(k => ({ t:`${RPI[k][0]} ×${P.bag[k]}${RPI[k][1] ? ' · eat' : P.held === k ? ' · put away' : ' · hold'}`, ghost:P.held !== k, f:() => useItem(k) })), { t:'Close', ghost:true }]);
+    }
+    function phoneMenu() {
+      const tsk = RPX.task;
+      A.showDlg('📱 Phone', `<div class="tc-row">💵 $${P.money} · ${JOBS[P.job].icon} ${JOBS[P.job].t} · ✅ ${P.tasksDone} jobs done</div>`, [
+        { t:'🚗 Call my car', off:P.jailT > 0, f:() => spawnCar(true) },
+        { t:'🏠 Go home', off:P.house === null || P.jailT > 0, f:() => { const h = houses[P.house]; Object.assign(A.pl, { x:h.x, z:h.z + 1 }); } },
+        { t:tsk ? '📋 Cancel job task' : '📋 Get a job task', off:!tsk && !hasTask(), f:() => tsk ? cancelTask() : startTask() },
+        { t:P.autoTask ? '🔁 Auto tasks: on' : '🔁 Auto tasks: off', f:() => { P.autoTask = !P.autoTask; phoneMenu(); } },
+        { t:'🚨 Call 911', f:() => { act('chat', { text:`/me 📞 called 911 at ${W.area()}!` }); A.say('🚨 Help is on the way!'); } },
+        { t:'📸 Take a selfie', f:() => { setEmote('cheer'); A.say('📸 Click! Looking good.'); } },
+        { t:P.pets ? (P.petOut === false ? '🐶 Call my pet' : '🐶 Send pet home') : '🐶 No pet yet (market)', off:!P.pets, f:() => { P.petOut = P.petOut === false; syncPet(); } },
+        { t:'🛋️ Order furniture', off:P.house === null, f:() => decorMenu() },
+        { t:'💬 Messages (chat)', f:() => gcOpen() }, { t:'Close', ghost:true }]);
+    }
+
+    /* ── pets ── */
+    function dogMesh() {
+      const g = new T.Group(), f = sm(0xc2853d), d = sm(0x3f2a1a), add = (geo, m, x, y, z) => { const q = mesh(geo, m, x, y, z); g.add(q); return q; };
+      add(box(0.45, 0.4, 0.85), f, 0, 0.45, 0); add(box(0.38, 0.36, 0.4), f, 0, 0.78, 0.48); add(box(0.2, 0.15, 0.2), d, 0, 0.72, 0.72);
+      add(box(0.1, 0.18, 0.08), d, -0.14, 1.0, 0.42); add(box(0.1, 0.18, 0.08), d, 0.14, 1.0, 0.42); const tail = add(box(0.08, 0.08, 0.35), f, 0, 0.62, -0.55); tail.rotation.x = 0.6;
+      const legs = []; for (const [x, z] of [[-0.15, 0.3], [0.15, 0.3], [-0.15, -0.3], [0.15, -0.3]]) legs.push(add(box(0.12, 0.3, 0.12), f, x, 0.15, z));
+      g.userData = { legs, tail }; return g;
+    }
+    function syncPet() {
+      const want = P.pets > 0 && P.petOut !== false;
+      if (want && !RPX.pet) { RPX.pet = { m:dogMesh(), x:A.pl.x - 1.5, z:A.pl.z - 1.5, f:0, w:0 }; A.scene.add(RPX.pet.m); }
+      if (!want && RPX.pet) { A.scene.remove(RPX.pet.m); RPX.pet = null; }
+    }
+    function walkPet(p, tx, tz, dt) {
+      const dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+      if (d > 30) { p.x = tx; p.z = tz; }
+      const moving = d > 2.2; if (moving) { const sp = Math.min(d * 2.2, 11); p.x += dx / d * sp * dt; p.z += dz / d * sp * dt; p.f = Math.atan2(dx, dz); }
+      p.w += dt * (moving ? 14 : 0); p.m.position.set(p.x, 0, p.z); p.m.rotation.y = p.f;
+      p.m.userData.legs.forEach((l, i) => l.rotation.x = moving ? Math.sin(p.w + (i % 2) * Math.PI) * 0.6 : 0); p.m.userData.tail.rotation.y = Math.sin(performance.now() / 120) * 0.5;
+    }
+
+    /* ── job tasks: every job has something to do, with a beam that shows where to go ── */
+    const hasTask = () => P.job !== 'none' && P.job !== 'criminal';
+    const rnd = a => a[Math.floor(Math.random() * a.length)];
+    const placeOf = re => BUILDINGS.find(b => b.name && (re.test(b.kind || '') || re.test(b.name)));
+    const deskPt = b => ({ x:b.x, z:b.back + b.faceZ * 4.4 });
+    const doorPt = b => ({ x:b.x, z:b.front + b.faceZ * 2.4 });
+    const walkPt = () => { const p = rnd(NPC_PATH); return { x:p[0], z:p[1] }; };
+    const roadPt = () => Math.random() < 0.5 ? { x:rnd([-60, 0, 60]) + 2.5, z:-120 + Math.random() * 240 } : { x:-120 + Math.random() * 240, z:rnd([-60, 0, 60]) + 2.5 };
+    const randHouse = () => { const h = rnd(houses.filter(q => q.n - 1 !== P.house)) || houses[0]; return h ? { ...h.door } : walkPt(); };
+    const namedB = () => rnd(BUILDINGS.filter(b => b.name));
+    const WORKRE = { barista:/cafe|COCOA/, cashier:/market|STORE|MALL/, chef:/restaurant|cafeteria|cafe|DINER|BISTRO/, doctor:/hospital|CLINIC/, nurse:/job:nurse|hospital|CLINIC/, student:/job:teacher|CLASSROOM/, swat:/job:police|POLICE/ };
+    const workB = () => placeOf(WORKRE[P.job] || new RegExp('job:' + P.job)) || BUILDINGS[0];
+    const TASKS = {
+      police:() => ({ name:'Patrol the streets', pay:25, steps:[1, 2, 3].map(i => ({ ...walkPt(), label:`🚓 Patrol checkpoint ${i}/3`, hold:1.5 })) }),
+      swat:() => ({ name:'Secure the area', pay:30, steps:[1, 2].map(i => ({ ...doorPt(namedB()), label:`🛡️ Secure building ${i}/2`, hold:3 })) }),
+      doctor:() => ({ name:'Treat a patient', pay:25, steps:[{ ...patientPt(), label:'🩺 Treat the patient', hold:4, fx:'patient' }] }),
+      nurse:() => ({ name:'Check on a patient', pay:22, steps:[{ ...patientPt(), label:'💉 Give a check-up', hold:3, fx:'patient' }] }),
+      fire:() => { const b = rnd(BUILDINGS); return { name:`🔥 Fire at ${b.name ? 'the ' + b.name.toLowerCase() : 'a house'}!`, pay:35, steps:[{ ...doorPt(b), label:'🧯 Put out the fire', hold:5, fx:'fire' }] }; },
+      teacher:() => ({ name:'Teach a class', pay:20, steps:[{ ...deskPt(workB()), label:'📚 Teach the lesson', hold:5 }] }),
+      principal:() => ({ name:'Check on the school', pay:25, steps:[{ ...deskPt(workB()), label:'🎓 Sign the papers', hold:2 }, ...BUILDINGS.filter(b => b.name).slice(0, 3).map(b => ({ ...doorPt(b), label:`🎓 Visit the ${b.name.toLowerCase()}`, hold:1.5 }))] }),
+      student:() => ({ name:'Go to class', pay:8, steps:[{ ...deskPt(workB()), label:'✏️ Do your classwork', hold:5 }] }),
+      coach:() => ({ name:'Run practice', pay:20, steps:[{ ...deskPt(workB()), label:'🏀 Run the drills', hold:4 }, { ...walkPt(), label:'🏃 Lead a jog', hold:1 }] }),
+      janitor:() => ({ name:'Clean up trash', pay:18, steps:[1, 2, 3].map(i => ({ ...walkPt(), label:`🧹 Pick up trash ${i}/3`, hold:1.5, fx:'trash' })) }),
+      mechanic:() => ({ name:'Fix a broken-down car', pay:28, steps:[{ ...roadPt(), label:'🔧 Fix the car', hold:5, fx:'broken' }] }),
+      lifeguard:() => ({ name:'Rescue a swimmer', pay:25, steps:[{ ...(C.beach ? { x:-60 + Math.random() * 120, z:158 } : doorPt(workB())), label:'🛟 Rescue the swimmer', hold:3, fx:'swimmer' }] }),
+      pilot:() => ({ name:'Fly a flight', pay:45, steps:[{ ...deskPt(workB()), label:'🧳 Check in the passengers', hold:2 }, { ...(RPX.plane || doorPt(workB())), label:'✈️ Fly the plane', hold:6 }] }),
+      ranger:() => ({ name:'Check the trails', pay:22, steps:[1, 2, 3].map(i => { const a = Math.random() * 6.28; return { x:Math.cos(a) * 112, z:Math.sin(a) * 112, label:`🌲 Check trail post ${i}/3`, hold:1.5 }; }) }),
+      skiteacher:() => ({ name:'Give a ski lesson', pay:22, steps:[{ ...deskPt(workB()), label:'⛷️ Meet your student', hold:1.5 }, { ...walkPt(), label:'⛷️ Teach them to ski', hold:4 }] }),
+      taxi:() => { const a = walkPt(), b = walkPt(); return { name:'Pick up a passenger', pay:15 + Math.round(Math.hypot(a.x - b.x, a.z - b.z) / 6), steps:[{ ...a, label:'🚕 Pick up the passenger', auto:true, fx:'fare' }, { ...b, label:'🚕 Drop them off', auto:true }] }; },
+      reporter:() => ({ name:'Get the story', pay:30, steps:[{ ...walkPt(), label:'🎤 Interview a witness', hold:3, fx:'witness' }, { ...deskPt(workB()), label:'📺 Go on air', hold:3 }] }),
+      judge:() => ({ name:'Hold court', pay:30, steps:[{ ...deskPt(workB()), label:'⚖️ Hear the case', hold:5 }] }),
+      mayor:() => ({ name:'Give a speech', pay:30, steps:[{ ...deskPt(BUILDINGS[0]), label:'🎤 Give a speech at the podium', hold:5 }, { ...doorPt(namedB()), label:'✂️ Cut a ribbon', hold:2 }] }),
+      _deliver:() => { const w = workB(); return { name:'Deliver an order', pay:25, steps:[{ ...deskPt(w), label:'📦 Pick up the order', hold:1, carry:true }, { ...randHouse(), label:'🚪 Deliver the order', hold:1, drop:true }] }; },
+      _shift:() => ({ name:'Work a shift', pay:18, steps:[{ ...deskPt(workB()), label:`${JOBS[P.job].icon} Work your shift`, hold:5 }] }),
+    };
+    TASKS.chef = TASKS.barista = TASKS.cashier = TASKS._deliver;
+    function patientPt() { const b = rnd(RPX.beds); if (!b) return doorPt(workB()); return { x:b.x, z:b.z, bed:b }; }
+    function clearFx() { RPX.fx.forEach(o => A.scene.remove(o)); RPX.fx = []; }
+    function stepFx() {
+      clearFx(); const s = RPX.task && RPX.task.steps[RPX.task.i]; if (!s) return;
+      const add = o => { A.scene.add(o); RPX.fx.push(o); return o; };
+      if (s.fx === 'fire') for (let i = 0; i < 6; i++) { const f = mesh(new T.ConeGeometry(0.6 + Math.random() * 0.5, 2 + Math.random() * 1.5, 7), sm([0xf97316, 0xfacc15, 0xef4444][i % 3], { emissive:0xf97316, emissiveIntensity:1.2 }), s.x + (Math.random() - 0.5) * 4, 1, s.z - Math.sign(s.z - 0 || 1) * 0); f.userData.flame = true; add(f); }
+      if (s.fx === 'patient' && s.bed) { const h = humanoid({ skin:0xe0ac69, shirt:0x7dd3fc, pants:0x7dd3fc, hair:0x3b2417, hairStyle:'short' }); h.g.rotation.order = 'YXZ'; h.g.position.set(s.bed.bx, 0.75, s.bed.bz); h.g.rotation.set(-Math.PI / 2, s.bed.rot, 0); add(h.g); }
+      if (s.fx === 'trash') { add(mesh(new T.SphereGeometry(0.4, 8, 6), sm(0x111827, { roughness:0.4 }), s.x + 1, 0.35, s.z)); add(mesh(box(0.3, 0.3, 0.3), sm(0xd6d3d1), s.x + 1.6, 0.15, s.z + 0.4)); }
+      if (s.fx === 'broken') { const c2 = makeCar(0x94a3b8, 'x'); c2.position.set(s.x + 1.5, 0, s.z); add(c2); for (let i = 0; i < 4; i++) { const p = mesh(new T.SphereGeometry(0.5, 8, 6), sm(0x6b7280, { transparent:true, opacity:0.5 }), s.x + 1.5, 1.6 + i * 0.6, s.z + 1.8); p.userData.smoke = i; add(p); } }
+      if (s.fx === 'swimmer') { add(mesh(new T.TorusGeometry(0.5, 0.15, 8, 16), sm(0xf97316), s.x, 0.3, s.z)).rotation.x = Math.PI / 2; add(mesh(new T.SphereGeometry(0.25, 10, 8), sm(0xe0ac69), s.x, 0.4, s.z)); }
+      if (s.fx === 'fare' || s.fx === 'witness') { const h = humanoid({ skin:0xc68642, shirt:s.fx === 'fare' ? 0x22c55e : 0xa855f7, pants:0x1f2937, hair:0x111827, hairStyle:'long' }); h.g.position.set(s.x + 1, 0, s.z); h.armR.rotation.x = -2.6; add(h.g); }
+      RPX.marker.visible = true; RPX.marker.position.set(s.x, 0, s.z);
+    }
+    function startTask() {
+      if (!hasTask()) return A.say(`💼 Get a job first! Jobs are at the ${C.places[0][0].toLowerCase()}.`);
+      const f = TASKS[P.job] || TASKS._shift; RPX.task = Object.assign(f(), { i:0, job:P.job }); RPX.hold = null; stepFx();
+      A.banner(`📋 ${RPX.task.name}`, `+$${RPX.task.pay} when you're done · follow the beam`);
+    }
+    function cancelTask(quiet) { RPX.task = null; RPX.hold = null; clearFx(); if (RPX.marker) RPX.marker.visible = false; dropCarry(); if (!quiet) A.say('📋 Task cancelled.'); }
+    function dropCarry() { if (RPX.carry) { RPX.carry.parent && RPX.carry.parent.remove(RPX.carry); RPX.carry = null; } }
+    const curStep = () => RPX.task && RPX.task.steps[RPX.task.i];
+    const nearStep = () => { const s = curStep(); return s && Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < (s.auto ? 6 : 2.8) ? s : null; };
+    function completeStep() {
+      const s = curStep(); RPX.hold = null;
+      if (s.carry && A.hero.hand) { dropCarry(); RPX.carry = mesh(box(0.5, 0.35, 0.5), sm(0xd97706), 0, -0.2, 0.25); A.hero.hand.add(RPX.carry); }
+      if (s.drop) dropCarry();
+      RPX.task.i++;
+      if (RPX.task.i >= RPX.task.steps.length) {
+        const pay = RPX.task.pay; P.money += pay; P.earned += pay; P.tasksDone++; A.banner(`✅ ${RPX.task.name}: done!`, `+$${pay}`); cancelTask(true);
+        if (P.autoTask) { const j = P.job; setTimeout(() => { if (P.job === j && !RPX.task && G && G.roamId === gid) startTask(); }, 4500); }
+      } else { A.say(`✅ Next: ${RPX.task.steps[RPX.task.i].label}`); stepFx(); }
+    }
+    function taskUpdate(dt) {
+      if (RPX.task && RPX.task.job !== P.job) cancelTask(true);
+      const s = curStep(); if (!s) return;
+      const t = performance.now() / 1000; RPX.marker.children[1].position.y = 3 + Math.sin(t * 3) * 0.3; RPX.marker.children[1].rotation.y = t * 2;
+      for (const o of RPX.fx) { if (o.userData.flame) { o.scale.y = 0.8 + Math.sin(t * 9 + o.position.x) * 0.25; } if (o.userData.smoke !== undefined) { o.position.y = 1.6 + ((t * 0.8 + o.userData.smoke * 0.6) % 2.4); } }
+      if (s.auto && nearStep()) { if (s.fx === 'fare' && !inCar) return; completeStep(); return; }
+      if (RPX.hold) { if (!nearStep()) { RPX.hold = null; A.say('❌ You walked away.'); return; } RPX.hold.p += dt / (s.hold || 1); if (RPX.hold.p >= 1) completeStep(); }
+    }
+
+    /* ── street life: dashed lines, crosswalks, traffic lights, hydrants, benches, cars driving around ── */
+    function streetDetails() {
+      const white = new T.MeshBasicMaterial({ color:0xf8fafc }), yellow = new T.MeshBasicMaterial({ color:0xfacc15 }), mtx = new T.Matrix4(), q = new T.Quaternion(), up = new T.Vector3(0, 1, 0), one = new T.Vector3(1, 1, 1);
+      const dash = new T.InstancedMesh(box(0.25, 0.02, 3), yellow, 600), zebra = new T.InstancedMesh(box(0.8, 0.02, 2.6), white, 400); let nd = 0, nz = 0;
+      for (const r of [-60, 0, 60]) for (let t = -148; t <= 148; t += 7) { if ([-60, 0, 60].some(c => Math.abs(t - c) < 8)) continue;
+        q.setFromAxisAngle(up, 0); mtx.compose(new T.Vector3(r, 0.045, t), q, one); dash.setMatrixAt(nd++, mtx); q.setFromAxisAngle(up, Math.PI / 2); mtx.compose(new T.Vector3(t, 0.046, r), q, one); dash.setMatrixAt(nd++, mtx); }
+      for (const ix of [-60, 0, 60]) for (const iz of [-60, 0, 60]) for (const [ox, oz, rot] of [[0, 9.6, 0], [0, -9.6, 0], [9.6, 0, Math.PI / 2], [-9.6, 0, Math.PI / 2]])
+        for (let k = -2; k <= 2; k++) { q.setFromAxisAngle(up, rot); const px = ix + ox + (rot ? 0 : k * 1.8), pz = iz + oz + (rot ? k * 1.8 : 0); mtx.compose(new T.Vector3(px, 0.047, pz), q, one); zebra.setMatrixAt(nz++, mtx); }
+      dash.count = nd; zebra.count = nz; A.scene.add(dash, zebra);
+      // traffic lights on every corner, all switching together (same for everyone: it follows the clock)
+      const pole = sm(0x1f2937), mats = ['#ef4444', '#facc15', '#22c55e'].map(c => sm(new T.Color(c).getHex(), { emissive:new T.Color(c).getHex(), emissiveIntensity:0.1 }));
+      for (const ix of [-60, 0, 60]) for (const iz of [-60, 0, 60]) for (const [ox, oz] of [[6.6, 6.6], [-6.6, -6.6]]) {
+        A.addBox(0.22, 4.2, 0.22, pole, ix + ox, 2.1, iz + oz, true, false); const head = mesh(box(0.45, 1.3, 0.45), pole, ix + ox, 4.5, iz + oz); A.scene.add(head);
+        mats.forEach((m, i) => { const l = mesh(new T.SphereGeometry(0.15, 8, 6), m, ix + ox + (ox > 0 ? -0.24 : 0.24), 4.9 - i * 0.4, iz + oz); A.scene.add(l); });
+      }
+      RPX.tlights = mats;
+      // hydrants, benches, bins and bushes along the sidewalks
+      const hyd = sm(0xdc2626), bin = sm(0x166534), bush = sm(C.snow ? 0xe2e8f0 : 0x2f7d32), R3 = rng(99);
+      for (const r of [-60, 0, 60]) for (let t = -130; t <= 130; t += 26) {
+        if ([-60, 0, 60].some(c => Math.abs(t - c) < 10)) continue; const side = R3() < 0.5 ? -7.6 : 7.6, kind = Math.floor(R3() * 4);
+        for (const [x, z] of [[r + side, t], [t, r + side]]) {
+          if (BUILDINGS.some(b => Math.abs(b.x - x) < b.w / 2 + 2 && Math.abs(b.z - z) < b.d / 2 + 2)) continue;
+          if (kind === 0) { A.addBox(0.4, 0.8, 0.4, hyd, x, 0.4, z, true, false); A.scene.add(mesh(new T.SphereGeometry(0.22, 8, 6), hyd, x, 0.85, z)); }
+          else if (kind === 1) { const g = furnMesh('bench'); g.position.set(x, 0.1, z); g.rotation.y = x === r + side ? (side > 0 ? -Math.PI / 2 : Math.PI / 2) : (side > 0 ? Math.PI : 0); A.scene.add(g); }
+          else if (kind === 2) A.addBox(0.6, 1, 0.6, bin, x, 0.5, z, true, false);
+          else A.scene.add(mesh(new T.SphereGeometry(0.9, 8, 6), bush, x, 0.6, z));
+        }
+      }
+      // cars that drive around the town on a loop (driven by the clock, so everyone sees them in the same place)
+      const loop = [[-57.5, -57.5], [57.5, -57.5], [57.5, 57.5], [-57.5, 57.5]], loop2 = [[-62.5, 62.5], [62.5, 62.5], [62.5, -62.5], [-62.5, -62.5]];
+      const cols = [0x2563eb, 0xf97316, 0x16a34a, 0xf1f5f9, 0x7c3aed, 0x111827, 0xec4899, 0xfacc15];
+      for (let i = 0; i < (A.LOW ? 4 : 8); i++) { const c2 = makeCar(cols[i], i === 3 ? 'taxi' : 'x'); A.scene.add(c2); RPX.traffic.push({ m:c2, path:i % 2 ? loop2 : loop, off:i * 61, sp:7 + (i % 3) }); }
+    }
+    function trafficUpdate() {
+      const t = Date.now() / 1000, ph = Math.floor(t / 4) % 3;
+      RPX.tlights.forEach((m, i) => m.emissiveIntensity = (2 - ph) === i ? 1.3 : 0.08);
+      for (const c of RPX.traffic) {
+        const L = 480, s = ((t * c.sp + c.off) % L + L) % L, seg = Math.floor(s / 120), u = (s % 120) / 120, a = c.path[seg], b = c.path[(seg + 1) % 4];
+        const x = a[0] + (b[0] - a[0]) * u, z = a[1] + (b[1] - a[1]) * u; c.m.position.set(x, 0, z); c.m.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+        c.m.userData.wheels.forEach(w => w.rotation.x += 0.2);
+        if (!inCar && Math.hypot(A.pl.x - x, A.pl.z - z) < 2.4) { const d = Math.hypot(A.pl.x - x, A.pl.z - z) || 1; A.pl.x = x + (A.pl.x - x) / d * 2.5; A.pl.z = z + (A.pl.z - z) / d * 2.5; if (!RPX._honk || t - RPX._honk > 3) { RPX._honk = t; A.say('📯 Beep beep! Watch the road.', 1200); } }
+      }
+    }
+
+    /* ── house decorating: furniture, wall paint, door lock; everyone in town sees it ── */
+    function houseInside(h) { return Math.abs(A.pl.x - h.x) < 4.4 && Math.abs(A.pl.z - h.z) < 3.9; }
+    function renderDecor(h, list, color, locked, mine) {
+      if (h.decorG) A.scene.remove(h.decorG); h.decorG = new T.Group(); A.scene.add(h.decorG);
+      for (const [t, c, dx, dz, r] of list || []) { if (!FURN[t]) continue; const g = furnMesh(t, c); g.position.set(h.x + dx, 0.12, h.z + dz); g.rotation.y = r; h.decorG.add(g); }
+      if (color && FCOL[color] !== undefined) h.b.wallM.color.setHex(FCOL[color]); else h.b.wallM.color.setHex(h.baseCol);
+      if (h.lockS) { const i = A.solids.indexOf(h.lockS); if (i >= 0) A.solids.splice(i, 1); h.lockS = null; if (h.doorM) { A.scene.remove(h.doorM); h.doorM = null; } }
+      if (locked) { h.doorM = mesh(box(3.2, 3, 0.15), sm(0x7c2d12), h.x, 1.5, h.b.front); A.scene.add(h.doorM); if (!mine) h.lockS = A.solid(h.x - 1.6, h.x + 1.6, h.b.front - 0.4, h.b.front + 0.4, 3); }
+    }
+    function clearDecor(h) { if (h.decorG) { A.scene.remove(h.decorG); h.decorG = null; } h.b.wallM.color.setHex(h.baseCol); if (h.lockS) { const i = A.solids.indexOf(h.lockS); if (i >= 0) A.solids.splice(i, 1); h.lockS = null; } if (h.doorM) { A.scene.remove(h.doorM); h.doorM = null; } }
+    function myDecor() { if (P.house === null) return; const h = houses[P.house]; if (h) renderDecor(h, P.decor, P.houseColor, P.locked, true); }
+    function sendDecor() { if (P.house !== null) syncSend({ k:'decor', h:P.house, c:P.houseColor, l:P.locked ? 1 : 0, d:P.decor }); }
+    function decorChanged() { myDecor(); sendDecor(); A.save(); }
+    function decorMenu() {
+      if (P.house === null) return A.say('🏠 Claim a house first.');
+      const h = houses[P.house], cols = Object.keys(FCOL);
+      A.showDlg('🛋️ Decorate your house', `Stand where you want it, facing the way it should face, then pick something. <b>$${P.money}</b> · ${P.decor.length}/25 items<br><small>Furniture colour: <b>${P.fcol || 'red'}</b> · Walls: <b>${P.houseColor || 'original'}</b></small>`, [
+        { t:'➕ Add furniture', f:() => A.showDlg('➕ Furniture', houseInside(h) ? 'It goes where you are standing.' : '⚠️ Go inside your house first.', [...Object.entries(FURN).map(([k, [t, price]]) => ({ t:`${t} · $${price}`, off:P.money < price || !houseInside(h) || P.decor.length >= 25, f:() => {
+          P.money -= price; P.decor.push([k, P.fcol || 'red', +(A.pl.x - h.x).toFixed(2), +(A.pl.z - h.z).toFixed(2), +((A.pl.face || 0)).toFixed(2)]); A.pl.x += Math.sin(A.pl.face) * -1.2; A.pl.z += Math.cos(A.pl.face) * -1.2; A.say(`${t} placed!`); decorChanged(); } })), { t:'Back', ghost:true, f:decorMenu }]) },
+        { t:`🎨 Furniture colour: ${P.fcol || 'red'}`, f:() => { P.fcol = cols[(cols.indexOf(P.fcol || 'red') + 1) % cols.length]; decorMenu(); } },
+        { t:`🖌️ Paint walls: ${P.houseColor || 'original'}`, f:() => { const opts = [null, ...cols]; P.houseColor = opts[(opts.indexOf(P.houseColor || null) + 1) % opts.length]; decorChanged(); decorMenu(); } },
+        { t:'↩️ Remove the last thing', off:!P.decor.length, f:() => { const it = P.decor.pop(); P.money += Math.floor(FURN[it[0]][1] / 2); decorChanged(); decorMenu(); } },
+        { t:'🧹 Remove everything (half refund)', off:!P.decor.length, f:() => { P.decor.forEach(it => P.money += Math.floor(FURN[it[0]][1] / 2)); P.decor = []; decorChanged(); } },
+        { t:P.locked ? '🔓 Unlock the door' : '🔒 Lock the door', f:() => { P.locked = !P.locked; A.say(P.locked ? '🔒 Door locked. Only you can get in.' : '🔓 Door open. Anyone can visit.'); decorChanged(); } },
+        { t:'Close', ghost:true }]);
+    }
+    function rpPlus() {
+      const beam = new T.Group(); beam.add(mesh(new T.CylinderGeometry(0.6, 0.6, 60, 12, 1, true), new T.MeshBasicMaterial({ color:0xfacc15, transparent:true, opacity:0.28, side:T.DoubleSide, depthWrite:false }), 0, 30, 0));
+      beam.add(mesh(new T.ConeGeometry(0.6, 1.2, 4), new T.MeshBasicMaterial({ color:0xfacc15 }), 0, 3, 0)); beam.children[1].rotation.x = Math.PI; beam.visible = false; A.scene.add(beam); RPX.marker = beam;
+      streetDetails();
+    }
+    function rpxUpdate(dt) {
+      taskUpdate(dt); trafficUpdate();
+      if (RPX.pet) walkPet(RPX.pet, A.pl.x - Math.sin(A.pl.face) * 2, A.pl.z - Math.cos(A.pl.face) * 2, dt);
+      // other players' pets
+      for (const [n, p] of RPX.gpets) { const gh = A.ghosts.get(n); if (!gh || !(gh.st && gh.st.pet)) { A.scene.remove(p.m); RPX.gpets.delete(n); } else walkPet(p, gh.x - Math.sin(gh.f) * 2, gh.z - Math.cos(gh.f) * 2, dt); }
+      for (const gh of A.ghosts.values()) if (gh.st && gh.st.pet && !RPX.gpets.has(gh.name)) { const p = { m:dogMesh(), x:gh.x - 1, z:gh.z - 1, f:0, w:0 }; A.scene.add(p.m); RPX.gpets.set(gh.name, p); }
+      if (P.house !== null && A.ghosts.size && (RPX.decorSendT -= dt) <= 0) { RPX.decorSendT = 8; sendDecor(); }
+      if (RPX.board) { RPX.board.rotation.y = 0; }
+    }
     let BUILDINGS = [], DEALER = null, NPC_PATH = [];
     function build(api) {
       A = api; const { addBox, sign, scene, spots, solid } = api;
-      syncOn(gid, d => { if (d.k === 'tod' && !syncHost()) { tod = +d.t || tod; P.time = tod; } });   // everyone in town shares the same time of day
+      syncOn(gid, (d, from) => {   // everyone in town shares the same time of day, house decor and knocks
+        if (d.k === 'tod' && !syncHost()) { tod = +d.t || tod; P.time = tod; }
+        else if (d.k === 'decor') { const h = houses[d.h]; if (h && (P.house !== d.h)) { h.decorFrom = from; renderDecor(h, (d.d || []).slice(0, 25), d.c, !!d.l, false); } }
+        else if (d.k === 'knock' && S.me && key(d.to || '') === key(S.me.name)) A.banner(`🚪 Knock knock!`, `${from} is at your door`);
+      });
       const grass = new T.Mesh(new T.PlaneGeometry(420, 420), sm(C.ground, { roughness:0.95 })); grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass);
       if (C.beach) { const sand = mesh(box(420, 0.04, 60), sm(0xfde68a), 0, 0.03, 140); sand.receiveShadow = true; scene.add(sand); const sea = mesh(box(420, 0.05, 80), sm(0x0ea5e9, { metalness:0.3, roughness:0.15, transparent:true, opacity:0.85 }), 0, 0.06, 200); scene.add(sea); solid(-210, 210, 165, 240, 0.9); }
       const road = sm(C.snow ? 0x94a3b8 : 0x374151, { roughness:0.9 }), walk = sm(C.snow ? 0xe2e8f0 : 0xd6d3d1), line = new T.MeshBasicMaterial({ color:0xfacc15 });
       const roadsX = [-60, 0, 60], roadsZ = [-60, 0, 60];
-      for (const x of roadsX) { const r = mesh(box(10, 0.05, 300), road, x, 0.02, 0); r.receiveShadow = true; scene.add(r); scene.add(mesh(box(0.25, 0.06, 300), line, x, 0.03, 0)); scene.add(mesh(box(2, 0.12, 300), walk, x - 6, 0.06, 0)); scene.add(mesh(box(2, 0.12, 300), walk, x + 6, 0.06, 0)); }
-      for (const z of roadsZ) { const r = mesh(box(300, 0.05, 10), road, 0, 0.021, z); r.receiveShadow = true; scene.add(r); scene.add(mesh(box(300, 0.06, 0.25), line, 0, 0.031, z)); scene.add(mesh(box(300, 0.12, 2), walk, 0, 0.061, z - 6)); scene.add(mesh(box(300, 0.12, 2), walk, 0, 0.061, z + 6)); }
+      for (const x of roadsX) { const r = mesh(box(10, 0.05, 300), road, x, 0.02, 0); r.receiveShadow = true; scene.add(r); scene.add(mesh(box(2, 0.12, 300), walk, x - 6, 0.06, 0)); scene.add(mesh(box(2, 0.12, 300), walk, x + 6, 0.06, 0)); }
+      for (const z of roadsZ) { const r = mesh(box(300, 0.05, 10), road, 0, 0.021, z); r.receiveShadow = true; scene.add(r); scene.add(mesh(box(300, 0.12, 2), walk, 0, 0.061, z - 6)); scene.add(mesh(box(300, 0.12, 2), walk, 0, 0.061, z + 6)); }
       function building(name, x, z, w, d, h, color, roofColor, faceZ, desk) {
         const wallM = sm(color), t = 0.4, door = 3.2;
         const front = faceZ > 0 ? z + d / 2 : z - d / 2, back = faceZ > 0 ? z - d / 2 : z + d / 2;
@@ -6517,24 +6931,24 @@ const Game3D = (() => {
         const fl = mesh(box(w - 0.5, 0.1, d - 0.5), sm(0xe7e5e4, { roughness:0.6 }), x, 0.08, z); fl.receiveShadow = true; scene.add(fl);
         if (name) sign(name, x, h - 0.9, front + faceZ * 0.26, Math.min(w - 1, 9), 1.2, faceZ > 0 ? 0 : Math.PI, '#0f172a');
         for (let k = -1; k <= 1; k += 2) scene.add(mesh(box(2.4, 1.6, 0.05), sm(0x93c5fd, { metalness:0.5, roughness:0.15, emissive:0x1e3a8a, emissiveIntensity:0.15 }), x + k * (w / 2 - 3), 2.6, front + faceZ * 0.23));
-        const b = { name, x, z, w, d, front, faceZ }; BUILDINGS.push(b);
+        const b = { name, x, z, w, d, h, front, back, faceZ, wallM }; BUILDINGS.push(b);
         if (desk) { const dz = back + faceZ * 2.2; addBox(4, 1.1, 1.2, sm(0x92400e), x, 0.55, dz); spots.push({ x, z:dz + faceZ * 1.4, r:2.6, label:desk.label, f:desk.f, on:desk.on }); }
         return b;
       }
       const job = k => () => {
         const j = RP_JOBS[k];
         A.showDlg(`${j.icon} ${j.t}`, P.job === k ? `You already work as a ${j.t}.${j.pay ? ` Pay: $${j.pay} every minute.` : ''}` : `Work as a ${j.t}?${j.pay ? ` You'll get the uniform and $${j.pay} every minute you play.` : ' No pay: you make money by robbing places (and the cops will chase you).'}`,
-          [P.job === k ? { t:'Quit job', f:() => { P.job = 'none'; A.rebuildHero(); syncGun(); A.say('You quit your job.'); } } : { t:`Become a ${j.t}`, f:() => { P.job = k; A.rebuildHero(); if (j.gun) { gunOut = true; } syncGun(); A.banner(`${j.icon} You're a ${j.t}!`, j.pay ? `$${j.pay} every minute` : 'Rob the bank, jewelry store or gas station'); } }, { t:'Close', ghost:true }]);
+          [P.job === k ? { t:'Quit job', f:() => { P.job = 'none'; A.rebuildHero(); syncGun(); A.say('You quit your job.'); } } : { t:`Become a ${j.t}`, f:() => { P.job = k; A.rebuildHero(); if (j.gun) { gunOut = true; } syncGun(); A.banner(`${j.icon} You're a ${j.t}!`, j.pay ? `$${j.pay} every minute · J for job tasks` : 'Rob the bank, jewelry store or gas station'); cancelTask(true); if (hasTask()) setTimeout(() => { if (!RPX.task && P.job === k) startTask(); }, 3500); } }, { t:'Close', ghost:true }]);
       };
       const shop = (title, items) => () => A.showDlg(title, `You have <b>$${P.money}</b>.`, [...items.map(([t, price, fx]) => ({ t:price ? `${t} · $${price}` : t, off:P.money < price, f:() => { P.money -= price; fx(); } })), { t:'Close', ghost:true }]);
       const KINDS = {
         jobs:() => ({ label:`Get a job (${C.places[0][0]})`, f:() => A.showDlg('💼 Jobs', 'Pick a job. You get a uniform and pay every minute.', [...C.jobs.map(k => ({ t:`${RP_JOBS[k].icon} ${RP_JOBS[k].t}${RP_JOBS[k].pay ? ` · $${RP_JOBS[k].pay}/min` : ''}`, ghost:P.job !== k, f:job(k) })), { t:'Close', ghost:true }]) }),
         hospital:() => ({ label:'Hospital desk', f:() => A.showDlg('🏥 Hospital', 'Get patched up, or work here.', [{ t:'🩹 Check-up (free)', f:() => A.say('🩺 You\'re all good!') }, ...(JOBS.doctor ? [{ t:'🩺 Work as a doctor', f:job('doctor') }] : []), ...(JOBS.nurse ? [{ t:'💉 Work as a nurse', f:job('nurse') }] : []), { t:'Close', ghost:true }]) }),
-        cafe:() => ({ label:'Counter', f:shop('☕ Café', [['☕ Coffee', 3, () => A.say('☕ Delicious!')], ['🍩 Donut', 2, () => A.say('🍩 Yum!')], ['🍰 Cake', 6, () => A.say('🍰 Happy cake day!')], ['🍫 Hot cocoa', 3, () => A.say('🍫 So cosy.')], ...(JOBS.barista ? [['☕ Work here', 0, job('barista')]] : [])]) }),
-        restaurant:() => ({ label:'Restaurant', f:shop('🍝 Restaurant', [['🍝 Pasta', 9, () => A.say('🍝 Mamma mia!')], ['🍔 Burger', 7, () => A.say('🍔 Tasty!')], ['🍣 Sushi', 12, () => A.say('🍣 Fancy!')], ...(JOBS.chef ? [['👨‍🍳 Work as a chef', 0, job('chef')]] : [])]) }),
-        cafeteria:() => ({ label:'Lunch line', f:shop('🍕 Cafeteria', [['🍕 Pizza slice', 2, () => A.say('🍕 Lunch time!')], ['🥛 Milk', 1, () => A.say('🥛 Strong bones.')], ['🥗 Salad', 2, () => A.say('🥗 Healthy!')], ...(JOBS.chef ? [['👨‍🍳 Work as lunch chef', 0, job('chef')]] : []), ...(JOBS.janitor ? [['🧹 Work as janitor', 0, job('janitor')]] : [])]) }),
-        library:() => ({ label:'Library desk', f:() => A.showDlg('📚 Library', 'Quiet please! Borrow a book or study.', [{ t:'📖 Read a book', f:() => A.say('📖 You read a chapter. Smart!') }, { t:'✏️ Study for a test', f:() => A.say('✏️ +10 brain power') }, ...(JOBS.student ? [{ t:'🎒 Enroll as a student', f:job('student') }] : []), { t:'Close', ghost:true }]) }),
-        market:() => ({ label:'Shop counter', f:shop('🛒 Shop', [['🍎 Apple', 1, () => A.say('🍎 Crunchy.')], ['🍕 Pizza', 8, () => A.say('🍕 Pizza party!')], ['🎈 Balloon', 3, () => A.say('🎈 Wheee!')], ['🐶 Adopt a puppy', 120, () => { P.pets++; A.say('🐶 You adopted a puppy!'); }], ...(JOBS.cashier ? [['🛒 Work here', 0, job('cashier')]] : [])]) }),
+        cafe:() => ({ label:'Counter', f:shop('☕ Café', [['☕ Coffee', 3, () => give('coffee')], ['🍩 Donut', 2, () => give('donut')], ['🍰 Cake', 6, () => give('cake')], ['🍫 Hot cocoa', 3, () => give('cocoa')], ['🍦 Ice cream', 3, () => give('icecream')], ...(JOBS.barista ? [['☕ Work here', 0, job('barista')]] : [])]) }),
+        restaurant:() => ({ label:'Restaurant', f:shop('🍝 Restaurant', [['🍝 Pasta', 9, () => give('pasta')], ['🍔 Burger', 7, () => give('burger')], ['🍕 Pizza', 8, () => give('pizza')], ['🍣 Sushi', 12, () => give('sushi')], ...(JOBS.chef ? [['👨‍🍳 Work as a chef', 0, job('chef')]] : [])]) }),
+        cafeteria:() => ({ label:'Lunch line', f:shop('🍕 Cafeteria', [['🍕 Pizza slice', 2, () => give('pizza')], ['🥛 Milk', 1, () => give('milk')], ['🥗 Salad', 2, () => give('salad')], ...(JOBS.chef ? [['👨‍🍳 Work as lunch chef', 0, job('chef')]] : []), ...(JOBS.janitor ? [['🧹 Work as janitor', 0, job('janitor')]] : [])]) }),
+        library:() => ({ label:'Library desk', f:() => A.showDlg('📚 Library', 'Quiet please! Borrow a book or study.', [{ t:'📖 Borrow a book', f:() => give('book') }, { t:'✏️ Study for a test', f:() => A.say('✏️ +10 brain power') }, ...(JOBS.student ? [{ t:'🎒 Enroll as a student', f:job('student') }] : []), { t:'Close', ghost:true }]) }),
+        market:() => ({ label:'Shop counter', f:shop('🛒 Shop', [['🍎 Apple', 1, () => give('apple')], ['🍕 Pizza', 8, () => give('pizza')], ['🛹 Skateboard', 40, () => give('skateboard')], ['💐 Flowers', 6, () => give('flowers')], ['🎸 Guitar', 35, () => give('guitar')], ['☂️ Umbrella', 8, () => give('umbrella')], ['📷 Camera', 25, () => give('camera')], ['🔦 Flashlight', 10, () => give('flashlight')], ['🏀 Basketball', 12, () => give('basketball')], ['📖 Book', 5, () => give('book')], ['🎈 Balloon', 3, () => give('balloon')], ['🐶 Adopt a puppy', 120, () => { P.pets++; P.petOut = true; syncPet(); A.say('🐶 You adopted a puppy! It follows you around.'); }], ['🛋️ Furniture shop', 0, () => decorMenu()], ...(JOBS.cashier ? [['🛒 Work here', 0, job('cashier')]] : [])]) }),
         bank:() => ({ label:'Bank teller', f:() => A.showDlg('🏦 Bank', `Balance: <b>$${P.money}</b><br>Earned from jobs: <b>$${P.earned}</b>`, [{ t:'Close', ghost:true }]) }),
         dealer:() => ({ label:C.snow ? 'Snowmobile & car dealer' : 'Car dealer', f:() => A.showDlg('🚗 Vehicles', 'Pick a colour. Your car is free. Emergency cars need the job.', [...Object.keys(CARS).map(k => ({ t:`${k[0].toUpperCase() + k.slice(1)}${['police', 'fire', 'ambulance'].includes(k) ? ' 🚨' : ''}`, ghost:P.car !== k, off:(k === 'police' && !isCop()) || (k === 'fire' && P.job !== 'fire') || (k === 'ambulance' && P.job !== 'doctor'), f:() => { P.car = k; spawnCar(true); } })), { t:'Close', ghost:true }]) }),
         jail:() => ({ label:'Jail desk', f:() => A.showDlg('🔒 Jail', isCop() ? `You've made <b>${P.arrests}</b> arrests. Press E next to a ⭐ wanted player to arrest them.` : 'Robbers who get arrested spend 45 seconds in the cell.', [{ t:'Close', ghost:true }]) }),
@@ -6544,7 +6958,8 @@ const Game3D = (() => {
         if (kind.startsWith('job:')) desk = { label:`${RP_JOBS[kind.slice(4)].icon} Work as a ${RP_JOBS[kind.slice(4)].t}`, f:job(kind.slice(4)) };
         else if (kind.startsWith('rob:')) desk = null;
         else desk = KINDS[kind] && KINDS[kind]();
-        const b = building(name, x, z, w, d, h, col, roof, fz, desk);
+        const b = building(name, x, z, w, d, h, col, roof, fz, desk); b.kind = kind;
+        furnish(b, kind, name);
         if (kind === 'dealer') DEALER = b;
         if (kind === 'jail') { jail = b; const cz = b.z; for (let k = -3; k <= 3; k += 1) addBox(0.12, 3, 0.12, sm(0x111827, { metalness:0.8 }), b.x + k, 1.5, cz + 3 * fz, false); }
         if (kind.startsWith('rob:')) {
@@ -6571,17 +6986,18 @@ const Game3D = (() => {
       const houseCols = [0xfef3c7, 0xdbeafe, 0xfce7f3, 0xdcfce7, 0xe0e7ff, 0xffedd5, 0xf5f5f4, 0xfae8ff, 0xccfbf1, 0xfee2e2];
       const hp = [[-90, 90], [-110, 60], [-110, 110], [90, 90], [110, 60], [110, 110], [110, -60], [-110, -60], [0, 110], [-30, -90], [30, -90], [-120, 0]].filter(([x, z]) => !C.places.some(p => Math.abs(p[1] - x) < 16 && Math.abs(p[2] - z) < 16) && !(C.beach && z > 100));
       hp.forEach(([hx2, hz], i) => {
-        const fz = hz > 0 ? -1 : 1; building('', hx2, hz, 10, 9, 4.5, C.snow ? 0x7c2d12 : houseCols[i % houseCols.length], 0x7f1d1d, fz);
+        const fz = hz > 0 ? -1 : 1, hcol = C.snow ? 0x7c2d12 : houseCols[i % houseCols.length], hb = building('', hx2, hz, 10, 9, 4.5, hcol, 0x7f1d1d, fz);
         const roof = mesh(new T.ConeGeometry(7.6, 3, 4), sm(C.snow ? 0xf8fafc : 0x7f1d1d), hx2, 6.2, hz); roof.rotation.y = Math.PI / 4; scene.add(roof);
         const bedZ = hz - fz * 2.8; addBox(2, 0.6, 3, sm(0x1d4ed8), hx2 + 3, 0.3, bedZ); addBox(3, 0.8, 1, sm(0x78350f), hx2 - 2.5, 0.4, bedZ);
-        const h = { n:i + 1, x:hx2, z:hz, owner:null, sign:sign(`House ${i + 1} · FREE`, hx2, 1.4, hz + fz * 6.2, 3.6, 0.7, fz > 0 ? 0 : Math.PI, '#7f1d1d') };
+        const h = { n:i + 1, x:hx2, z:hz, b:hb, baseCol:hcol, door:{ x:hx2, z:hz + fz * 6.6 }, owner:null, sign:sign(`House ${i + 1} · FREE`, hx2, 1.4, hz + fz * 6.2, 3.6, 0.7, fz > 0 ? 0 : Math.PI, '#7f1d1d') };
         houses.push(h);
         spots.push({ x:hx2, z:hz + fz * 6.6, r:2.2, label:() => P.house === i ? 'Your house (sell it?)' : h.owner ? `${h.owner}'s house` : `Claim House ${i + 1} (free)`, f:() => {
-          if (P.house === i) return A.showDlg('🏠 Your house', 'Sell this house? You can claim another one.', [{ t:'Sell house', f:() => { P.house = null; A.say('You sold your house.'); } }, { t:'Keep it', ghost:true }]);
-          if (h.owner) return A.say(`🔒 ${h.owner} lives here. Knock knock!`);
-          P.house = i; A.banner('🏠 Home sweet home!', `House ${i + 1} is yours`);
+          if (P.house === i) return A.showDlg('🏠 Your house', 'Sell this house? You can claim another one.', [{ t:'Sell house', f:() => { clearDecor(h); P.house = null; A.say('You sold your house.'); } }, { t:'Keep it', ghost:true }]);
+          if (h.owner) { syncSend({ k:'knock', to:h.owner }); return A.say(`🚪 You knocked on ${h.owner}'s door.`); }
+          P.house = i; myDecor(); sendDecor(); A.banner('🏠 Home sweet home!', `House ${i + 1} is yours · go inside and press E at the middle to decorate`);
         } });
         spots.push({ x:hx2 + 3, z:bedZ + fz * 2, r:1.8, label:'Sleep in bed (skip to morning)', on:() => P.house === i, f:() => { tod = 0.27; A.say('😴 You slept until morning.'); } });
+        spots.push({ x:hx2 - 1, z:hz + fz * 1.5, r:1.6, label:'🛋️ Decorate your house', on:() => P.house === i, f:() => decorMenu() });
       });
       for (const x of roadsX) for (let z = -140; z <= 140; z += 28) { addBox(0.25, 4, 0.25, sm(0x1f2937), x + 7.4, 2, z, true, false); const bulb = mesh(new T.SphereGeometry(0.35, 10, 8), sm(0xfef9c3, { emissive:0xfef08a, emissiveIntensity:0 }), x + 7.4, 4.1, z); scene.add(bulb); lamps.push(bulb); }
       const trunk = sm(0x6b4423), leaf = sm(C.trees);
@@ -6589,10 +7005,12 @@ const Game3D = (() => {
       NPC_PATH = []; for (const x of roadsX) for (const z of [-100, -45, 15, 45, 100]) NPC_PATH.push([x + 6, z]); for (const z of roadsZ) for (const x of [-100, -45, 15, 45, 100]) NPC_PATH.push([x, z + 6]);
       const names = ['Mia', 'Leo', 'Ava', 'Noah', 'Zoe', 'Eli', 'Ruby', 'Max'], shirts = [0xf472b6, 0x60a5fa, 0xfbbf24, 0x34d399, 0xa78bfa, 0xf87171, 0x2dd4bf, 0xfb923c];
       const roles = C.cops ? ['Officer', 'Citizen', 'Citizen', 'Officer', 'Shopper', 'Citizen', 'Officer', 'Citizen'] : C.places[0][0] === 'MAIN HALL' ? ['Student', 'Student', 'Teacher', 'Student', 'Student', 'Coach', 'Student', 'Student'] : ['Townsperson', 'Townsperson', 'Jogger', 'Townsperson', 'Shopper', 'Townsperson', 'Tourist', 'Townsperson'];
-      for (let i = 0; i < (A.LOW ? 4 : 8); i++) { const p = NPC_PATH[(i * 5) % NPC_PATH.length], h = humanoid({ skin:[0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69][i % 4], shirt:roles[i] === 'Officer' ? 0x1e3a8a : shirts[i], pants:0x1f2937, hair:[0x111827, 0x7c2d12, 0xfbbf24][i % 3], hairStyle:['short', 'long', 'bun'][i % 3], hat:roles[i] === 'Officer' ? 'cap' : null }); scene.add(h.g); npcs.push({ h, name:names[i], role:roles[i], x:p[0], z:p[1], tx:p[0], tz:p[1], f:0, walk:0 }); }
+      const names2 = [...names, 'Ivy', 'Kai', 'Luna', 'Omar', 'Rosa', 'Theo', 'Nina', 'Jay'];
+      for (let i = 0; i < (A.LOW ? 6 : 16); i++) { const ro = roles[i % roles.length], p = NPC_PATH[(i * 5) % NPC_PATH.length], h = humanoid({ skin:[0xf1c27d, 0xc68642, 0x8d5524, 0xe0ac69][i % 4], shirt:ro === 'Officer' ? 0x1e3a8a : shirts[i % shirts.length], pants:[0x1f2937, 0x1e3a8a, 0x78350f][i % 3], hair:[0x111827, 0x7c2d12, 0xfbbf24][i % 3], hairStyle:['short', 'long', 'bun'][i % 3], hat:ro === 'Officer' ? 'cap' : null }); scene.add(h.g); npcs.push({ h, name:names2[i % names2.length], role:ro, x:p[0], z:p[1], tx:p[0], tz:p[1], f:0, walk:0 }); }
+      rpPlus();
       if (C.snow) { const flakes = new T.BufferGeometry(), n = A.LOW ? 600 : 1500, arr = new Float32Array(n * 3); for (let i = 0; i < n; i++) { arr[i * 3] = (Math.random() - 0.5) * 120; arr[i * 3 + 1] = Math.random() * 40; arr[i * 3 + 2] = (Math.random() - 0.5) * 120; } flakes.setAttribute('position', new T.BufferAttribute(arr, 3)); const pts = new T.Points(flakes, new T.PointsMaterial({ color:0xffffff, size:0.25 })); scene.add(pts); W._snow = pts; }
     }
-    const baseUpdate = W.update; W.update = (dt, clock, busy) => { baseUpdate(dt, clock, busy); if (W._snow) { W._snow.position.set(A.pl.x, 0, A.pl.z); const a = W._snow.geometry.attributes.position; for (let i = 1; i < a.array.length; i += 3) { a.array[i] -= dt * 3; if (a.array[i] < 0) a.array[i] = 40; } a.needsUpdate = true; } };
+    const baseUpdate = W.update; W.update = (dt, clock, busy) => { baseUpdate(dt, clock, busy); rpxUpdate(dt); if (W._snow) { W._snow.position.set(A.pl.x, 0, A.pl.z); const a = W._snow.geometry.attributes.position; for (let i = 1; i < a.array.length; i += 3) { a.array[i] -= dt * 3; if (a.array[i] < 0) a.array[i] = 40; } a.needsUpdate = true; } };
     return W;
   }
 
@@ -7980,7 +8398,7 @@ const { AV_OPTS, AV_DEFAULT } = GVCore;
 /* The official GameVault account has its own one-of-a-kind look: a flat, blocky hero with the
    GameVault logo on the chest and on a royal cape, plus a gold crown. Nobody else can pick it. */
 const GV_LOGO_URI = 'data:image/png;base64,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';
-const SPECIAL_ACCOUNTS = { gamevault:'gv', ethanh2905:'ethan' };
+const SPECIAL_ACCOUNTS = { gamevault:'gv', ethanh2905:'ethan', ellis:'ellis' };
 const specialOf = n => (n && SPECIAL_ACCOUNTS[String(n).trim().toLowerCase()]) || null;
 const isGVAccount = n => !!specialOf(n);
 const GV_AVATARS = {
@@ -7988,6 +8406,8 @@ const GV_AVATARS = {
   gv:    { special:'gv',    skin:'#f2c94c', hair:'short', hairColor:'#111827', eyes:'#111827', shirt:'#7c3aed', pants:'#1e1b4b', boots:'#0b0b12', cape:'#4c1d95', hat:'crown' },
   // EthanH2905: cyan and black, diamond crown and shades
   ethan: { special:'ethan', skin:'#f2c94c', hair:'short', hairColor:'#3b2417', eyes:'#111827', shirt:'#0891b2', pants:'#111827', boots:'#0b0b12', cape:'#0f172a', hat:'crown' },
+  // ELLIS: royal blue and gold, gold crown with a blue gem, and shades
+  ellis: { special:'ellis', skin:'#f2c94c', hair:'short', hairColor:'#1c1917', eyes:'#111827', shirt:'#1d4ed8', pants:'#172554', boots:'#0b0b12', cape:'#1e3a8a', hat:'crown' },
 };
 const GV_THEME = {
   gv:    { shirt:'#7c3aed', dark:'#5b21b6', pants:'#1e1b4b', hair:'#111827', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#a78bfa', ring:'#fbbf24', bg1:'#2e1065', bg2:'#0e7490', shades:true, glint:'#c4b5fd' },
@@ -7996,6 +8416,7 @@ const GV_THEME = {
   trainee: { trim:'#8b5cf6', crown:'#cbd5e1', gem:'#8b5cf6', glint:'#c4b5fd', shades:false },
   casual:  { trim:'#64748b', crown:'#cbd5e1', gem:'#64748b', glint:'#e2e8f0', shades:false },
   ethan: { shirt:'#0891b2', dark:'#0f172a', pants:'#111827', hair:'#3b2417', trim:'#22d3ee', crown:'#e0f2fe', crownEdge:'#38bdf8', gem:'#22d3ee', ring:'#22d3ee', bg1:'#0f172a', bg2:'#0891b2', shades:true, glint:'#67e8f9' },
+  ellis: { shirt:'#1d4ed8', dark:'#1e3a8a', pants:'#172554', hair:'#1c1917', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#3b82f6', ring:'#fbbf24', bg1:'#172554', bg2:'#b45309', shades:true, glint:'#fde68a' },
 };
 let gvSvgN = 0;
 function gvAvatarSVG(size, full, kind = 'gv') {
@@ -8083,7 +8504,7 @@ function renderAvatarEditor() {
     return `<button class="av-opt ${on ? 'on' : ''}" style="background:${v}" title="${v}" aria-label="${AV_LABELS[k]} ${v}" onclick="avSet('${k}','${v}')"></button>`;
   };
   $('avPreview').innerHTML = avatarSVG(isGVAccount(S.user) ? avatarOf(S.user) : applyUniform(Object.assign({}, avDraft), S.user), 120, true);
-  if (isGVAccount(S.user)) { $('avOptions').innerHTML = '<div class="av-row"><div class="av-lab">👑 Official ' + (specialOf(S.user) === 'ethan' ? 'EthanH2905' : 'GameVault') + ' look</div><div style="font-size:13px;color:var(--muted);line-height:1.5">This account has its own one-of-a-kind avatar: a blocky hero with the GameVault logo on the chest and cape, and a crown. It shows everywhere: chat, profiles and every 3D world.</div></div>'; return; }
+  if (isGVAccount(S.user)) { $('avOptions').innerHTML = '<div class="av-row"><div class="av-lab">👑 Official ' + ({ ethan:'EthanH2905', ellis:'ELLIS' }[specialOf(S.user)] || 'GameVault') + ' look</div><div style="font-size:13px;color:var(--muted);line-height:1.5">This account has its own one-of-a-kind avatar: a blocky hero with the GameVault logo on the chest and cape, and a crown. It shows everywhere: chat, profiles and every 3D world.</div></div>'; return; }
   const uni = canWearUniform(S.user) ? `<div class="av-row"><div class="av-lab">🛡️ Staff uniform <span style="font-weight:400;color:var(--muted)">(Helper+ only)</span></div><div class="av-sw"><button class="av-opt txt ${avDraft.uniform ? 'on' : ''}" onclick="avSet('uniform', true)">Wear it</button><button class="av-opt txt ${avDraft.uniform ? '' : 'on'}" onclick="avSet('uniform', false)">Off</button></div><div style="font-size:12px;color:var(--muted);margin-top:4px">Navy uniform with your rank colour on the badge, collar and armband. It replaces your tunic, trousers and boots while it's on.</div></div>` : '';
   $('avOptions').innerHTML = uni + Object.keys(AV_OPTS).map(k => `<div class="av-row"><div class="av-lab">${AV_LABELS[k]}</div><div class="av-sw">${AV_OPTS[k].map(v => sw(k, v)).join('')}</div></div>`).join('');
 }
@@ -8463,7 +8884,7 @@ function renderProfile() {
   const reviews = S.reviews.filter(r => key(r.user) === key(a.name) && r.status === 'published').sort((x, y) => y.at - x.at);
   const best = Object.entries(a.best || {}).sort((x, y) => y[1] - x[1]).slice(0, 5), on = S.online.find(o => key(o.name) === key(a.name));
   $('profileBody').innerHTML = `<div class="pf-top"><div class="pf-av">${avatarSVG(avatarOf(a.name), 70, true)}</div>
-      <div><div class="pf-name">${esc(a.name)} ${rankBadge(a.rank)}${statusChip(a.name, true)}${dutyChip(a.name)}${a.locked ? ' <span title="Protected Owner account">🔐</span>' : ''}</div>
+      <div><div class="pf-name">${esc(a.name)} ${rankBadge(a.rank)}${statusChip(a.name, true)}${dutyChip(a.name)}${a.verified ? ' <span class="vf-chip" title="Linked to Discord">✅ Verified</span>' : ''}${a.locked ? ' <span title="Protected Owner account">🔐</span>' : ''}</div>
       <div class="pf-sub">${on ? `<b style="color:#22c55e">● Online</b>${on.where && byId[on.where] ? ` · playing ${esc(byId[on.where].title)}` : ''} · ` : ''}Joined ${fmtDate(a.created)} · ${a.games} games</div>
       ${a.status !== 'active' ? '<div class="pc-warn">🚫 Banned</div>' : ''}
       <div class="pf-acts">${S.me && key(S.me.name) !== key(a.name) ? `<button class="btn-ghost" onclick="closeAll();chatMention('${esc(a.name)}')">💬 Mention in chat</button>` : ''}${isStaff() && key(a.name) !== key(S.user || '') ? `<button class="btn-ghost" onclick="closeAll();userSel='${esc(a.name)}';openMod('users')">🛡️ Moderate</button>` : ''}${S.me && key(S.me.name) === key(a.name) ? `<button class="btn-primary" onclick="openAvatar()">🎨 Edit avatar</button>` : ''}</div></div></div>
@@ -8474,6 +8895,47 @@ function renderProfile() {
 }
 
 /* ── password change ── */
+/* ── Discord verification: link your website account to Discord ── */
+function openVerify() {
+  if (!S.me) { pendingAfterAuth = () => openVerify(); return openAuth('signin', 'Sign in to link your Discord account.'); }
+  closeAll(true); rememberFocus();
+  renderVerify(); $('verifyModal').classList.add('open'); $('scrim').classList.add('open');
+}
+function renderVerify() {
+  const box = $('vfBody'); if (!box || !S.me) return;
+  const me = S.me, v = me.verify, cmd = `/verify username:${me.name}`;
+  const mins = v ? Math.max(1, Math.ceil((v.exp - Date.now()) / 60000)) : 0;
+  box.innerHTML = `
+    ${me.discordTag ? `<div class="vf-status ok">✅ <div><b>Verified.</b> This account is linked to Discord <b>${esc(me.discordTag)}</b>.<br><small style="color:var(--muted)">Your rank, training and duty status sync between the website and Discord.</small></div></div>`
+      : `<div class="vf-status">⚪ <div><b>Not verified yet.</b> Link your Discord so your rank, training and duty status sync.</div></div>`}
+    ${v ? `<div class="vf-code"><small>Your verification code${v.tag ? ` · requested by <b>${esc(v.tag)}</b>` : ''}</small><span class="vf-big" id="vfCode">${esc(v.code)}</span><small>Type it in Discord within ${mins} min. Only use it if the request was you.</small>
+        <div class="vf-row" style="justify-content:center"><button class="btn-primary" onclick="copyVerify()">📋 Copy code</button><button class="btn-ghost" onclick="cancelVerify()">🛑 That wasn't me</button></div></div>` : ''}
+    <ol class="vf-steps">
+      <li>Join the GameVault Discord server.</li>
+      <li>In any channel, type <code>${esc(cmd)}</code> <button class="clear-link" onclick="copyText('${esc(cmd)}')">copy</button></li>
+      <li>A <b>6-digit code</b> appears right here (and in your 🔔 notifications).</li>
+      <li>In Discord, type <code>/verify username:${esc(me.name)} code:123456</code> with your code.</li>
+    </ol>
+    <small style="color:var(--muted)">The code expires after 10 minutes, and 5 wrong tries cancels it. Staff will <b>never</b> ask for your password.</small>
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px">Got a code from <code>/link</code> in Discord instead?</summary>
+      <div class="vf-row"><input class="input" id="vfLink" inputmode="numeric" maxlength="6" placeholder="6-digit /link code"><button class="btn-primary" onclick="linkFromSite()">Link</button></div></details>
+    ${me.discordTag ? `<button class="btn-ghost btn-block" style="margin-top:14px" onclick="unlinkDiscordSite()">Unlink Discord</button>` : ''}
+    <div class="form-error" id="vfErr" role="alert"></div>`;
+}
+function copyText(t) { try { navigator.clipboard.writeText(t); toast('📋', 'Copied!'); } catch (_) { toast('📋', t); } }
+function copyVerify() { const v = S.me && S.me.verify; if (v) copyText(v.code); }
+async function cancelVerify() { const r = await act('verifyCancel', {}); if (r && r.err) $('vfErr').textContent = r.err; else toast('🛑', 'Verification request cancelled.'); renderVerify(); }
+async function linkFromSite() { const r = await act('linkDiscord', { code:$('vfLink').value }); if (r && r.err) { $('vfErr').textContent = r.err; return; } toast('🔗', r.msg || 'Linked!'); renderVerify(); }
+async function unlinkDiscordSite() { const r = await act('unlinkDiscord', {}); if (r && r.err) { $('vfErr').textContent = r.err; return; } toast('🔗', 'Unlinked from Discord.'); renderVerify(); }
+let vfSeen = null;
+function watchVerify() {   // pop up as soon as a code arrives
+  const v = S.me && S.me.verify; if (!v) { vfSeen = null; return; }
+  if (vfSeen === v.code) return; vfSeen = v.code;
+  if ($('verifyModal').classList.contains('open')) return renderVerify();
+  if (typeof Game3D !== 'undefined' && Game3D.running) return toast('🔐', `Discord code: ${v.code} · open your account menu to see it`);
+  openVerify();
+}
+
 function openPassword(forced) {
   if (!S.me) return openAuth('signin');
   closeAll(true); rememberFocus();
@@ -8492,7 +8954,6 @@ async function savePassword() {
 
 /* ══ START ══ */
 function bootUI() {
-  $('year').textContent = new Date().getFullYear();
   refreshAll(); startHero(); openFromHash();
   $('loadingVeil').classList.add('gone');
 }
