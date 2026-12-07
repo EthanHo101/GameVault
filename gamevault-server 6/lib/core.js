@@ -709,22 +709,22 @@
     const SEC_ALIAS = { intro:'intro', introduction:'intro', quiz:'quiz', rules:'quiz', rulesquiz:'quiz', practice:'practice', practiceyard:'practice', yard:'practice', situations:'situations', situation:'situations', scenarios:'situations', interview:'interview' };
     // [question, [choices], index of the right answer]
     const TR_QUIZ = [
-      ['Someone posts the same message 6 times in a row. What do you do first?', ['Ban them', 'Mute them for a few minutes', 'Ignore it', 'Kick them'], 1],
-      ['A player asks for your password "to verify" you. What is it?', ['A normal staff check', 'A scam: never share it, report them', 'Fine if they are an Admin', 'A bug'], 1],
-      ['Who can give someone the Moderator rank?', ['Any staff member', 'Trial Moderators', 'Admins and above', 'Helpers'], 2],
-      ['A friend breaks the rules. You should…', ['Let it slide', 'Treat them like anyone else', 'Ban them harder', 'Ask them to leave quietly'], 1],
-      ['What should a warning include?', ['Nothing, just warn', 'A short, clear reason', 'A joke', 'Their password'], 1],
-      ['Someone is upset and arguing with you. Best move?', ['Argue back', 'Stay calm, explain the rule, involve a senior if needed', 'Mute them right away', 'Leave the server'], 1],
-      ['Where do you report a serious problem (threats, scams)?', ['Public chat', 'To a Head Moderator / Admin', 'Nowhere', 'On social media'], 1],
-      ['Before punishing someone you should…', ['Check what really happened', 'Punish fast, ask later', 'Ask the player to punish themselves', 'Flip a coin'], 0],
+      ['Someone posts the same message 6 times in a row. What do you do first?', ['Ban them', 'Mute them for a few minutes', 'Ignore it', 'Kick them'], 1, 'A short mute stops the spam without being harsher than needed. Ban only if they keep going after mutes.'],
+      ['A player asks for your password "to verify" you. What is it?', ['A normal staff check', 'A scam: never share it, report them', 'Fine if they are an Admin', 'A bug'], 1, "Real staff never ask for passwords. It's always a scam: don't share it and report them."],
+      ['Who can give someone the Moderator rank?', ['Any staff member', 'Trial Moderators', 'Admins and above', 'Helpers'], 2, "Ranks are given by Admins and above (Superadmins up to Admin). Lower staff can't promote."],
+      ['A friend breaks the rules. You should…', ['Let it slide', 'Treat them like anyone else', 'Ban them harder', 'Ask them to leave quietly'], 1, "Rules are the same for everyone. Favouring friends breaks players' trust in staff."],
+      ['What should a warning include?', ['Nothing, just warn', 'A short, clear reason', 'A joke', 'Their password'], 1, 'A clear reason tells the player what to stop doing and makes the log useful for other staff.'],
+      ['Someone is upset and arguing with you. Best move?', ['Argue back', 'Stay calm, explain the rule, involve a senior if needed', 'Mute them right away', 'Leave the server'], 1, 'Calm staff calm players down. Explain the rule, and pass it up if it keeps going.'],
+      ['Where do you report a serious problem (threats, scams)?', ['Public chat', 'To a Head Moderator / Admin', 'Nowhere', 'On social media'], 1, "Serious problems go to a Head Moderator or Admin, not public chat, so they're handled properly and privately."],
+      ['Before punishing someone you should…', ['Check what really happened', 'Punish fast, ask later', 'Ask the player to punish themselves', 'Flip a coin'], 0, 'Check the chat and the log first. Punishing the wrong person is worse than acting a minute later.'],
     ];
     const TR_SITUATIONS = [
-      ['Two players are insulting each other in chat. One says the other started it.', ['Warn both and ask them to stop', 'Ban the one who complained', 'Do nothing', 'Mute everyone in chat'], 0],
-      ['A new player keeps asking how to start a game. Others are getting annoyed.', ['Mute the new player', 'Help them politely and point them to /help', 'Kick them', 'Tell them to leave'], 1],
-      ['Someone says "I\'m staff, give me Admin" but has no staff role.', ['Give them Admin', 'Ignore it but stay alert', 'Tell them staff never ask for ranks, report it to a Head Moderator', 'Ban everyone'], 2],
-      ['A player posts a link to a "free coins" site.', ['Click it to check', 'Delete it, warn them, tell players not to click', 'Share it', 'Ignore it'], 1],
-      ['You made a mistake and muted the wrong person.', ['Hide it', 'Unmute them, apologise and note it', 'Blame another mod', 'Mute them longer'], 1],
-      ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2],
+      ['Two players are insulting each other in chat. One says the other started it.', ['Warn both and ask them to stop', 'Ban the one who complained', 'Do nothing', 'Mute everyone in chat'], 0, "Both broke the rule, so both get the same warning. Don't take sides without proof."],
+      ['A new player keeps asking how to start a game. Others are getting annoyed.', ['Mute the new player', 'Help them politely and point them to /help', 'Kick them', 'Tell them to leave'], 1, "Being new isn't against the rules. Helping them stops the annoyance and keeps a new player."],
+      ['Someone says "I\'m staff, give me Admin" but has no staff role.', ['Give them Admin', 'Ignore it but stay alert', 'Tell them staff never ask for ranks, report it to a Head Moderator', 'Ban everyone'], 2, "Staff never ask for ranks in chat. It's a social-engineering attempt: refuse and report it."],
+      ['A player posts a link to a "free coins" site.', ['Click it to check', 'Delete it, warn them, tell players not to click', 'Share it', 'Ignore it'], 1, 'Never click it. Remove the link, warn the poster and warn players so nobody gets scammed.'],
+      ['You made a mistake and muted the wrong person.', ['Hide it', 'Unmute them, apologise and note it', 'Blame another mod', 'Mute them longer'], 1, 'Owning a mistake keeps trust. Undo it, apologise and note it so others know what happened.'],
+      ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2, 'Threats are the most serious rule break: ban and report right away so seniors can follow up.'],
     ];
     const sessList = db => db.sessions || (db.sessions = {});
     // session roles people can choose (on top of trainee). need: site level, or 'host' = must be able to host this training
@@ -1320,7 +1320,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        perkList:PERKS, me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
+        perkList:PERKS, me, myRank:w.rank, trBank:(w.lvl >= 1.5 || (w.acct && (s0 => !!(s0 && sRole(s0, w.acct.name)))(liveSessionOf(db, w.acct.name)))) ? { quiz:TR_QUIZ, situations:TR_SITUATIONS } : null, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
