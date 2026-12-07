@@ -13,7 +13,7 @@
     trialmod:   { lvl:0.6, label:'Trial Moderator', short:'TRIAL', color:'#22d3ee', bg:'#0c2a33', border:'#0e7490', desc:'Report queue, warn, mute (up to 1 hour), delete chat messages' },
     mod:        { lvl:1, label:'Moderator',  short:'MOD',      color:'#60a5fa', bg:'#1e3a5f', border:'#1d4ed8', desc:'Queue, chat moderation, warn / unwarn, mute, kick, ban' },
     headmod:    { lvl:1.5, label:'Head Moderator', short:'HEAD MOD', color:'#818cf8', bg:'#1e1b4b', border:'#4338ca', desc:'Everything a Moderator can do, plus hosting Trials and Ride Alongs' },
-    admin:      { lvl:2, label:'Admin',      short:'ADMIN',    color:'#f87171', bg:'#3b1515', border:'#b91c1c', desc:'Unban, permanent bans, settings, announcements, gifts' },
+    admin:      { lvl:2, label:'Admin',      short:'ADMIN',    color:'#f87171', bg:'#3b1515', border:'#b91c1c', desc:'Unban, permanent bans, settings, announcements, gift perks' },
     superadmin: { lvl:3, label:'Superadmin', short:'SUPER',    color:'#fbbf24', bg:'#3b2a07', border:'#b45309', desc:'Lockdown, give ranks up to Admin' },
     coowner:    { lvl:4, label:'Co-Owner',   short:'CO-OWNER', color:'#e879f9', bg:'#3b0d3f', border:'#a21caf', desc:'Give ranks up to Superadmin, manage staff' },
     owner:      { lvl:5, label:'Owner',      short:'OWNER',    color:'#a78bfa', bg:'#2d1b69', border:'#6d28d9', desc:'Everything, incl. Co-Owners, access codes and data (account only, no code)' },
@@ -63,7 +63,7 @@
     { n:'mod',      lvl:0.6, a:'',                          d:'Open the moderation panel' },
     { n:'unban',    lvl:2, a:'<name>',                    d:'Lift a ban' },
     { n:'announce', lvl:2, a:'<message>',                 d:'Post a quick announcement' },
-    { n:'gift',     lvl:2, a:'<name> <game>',             d:'Add a game to someone’s library' },
+    { n:'gift',     lvl:2, a:'<name> <perk> [days]',      d:'Gift a perk: vip, gold, rainbow, sparkle, noslow, allgames (days optional, default forever)' },
     { n:'duty',     lvl:0.3, a:'',                          d:'Start or end your staff shift (shows 🟢 On duty on the site and on Discord)' },
     { n:'tp',       lvl:0.3, a:'<name>',                    d:'Teleport to a player in your game (staff, on duty only)' },
     { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
@@ -88,6 +88,14 @@
   const NAME_RE = /^[A-Za-z0-9_\-]{3,20}$/;
   const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|gg|io|xyz|ru|ly)\b)/i;
   const REASON_LABEL = { abuse:'Abuse', spam:'Spam', review:'Spoilers / off-topic', fraud:'Fraud' };
+  const PERKS = {
+    vip:      { icon:'💎', label:'VIP',            desc:'A 💎 VIP tag next to their name in chat and on their profile' },
+    gold:     { icon:'🌟', label:'Gold name',      desc:'Their name shows in gold in chat' },
+    rainbow:  { icon:'🌈', label:'Rainbow name',   desc:'Their name shows in rainbow colours in chat' },
+    sparkle:  { icon:'✨', label:'Sparkle messages', desc:'Their chat messages get a sparkly border' },
+    noslow:   { icon:'⚡', label:'Skip slow mode', desc:'Slow mode doesn’t apply to them' },
+    allgames: { icon:'🎮', label:'Every game',     desc:'Every game is added to their library' },
+  };
   const TICKET_CATS = { account:'🔐 Account & sign-in', bug:'🐞 Bug or problem', player:'🚩 Report a player', appeal:'⚖️ Ban or mute appeal', idea:'💡 Idea or feedback', other:'❓ Something else' };
   const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,24}$/;
   const cleanEmail = e => String(e || '').trim().toLowerCase().slice(0, 254);
@@ -135,6 +143,8 @@
       return { acct, name:acct ? acct.name : null, rank, lvl:lvlOf(rank), label:acct ? acct.name : RANKS[rank].label };
     }
     const can = (w, p) => w.lvl >= PERMS[p];
+    const hasPerk = (a, p) => !!(a && a.perks && a.perks[p] && (a.perks[p] === 1 || a.perks[p] > now()));
+    const perksOf = a => Object.keys(PERKS).filter(p => hasPerk(a, p));
     const rankOf = (db, name) => { const a = db.accounts[key(name)]; return a && RANKS[a.rank] ? a.rank : 'member'; };
     const isMuted = a => !!a && (a.mutedUntil || 0) > now();
     const lockOn = (db, area) => !!(db.lockdown.on && (!area || db.lockdown.areas[area]));
@@ -204,13 +214,14 @@
         const alias = { moderator:'mod', mod:'mod', co:'coowner', coowner:'coowner', superadmin:'superadmin', super:'superadmin', user:'member', none:'member', member:'member', admin:'admin', owner:'owner', helper:'helper', trialmod:'trialmod', trialmoderator:'trialmod', trial:'trialmod', headmod:'headmod', headmoderator:'headmod', head:'headmod' };
         rank = alias[String(rank || '').toLowerCase().replace(/[\s_-]/g, '')];
         if (!rank) return E('Ranks: member, helper, trialmod, mod, headmod, admin, superadmin, coowner.');
-        if (w.lvl < 2) return E('Your rank can’t give ranks.');
         const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
+        const boardRank = w.lvl < 3 && isBoard(w) && lvlOf(rank) <= 1.5 && lvlOf(a.rank) <= 1.5;   // the Management Board can give ranks up to Head Moderator
+        if (w.lvl < 2 && !boardRank) return E(isBoard(w) ? 'The Management Board can give ranks up to Head Moderator.' : 'Your rank can’t give ranks.');
         if (w.acct === a) return E('You can’t change your own rank.');
         if (a.locked) return E(`${a.name} is a protected Owner account and can’t be changed.`);
-        if (lvlOf(a.rank) >= w.lvl) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change ranks below yours.`);
-        if (rank === 'owner' || lvlOf(rank) >= w.lvl) return E(`You can only give ranks below ${RANKS[w.rank].label}.`);
-        if (w.lvl < 3 && lvlOf(rank) > 1) return E('Admins can only give Helper, Trial Moderator or Moderator.');
+        if (!boardRank && lvlOf(a.rank) >= w.lvl) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change ranks below yours.`);
+        if (!boardRank && (rank === 'owner' || lvlOf(rank) >= w.lvl)) return E(`You can only give ranks below ${RANKS[w.rank].label}.`);
+        if (!boardRank && w.lvl < 3 && lvlOf(rank) > 1) return E('Admins can only give Helper, Trial Moderator or Moderator.');
         if (a.status !== 'active' && lvlOf(rank) > 0) return E(`${a.name} is banned. Unban them first.`);
         const old = a.rank || 'member'; if (old === rank) return E(`${a.name} is already ${RANKS[rank].label}.`);
         a.rank = rank; const up = lvlOf(rank) > lvlOf(old);
@@ -219,12 +230,17 @@
         notify(db, a.name, up ? '⭐' : '⬇️', up ? `You’re now ${RANKS[rank].label}! Open the shield button to see your tools.` : `Your rank changed to ${RANKS[rank].label}.`);
         return OK(`${a.name} is now ${RANKS[rank].label}.`, { icon:'⭐' });
       },
-      gift(db, w, name, game) { if (!can(w, 'gift')) return E('Only Admins and above can gift games.');
+      giftPerk(db, w, name, perk, days, on) { if (!can(w, 'gift')) return E('Only Admins and above can gift perks.');
         const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
-        const g = findGame(game); if (!g) return E('Which game? e.g. /gift Name frostfall');
-        const lib = new Set(a.library); (g.bundle || [g.id]).forEach(x => lib.add(x)); a.library = [...lib];
-        notify(db, a.name, '🎁', `You were gifted ${g.title}! It’s in your library.`); log(db, w, '🎁', `<strong>${esc(a.name)}</strong> was gifted ${esc(g.title)}.`);
-        return OK(`Gift sent to ${a.name}.`, { icon:'🎁' }); },
+        perk = String(perk || '').toLowerCase(); const P = PERKS[perk]; if (!P) return E('Perks: ' + Object.keys(PERKS).join(', ') + '.');
+        a.perks = a.perks || {};
+        if (!on) { if (!a.perks[perk]) return E(`${a.name} doesn’t have ${P.label}.`); delete a.perks[perk]; log(db, w, '🎁', `<strong>${esc(a.name)}</strong> lost the ${esc(P.label)} perk.`); return OK(`${P.label} removed from ${a.name}.`, { icon:P.icon }); }
+        days = clamp(days || 0, 0, 3650); a.perks[perk] = days ? now() + days * 864e5 : 1;
+        if (perk === 'allgames') { const lib = new Set(a.library); GAMES.filter(g => !g.bundle).forEach(g => lib.add(g.id)); a.library = [...lib]; }
+        const how = days ? ` for ${days} day${days === 1 ? '' : 's'}` : '';
+        notify(db, a.name, '🎁', `You were gifted a perk: ${P.icon} ${P.label}${how}! ${P.desc}.`);
+        log(db, w, '🎁', `<strong>${esc(a.name)}</strong> was gifted the ${esc(P.label)} perk${how}.`);
+        return OK(`${P.icon} ${P.label} gifted to ${a.name}${how}.`, { icon:'🎁' }); },
       kick(db, w, name) { const [a, e] = guard(db, w, name, 'kick'); if (e) return E(e);
         log(db, w, '👢', `<strong>${esc(a.name)}</strong> was kicked.`); notify(db, a.name, '👢', 'You were disconnected by staff.');
         return OK(`${a.name} was kicked.`, { icon:'👢', kick:a.name }); },
@@ -312,7 +328,7 @@
         case 'clear': return fromRes(M.clear(db, w));
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
         case 'announce': return rest ? fromRes(M.announce(db, w, { title:rest, kind:'info' })) : R('Usage: /announce <message>', 'warn');
-        case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <game>', 'warn') : fromRes(M.gift(db, w, name, tail));
+        case 'gift': return parts.length < 2 ? R('Usage: /gift <name> <perk> [days]. Perks: ' + Object.keys(PERKS).join(', '), 'warn') : fromRes(M.giftPerk(db, w, name, parts[1], parseInt(parts[2]) || 0, true));
         case 'duty': return fromRes(setDuty(db, w.acct, undefined, 'site'));
         case 'tp': {
           if (!w.acct || w.lvl < 0.3) return R('Only staff can teleport.', 'warn');
@@ -335,7 +351,7 @@
       if (a.status !== 'active') return 'Banned accounts can’t chat.';
       if (isMuted(a)) return `You’re muted for ${Math.ceil((a.mutedUntil - now()) / 60000)} more min${a.muteReason ? ` (${a.muteReason})` : ''}.`;
       if (lockOn(db, 'chat') && w.lvl < 1) return 'Chat is paused during the lockdown. Staff can still talk.';
-      if (db.slowMode && w.lvl < 1 && a.lastMsg && now() - a.lastMsg < db.slowMode * 1000) return `Slow mode is on. Wait ${Math.ceil((db.slowMode * 1000 - (now() - a.lastMsg)) / 1000)}s.`;
+      if (db.slowMode && w.lvl < 1 && !hasPerk(a, 'noslow') && a.lastMsg && now() - a.lastMsg < db.slowMode * 1000) return `Slow mode is on. Wait ${Math.ceil((db.slowMode * 1000 - (now() - a.lastMsg)) / 1000)}s.`;
       return '';
     }
 
@@ -480,7 +496,7 @@
       warn:(db, a, x) => M.warn(db, who(db, a), x.name, x.reason), unwarn:(db, a, x) => M.unwarn(db, who(db, a), x.name),
       mute:(db, a, x) => M.mute(db, who(db, a), x.name, x.minutes, x.reason), unmute:(db, a, x) => M.unmute(db, who(db, a), x.name),
       ban:(db, a, x) => M.ban(db, who(db, a), x.name, !!x.perm, x.reason), unban:(db, a, x) => M.unban(db, who(db, a), x.name),
-      rank:(db, a, x) => M.rank(db, who(db, a), x.name, x.rank), gift:(db, a, x) => M.gift(db, who(db, a), x.name, x.game),
+      rank:(db, a, x) => M.rank(db, who(db, a), x.name, x.rank), giftPerk:(db, a, x) => M.giftPerk(db, who(db, a), x.name, x.perk, parseInt(x.days) || 0, x.on !== false),
       kick:(db, a, x) => M.kick(db, who(db, a), x.name),
       lockdown:(db, a, x) => M.lockdown(db, who(db, a), !!x.on, x.reason),
       lockArea(db, actor, { area, on }) { const w = who(db, actor); if (!can(w, 'lockdown')) return E('Only Superadmins and above can use lockdown.');
@@ -904,8 +920,10 @@
     const mgmtOf = a => ((a && a.mgmt) || []).filter(k => MGMT[k]);
     const isMgmt = w => !!(w.acct && (mgmtOf(w.acct).length || w.lvl >= 1.5));
     const mgmtTop = a => Math.max(0, ...mgmtOf(a).map(k => MGMT[k].lvl));
-    /* Management Board: Deputy Staff Manager+ (and Superadmins, who sit above them), plus Co-Owners. Owners can act without a vote. */
-    const onBoard = a => !!a && a.status === 'active' && (mgmtTop(a) >= BOARD_MIN || lvlOf(a.rank) >= 3);
+    /* Management Board: Co-Owners, plus the seats Co-Owners and Owners choose. Owners can act without a vote. */
+    let seatDb = null;   // the db the seats belong to (set by boardSeats)
+    const boardSeats = db => { seatDb = db; if (!db.boardSeats) db.boardSeats = Object.values(db.accounts).filter(a => mgmtTop(a) >= BOARD_MIN || a.rank === 'superadmin').map(a => key(a.name)); return db.boardSeats; };
+    const onBoard = a => !!a && a.status === 'active' && (lvlOf(a.rank) === 4 || (!!seatDb && boardSeats(seatDb).includes(key(a.name)) && lvlOf(a.rank) >= 0.3));
     const isBoard = w => !!(w.acct && (onBoard(w.acct) || w.lvl >= 4));
     const SHR = ['headmod', 'admin', 'superadmin'];
     function setMgmt(db, w, name, role, on) {
@@ -915,10 +933,10 @@
       if (!role) return E('Management roles: dir (Directive), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team).');
       const myTop = mgmtTop(w.acct);
       if (role === 'dir' && w.lvl < 4) return E('Only Co-Owners and Owners can give Directive.');
-      if (w.lvl < 3 && !(myTop >= MGMT.hos.lvl && MGMT[role].lvl < myTop)) return E('Only Superadmins+ (or Head of Staff and up, for the roles below theirs) can give management roles.');
+      if (w.lvl < 3 && !isBoard(w) && !(myTop >= MGMT.hos.lvl && MGMT[role].lvl < myTop)) return E('Only the Management Board, Superadmins+ (or Head of Staff and up, for the roles below theirs) can give management roles.');
       const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
       if (lvlOf(a.rank) < 0.3) return E(`${a.name} isn't staff yet. Give them a staff rank first.`);
-      if (a !== w.acct && lvlOf(a.rank) >= w.lvl && w.lvl < 5) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change people below you.`);
+      if (a !== w.acct && lvlOf(a.rank) >= w.lvl && w.lvl < 5 && !(isBoard(w) && lvlOf(a.rank) < 4)) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change people below you.`);
       const list = mgmtOf(a), has = list.includes(role), want = on === undefined ? !has : !!on;
       if (has === want) return E(`${a.name} ${want ? 'already has' : 'doesn\'t have'} ${MGMT[role].label}.`);
       a.mgmt = want ? [...list, role] : list.filter(k => k !== role);
@@ -963,7 +981,8 @@
     function boardView(db, w) {
       if (!isBoard(w)) return null;
       const ms = (db.motions || []); ms.forEach(m => boardSettle(db, m, { label:'Management Board' }));
-      return { owner:w.lvl >= 5, me:key(w.acct.name), members:boardMembers(db).map(a => a.name),
+      return { owner:w.lvl >= 5, chooser:w.lvl >= 4, me:key(w.acct.name), members:boardMembers(db).map(a => a.name), seats:boardSeats(db).slice(),
+        recs:(db.mgmtNotes || []).filter(n => n.status === 'pending'),
         motions:ms.slice(0, 60).map(m => Object.assign({}, m, boardTally(db, m), { myVote:m.votes[key(w.acct.name)] || null, voted:Object.keys(m.votes).length })) };
     }
     /* ── staff duty: /duty on the site or on Discord (they stay in sync) ── */
@@ -1008,7 +1027,7 @@
       vip:'⭐ VIP', mvp:'🏆 MVP', og:'🧡 OG', builder:'🧱 Builder', artist:'🎨 Artist', eventwinner:'🎉 Event Winner',
       champion:'👑 Champion', creator:'🎬 Creator', supporter:'💜 Supporter', bughunter:'🐞 Bug Hunter',
     };
-    const canGiveStatus = w => !!w.acct && (mgmtOf(w.acct).length > 0 || w.lvl >= 2);
+    const canGiveStatus = w => !!w.acct && (mgmtOf(w.acct).length > 0 || w.lvl >= 2 || isBoard(w));
     function setStatus(db, w, name, status) {
       if (!canGiveStatus(w)) return E('Only Management and Admins+ can give statuses.');
       const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
@@ -1031,6 +1050,17 @@
     const NOTE_KINDS = { note:'📝', promo:'⬆️', demote:'⬇️', concern:'⚠️', idea:'💡' };
     Object.assign(ops, {
       setMgmt(db, actor, { name, role, on }) { return setMgmt(db, who(db, actor), name, role, on); },
+      boardSeat(db, actor, { name, on }) {
+        const w = who(db, actor); if (w.lvl < 4) return E('Only Co-Owners and Owners choose the Management Board.');
+        const seats = boardSeats(db), a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+        if (lvlOf(a.rank) >= 4) return E(`${a.name} is ${RANKS[a.rank].label}; Co-Owners are always on the board and Owners don’t need a seat.`);
+        if (on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff. Give them a staff rank first.`);
+        const k = key(a.name), has = seats.includes(k); if (!!on === has) return E(`${a.name} is ${has ? 'already' : 'not'} on the board.`);
+        db.boardSeats = on ? [...seats, k] : seats.filter(x => x !== k);
+        log(db, w, '⚖️', `<strong>${esc(a.name)}</strong> was ${on ? 'given a seat on' : 'removed from'} the Management Board.`, 'rank');
+        notify(db, a.name, '⚖️', on ? 'You’re now on the Management Board! Open the shield button → ⚖️ Management Board.' : 'You were removed from the Management Board.');
+        return OK(`${a.name} ${on ? 'joined' : 'left'} the Management Board.`, { icon:'⚖️' });
+      },
       boardPropose(db, actor, { name, scope, reason, now:instant }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
         const [a, err] = boardTarget(db, w, name); if (err) return E(err);
@@ -1082,7 +1112,7 @@
         db.mgmtNotes = l.filter(x => x !== n); return OK('Deleted.');
       },
       mgmtDecide(db, actor, { id, decision }) {
-        const w = who(db, actor); if (w.lvl < 3) return E('Superadmins+ only.');
+        const w = who(db, actor); boardSeats(db); if (w.lvl < 3 && !isBoard(w)) return E('Superadmins+ and the Management Board only.');
         const n = (db.mgmtNotes || []).find(x => x.id === id); if (!n || !n.status) return E('Recommendation not found.');
         n.status = decision === 'approve' ? 'approved' : 'declined'; n.decidedBy = w.acct.name; n.decidedAt = now();
         notify(db, n.by, n.status === 'approved' ? '✅' : '❌', `Your recommendation about ${n.about || 'someone'} was ${n.status} by ${w.acct.name}.`);
@@ -1176,16 +1206,18 @@
 
     function view(db, actor, extra) {
       extra = extra || {};
+      boardSeats(db);
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
                             avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
                             email:w.acct.email || '', discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best, verified:!!a.discordId };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), perks:perksOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best, verified:!!a.discordId };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (w.lvl >= 4 && w.acct) p.email = a.email || '';   // emails: Owner and Co-Owners only
         if (w.acct && key(w.acct.name) === 'gamevault' && a.gvPass) Object.assign(p, { gvPass:a.gvPass, gvPassAt:a.gvPassAt || 0 });   // passwords GameVault set: GameVault only, until the member changes it
+        if (staff) p.perkUntil = Object.fromEntries(perksOf(a).map(k => [k, a.perks[k]]));
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
       }
@@ -1200,7 +1232,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
+        perkList:PERKS, me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
@@ -1218,6 +1250,7 @@
 
     function run(db, actor, op, args, extra) {
       if (!Object.prototype.hasOwnProperty.call(ops, op)) return E('Unknown action.');
+      boardSeats(db);
       try { return ops[op](db, actor || {}, args || {}, extra) || { ok:true }; }
       catch (e) { return E('Something went wrong: ' + e.message); }
     }
