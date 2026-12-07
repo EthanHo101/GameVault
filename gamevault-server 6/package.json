@@ -1,6 +1,6 @@
 {
   "name": "gamevault",
-  "version": "1.0.0",
+  "version": "1.5.0",
   "private": true,
   "description": "GameVault: free 3D games, chat and moderation, with a real server.",
   "main": "server.js",
