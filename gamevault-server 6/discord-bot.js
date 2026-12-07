@@ -8,7 +8,7 @@
    Start:  node bot.js     (first run asks for the bot token and saves it in .env)
    ════════════════════════════════════════════════════════════════ */
 'use strict';
-const fs = require('fs'), path = require('path'), readline = require('readline');
+const fs = require('fs'), path = require('path'), readline = require('readline'), crypto = require('crypto');
 const {
   Client, GatewayIntentBits, Partials, REST, Routes, SlashCommandBuilder, PermissionFlagsBits,
   EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder,
@@ -1091,17 +1091,43 @@ async function onTrainingShared(i) {
 cmd(0, new SlashCommandBuilder().setName('verify').setDescription('Verify your GameVault website account (code goes to your website notifications)')
   .addStringOption(o => o.setName('username').setDescription('Your website username').setRequired(true).setMaxLength(20))
   .addStringOption(o => o.setName('code').setDescription('The 6-digit code from your website notifications').setMaxLength(6)),
-i => {
-  if (!HOOKS) return reply(i, 'Verifying works when the bot runs on the GameVault website server. Ask an admin.');
+async i => {
   const name = i.options.getString('username'), code = i.options.getString('code');
   if (!code) {
-    const r = HOOKS.core.verifyStart(HOOKS.db, name, i.user.id, i.user.username); HOOKS.persist();
+    const r = await vStart(i, name);
     if (r.err) return reply(i, '❌ ' + r.err);
     return reply(i, `🔐 I sent a **6-digit code** to the notifications of **${r.name}** on ${SITE} (the 🔔 bell).\n\nThen type here:\n\`/verify username:${r.name} code:123456\`\n\nThe code works for 10 minutes.`);
   }
-  const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, code); HOOKS.persist();
+  const r = await vFinish(i, code);
   return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
 });
+/* ── talking to the website when the bot runs on a PC instead of inside the website ──
+   Every request is signed with the bot token (the website has the same token in DISCORD_TOKEN),
+   so nobody else can use it. */
+let API_TOKEN = '';
+async function siteApi(op, args) {
+  const body = JSON.stringify({ op, args, t:Date.now() });
+  const sig = crypto.createHmac('sha256', API_TOKEN).update(body).digest('hex');
+  const ctl = new AbortController(), to = setTimeout(() => ctl.abort(), 70000);   // a sleeping free server can take ~50s to wake up
+  try {
+    const r = await fetch(SITE + '/api/bot', { method:'POST', headers:{ 'Content-Type':'application/json', 'x-gv-sig':sig }, body, signal:ctl.signal });
+    const j = await r.json().catch(() => null);
+    if (r.status === 401) return { err:'The website and the bot have different tokens. Put the same bot token in DISCORD_TOKEN on Render.' };
+    return j || { err:'The website gave an odd answer. Try again.' };
+  } catch (e) { return { err:'The website didn\'t answer (it may be waking up). Try again in a minute.' }; }
+  finally { clearTimeout(to); }
+}
+async function vStart(i, name) {
+  if (HOOKS) { const r = HOOKS.core.verifyStart(HOOKS.db, name, i.user.id, i.user.username); HOOKS.persist(); return r; }
+  if (!i.deferred && !i.replied) await i.deferReply({ ephemeral:true }).catch(() => {});
+  return siteApi('verifyStart', { name, discordId:i.user.id, tag:i.user.username });
+}
+async function vFinish(i, code) {
+  if (HOOKS) { const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, code); HOOKS.persist(); return r; }
+  if (!i.deferred && !i.replied) await i.deferReply({ ephemeral:true }).catch(() => {});
+  return siteApi('verifyFinish', { discordId:i.user.id, code });
+}
+
 /* ── verification panel: a message with buttons in #verify, so nobody has to type commands ── */
 function verifyPanel() {
   return {
@@ -1126,26 +1152,26 @@ async function postVerifyPanel(g, force, here) {
   return ch.send(verifyPanel());
 }
 async function onVerify(i) {
-  if (!HOOKS) return reply(i, 'Verifying works when the bot runs on the GameVault website server. Ask an admin.');
   if (i.isButton() && i.customId === 'vf:start') return i.showModal(modal('vf:m_start', 'Verify your GameVault account', [['username', 'Your website username', false, true, 'Exactly as it shows on the site']]));
   if (i.isButton() && i.customId === 'vf:code') return i.showModal(modal('vf:m_code', 'Enter your verification code', [['code', '6-digit code from the website', false, true, '123456']]));
   if (i.isModalSubmit() && i.customId === 'vf:m_start') {
-    const r = HOOKS.core.verifyStart(HOOKS.db, i.fields.getTextInputValue('username').trim(), i.user.id, i.user.username); HOOKS.persist();
+    const r = await vStart(i, i.fields.getTextInputValue('username').trim());
     if (r.err) return reply(i, '❌ ' + r.err);
     return reply(i, { content:`🔐 Code sent to **${r.name}** on ${SITE}. Sign in there and it pops up (also in the 🔔 bell).\nThen click below and type it in. It works for 10 minutes.`,
       components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vf:code').setLabel('Enter my code').setEmoji('🔢').setStyle(ButtonStyle.Success), new ButtonBuilder().setLabel('Open GameVault').setStyle(ButtonStyle.Link).setURL(SITE))] });
   }
   if (i.isModalSubmit() && i.customId === 'vf:m_code') {
-    const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, i.fields.getTextInputValue('code')); HOOKS.persist();
+    const r = await vFinish(i, i.fields.getTextInputValue('code'));
     return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
   }
 }
 cmd(LV.admin, new SlashCommandBuilder().setName('verifypanel').setDescription('Post the verification panel (in #verify, or this channel if there is none)'),
 async i => { const m = await postVerifyPanel(i.guild, true, chanByWord(i.guild, 'verify') || chanByWord(i.guild, 'verification') || i.channel); reply(i, m ? `Posted in ${m.channel}. ✅` : '❌ Couldn\'t post here. Check my permissions in that channel.'); });
 cmd(0, new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your GameVault website account'),
-i => {
-  if (!HOOKS) return reply(i, 'Linking works when the bot runs on the GameVault website server. Ask an admin.');
-  const { code, linkedTo } = HOOKS.core.linkCode(HOOKS.db, i.user.id, i.user.username); HOOKS.persist();
+async i => {
+  let code, linkedTo;
+  if (HOOKS) { ({ code, linkedTo } = HOOKS.core.linkCode(HOOKS.db, i.user.id, i.user.username)); HOOKS.persist(); }
+  else { await i.deferReply({ ephemeral:true }).catch(() => {}); const r = await siteApi('linkCode', { discordId:i.user.id, tag:i.user.username }); if (r.err) return reply(i, '❌ ' + r.err); ({ code, linkedTo } = r); }
   return reply(i, `🔗 Your code: **${code}** (works for 10 minutes)\n\nOn ${SITE}, open the chat and type:\n\`/link ${code}\`${linkedTo ? `\n\nYou're currently linked to **${linkedTo}**; using a new code moves the link.` : ''}`);
 });
 
@@ -1227,7 +1253,7 @@ async function getToken() {
 
 if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(JSON.stringify({ count:b.length, names:b.map(x => x.name) })); process.exit(0); }
 (async () => {
-  const TOKEN = (await getToken()).replace(/^Bot\s+/i, '');
+  const TOKEN = (await getToken()).replace(/^Bot\s+/i, ''); API_TOKEN = TOKEN;
   const client = new Client({ intents:[GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration], partials:[Partials.GuildMember] });
 
   client.once('ready', async () => {

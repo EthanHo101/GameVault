@@ -71,6 +71,7 @@ const server = http.createServer((req, res) => {
   const url = decodeURIComponent((req.url || '/').split('?')[0]);
   // frame-ancestors lets GameVault run inside Discord (as a Discord Activity) but nowhere else
   const headers = { 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', 'Content-Security-Policy':"frame-ancestors 'self' https://discord.com https://*.discord.com https://*.discordsays.com" };
+  if (url === '/api/bot' && req.method === 'POST') return botApi(req, res, headers);
   if (url === '/api/health') { res.writeHead(200, { ...headers, 'Content-Type':'application/json' }); return res.end(JSON.stringify({ ok:true, online:online().length, members:Object.keys(db.accounts).length })); }
   let file = path.normalize(path.join(PUBLIC, url === '/' ? 'index.html' : url));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403, headers); return res.end('Forbidden'); }
@@ -83,6 +84,28 @@ const server = http.createServer((req, res) => {
     });
   });
 });
+
+/* ── the Discord bot running on a PC asks the site to verify people ──
+   Each request is signed with the bot token, which the site also has as DISCORD_TOKEN. Nothing else can call it. */
+function botApi(req, res, headers) {
+  const out = (code, obj) => { res.writeHead(code, { ...headers, 'Content-Type':'application/json' }); res.end(JSON.stringify(obj)); };
+  const key = String(process.env.DISCORD_TOKEN || '').replace(/^Bot\s+/i, '').trim();
+  if (!key) return out(503, { err:'The website has no DISCORD_TOKEN set on Render.' });
+  let body = '';
+  req.on('data', d => { body += d; if (body.length > 8000) req.destroy(); });
+  req.on('end', () => {
+    const want = crypto.createHmac('sha256', key).update(body).digest('hex'), got = String(req.headers['x-gv-sig'] || '');
+    if (got.length !== want.length || !crypto.timingSafeEqual(Buffer.from(got), Buffer.from(want))) return out(401, { err:'Bad signature.' });
+    let m; try { m = JSON.parse(body); } catch (_) { return out(400, { err:'Bad request.' }); }
+    if (!m || Math.abs(Date.now() - (+m.t || 0)) > 5 * 60000) return out(401, { err:'Request too old.' });
+    const a = m.args || {}; let r;
+    if (m.op === 'verifyStart') r = core.verifyStart(db, String(a.name || '').slice(0, 30), String(a.discordId || ''), String(a.tag || '').slice(0, 40));
+    else if (m.op === 'verifyFinish') r = core.verifyFinish(db, String(a.discordId || ''), String(a.code || '').slice(0, 10));
+    else if (m.op === 'linkCode') r = core.linkCode(db, String(a.discordId || ''), String(a.tag || '').slice(0, 40));
+    else return out(400, { err:'Unknown request.' });
+    persist(); pushAll(); out(200, r);
+  });
+}
 
 /* ── WebSocket ── */
 const wss = new WebSocketServer({ server, path:'/ws', maxPayload:128 * 1024 });
