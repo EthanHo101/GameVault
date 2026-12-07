@@ -877,21 +877,21 @@ i => reply(i, `🏓 Pong! ${Math.round(i.client.ws.ping)} ms · online for ${fmt
 // every new training request pings the host rank AND @Management Team
 function trPings(g, hostRole) { return [roleByWord(g, hostRole), roleByWord(g, 'Management Team')].filter((r, k, a) => r && a.findIndex(x => x && x.id === r.id) === k); }
 const TRAINING = {
-  trial:     { label:'Trial',          emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+' },
-  ridealong: { label:'Ride Along',     emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate' },
-  admin:     { label:'Admin Training', emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
+  trial:     { label:'Helper Training', emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+' },
+  ridealong: { label:'Trial Mod Training', emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate' },
+  admin:     { label:'Head Mod Training', emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
 };
 function trainingPanel() {
   return {
     embeds:[emb('🎓 Staff training', 'Ready for the next step? Request your training here.\n\n' +
-      `🎓 **Trial**: for **Helpers**. ${TRAINING.trial.what[0].toUpperCase() + TRAINING.trial.what.slice(1)}. Pass it to become a 🔰 **Trial Moderator**.\n\n` +
-      `🚓 **Ride Along**: for **Trial Moderators**. ${TRAINING.ridealong.what[0].toUpperCase() + TRAINING.ridealong.what.slice(1)}. Pass it to become a ⚔️ **Moderator**.\n\n` +
-      `🛡️ **Admin Training** *(optional)*: for **Head Moderators**. ${TRAINING.admin.what[0].toUpperCase() + TRAINING.admin.what.slice(1)}. Pass it to become a 🛡️ **Admin**. You don't need it: Head Moderators who do great work can also get noticed and promoted.\n\n` +
+      `🎓 **Helper Training** (Trial): for **Helpers**. ${TRAINING.trial.what[0].toUpperCase() + TRAINING.trial.what.slice(1)}. Pass it to become a 🔰 **Trial Moderator**.\n\n` +
+      `🚓 **Trial Mod Training** (Ride Along): for **Trial Moderators**. ${TRAINING.ridealong.what[0].toUpperCase() + TRAINING.ridealong.what.slice(1)}. Pass it to become a ⚔️ **Moderator**.\n\n` +
+      `🛡️ **Head Mod Training** *(optional)*: for **Head Moderators**. ${TRAINING.admin.what[0].toUpperCase() + TRAINING.admin.what.slice(1)}. Pass it to become a 🛡️ **Admin**. You don't need it: Head Moderators who do great work can also get noticed and promoted.\n\n` +
       'Someone who runs that training will pick up your request and message you to set a time. You can also use `/request-training`.', BLUE)],
     components:[new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('tr:open:trial').setLabel('Request a Trial').setEmoji('🎓').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId('tr:open:ridealong').setLabel('Request a Ride Along').setEmoji('🚓').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('tr:open:admin').setLabel('Request Admin Training').setEmoji('🛡️').setStyle(ButtonStyle.Secondary))],
+      new ButtonBuilder().setCustomId('tr:open:trial').setLabel('Helper Training').setEmoji('🎓').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('tr:open:ridealong').setLabel('Trial Mod Training').setEmoji('🚓').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('tr:open:admin').setLabel('Head Mod Training').setEmoji('🛡️').setStyle(ButtonStyle.Secondary))],
   };
 }
 async function postTrainingPanel(g, force) {
@@ -915,8 +915,8 @@ function startTraining(i, type) {
     ['notes', 'Anything else? (optional)', true, false],
   ]));
 }
-cmd(0, new SlashCommandBuilder().setName('request-training').setDescription('Request a Trial, Ride Along or Admin Training')
-  .addStringOption(o => o.setName('type').setDescription('Which training').setRequired(true).addChoices({ name:'🎓 Trial (Helper → Trial Moderator)', value:'trial' }, { name:'🚓 Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'🛡️ Admin Training, optional (Head Moderator → Admin)', value:'admin' })),
+cmd(0, new SlashCommandBuilder().setName('request-training').setDescription('Request the training for your rank')
+  .addStringOption(o => o.setName('type').setDescription('Which training').setRequired(true).addChoices({ name:'🎓 Helper Training · Trial (Helper → Trial Moderator)', value:'trial' }, { name:'🚓 Trial Mod Training · Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'🛡️ Head Mod Training, optional (Head Moderator → Admin)', value:'admin' })),
 i => startTraining(i, i.options.getString('type')));
 cmd(LV.head, new SlashCommandBuilder().setName('trainingpanel').setDescription('Post the staff training panel in #training-request'),
 async i => { const m = await postTrainingPanel(i.guild, true); reply(i, m ? `Posted in ${m.channel}. ✅` : '❌ No #training-request channel found. Make a text channel called training-request (emoji in front is fine).'); });
@@ -1178,7 +1178,7 @@ async i => {
 });
 
 /* ── live training sessions from Discord (shared with the website) ── */
-const TYPE_CHOICES = [{ name:'ALL TRAINING (Trial, Ride Along and Admin rooms)', value:'all' }, { name:'Trial (Helper → Trial Moderator)', value:'trial' }, { name:'Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'Admin Training (Head Moderator → Admin)', value:'admin' }];
+const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, { name:'Helper Training · Trial (Helper → Trial Moderator)', value:'trial' }, { name:'Trial Mod Training · Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'Head Mod Training (Head Moderator → Admin)', value:'admin' }];
 const SEC_CHOICES = [{ name:'👋 Introduction', value:'intro' }, { name:'📝 Rules quiz', value:'quiz' }, { name:'🎯 Practice yard', value:'practice' }, { name:'🧭 Situations', value:'situations' }, { name:'🎤 Interview', value:'interview' }];
 function siteRun(i, op, args) {
   if (!HOOKS) return { err:'This works when the bot runs on the GameVault website server.' };
