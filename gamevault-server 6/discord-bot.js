@@ -1019,6 +1019,7 @@ function trEmbed(g, r) {
 async function trSync(evt, r) {
   const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
   const t = TRAINING[r.type], st = SITE_TR[r.type];
+  if (!t || !st) return;   // Head Mod and management trainings are website-only
   const comps = r.status === 'open' ? [trButtons(r.id, 'open')] : r.status === 'accepted' ? [trButtons(r.id, 'accepted')] : [];
   let m = r.msg ? await trMessage(g, r) : null;
   if (!m) {
@@ -1054,6 +1055,7 @@ async function sessSync(evt, s) {
   const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
   const out = chanByWord(g, 'training-requests'); if (!out) return;
   const t = s.type === 'all' ? { emoji:'🎓', label:'All Training' } : TRAINING[s.type], names = Object.keys(s.trainees || {});
+  if (!t) return;   // website-only training types
   if (evt === 'session_start') {
     const st = s.type === 'all' ? SITE_TR.trial : SITE_TR[s.type], need = RANKS.find(x => x.lvl === st.need), role = s.type === 'all' ? null : need && roleByWord(g, need.word);
     const e = emb(`${t.emoji} ${t.label} session #${s.id} is live!`, `**${s.hostName}** is hosting a **${t.label}** ${s.mode === 'group' ? 'group session' : '1-on-1'} on the website right now.${s.type === 'all' ? '\nRooms: **A** Trial · **B** Ride Along · **C** Admin. Helpers, Trial Moderators and Head Moderators can join.' : ''}` +
@@ -1096,7 +1098,7 @@ async i => {
   if (!code) {
     const r = await vStart(i, name);
     if (r.err) return reply(i, '❌ ' + r.err);
-    return reply(i, `🔐 I sent a **6-digit code** to the notifications of **${r.name}** on ${SITE} (the 🔔 bell).\n\nThen type here:\n\`/verify username:${r.name} code:123456\`\n\nThe code works for 10 minutes.`);
+    return reply(i, `🔐 I sent a **6-digit code** to the notifications of **${r.name}** on ${SITE} (the 🔔 bell).\n\nThen type here:\n\`/verify username:${r.name} code:123456\`\n\nThe code works for 30 minutes.`);
   }
   const r = await vFinish(i, code);
   return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
@@ -1135,7 +1137,7 @@ function verifyPanel() {
       '**1.** Click **Start verification** and type your website username.\n' +
       `**2.** Open ${SITE} and sign in. Your **6-digit code** pops up right away (it's also in the 🔔 bell, and under **your name → 🔗 Discord verification**).\n` +
       '**3.** Come back here, click **Enter my code** and type it in.\n\n' +
-      '⏱️ Codes last 10 minutes, and 5 wrong tries cancels them.\n🛡️ Staff will **never** ask for your password. If you get a code you didn\'t ask for, click **That wasn\'t me** on the website.', BLUE)],
+      '⏱️ Codes last 30 minutes, and 5 wrong tries cancels them.\n🛡️ Staff will **never** ask for your password. If you get a code you didn\'t ask for, click **That wasn\'t me** on the website.', BLUE)],
     components:[new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('vf:start').setLabel('Start verification').setEmoji('🔐').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('vf:code').setLabel('Enter my code').setEmoji('🔢').setStyle(ButtonStyle.Success),
@@ -1157,7 +1159,7 @@ async function onVerify(i) {
   if (i.isModalSubmit() && i.customId === 'vf:m_start') {
     const r = await vStart(i, i.fields.getTextInputValue('username').trim());
     if (r.err) return reply(i, '❌ ' + r.err);
-    return reply(i, { content:`🔐 Code sent to **${r.name}** on ${SITE}. Sign in there and it pops up (also in the 🔔 bell).\nThen click below and type it in. It works for 10 minutes.`,
+    return reply(i, { content:`🔐 Code sent to **${r.name}** on ${SITE}. Sign in there and it pops up (also in the 🔔 bell).\nThen click below and type it in. It works for 30 minutes.`,
       components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vf:code').setLabel('Enter my code').setEmoji('🔢').setStyle(ButtonStyle.Success), new ButtonBuilder().setLabel('Open GameVault').setStyle(ButtonStyle.Link).setURL(SITE))] });
   }
   if (i.isModalSubmit() && i.customId === 'vf:m_code') {
@@ -1172,7 +1174,7 @@ async i => {
   let code, linkedTo;
   if (HOOKS) { ({ code, linkedTo } = HOOKS.core.linkCode(HOOKS.db, i.user.id, i.user.username)); HOOKS.persist(); }
   else { await i.deferReply({ ephemeral:true }).catch(() => {}); const r = await siteApi('linkCode', { discordId:i.user.id, tag:i.user.username }); if (r.err) return reply(i, '❌ ' + r.err); ({ code, linkedTo } = r); }
-  return reply(i, `🔗 Your code: **${code}** (works for 10 minutes)\n\nOn ${SITE}, open the chat and type:\n\`/link ${code}\`${linkedTo ? `\n\nYou're currently linked to **${linkedTo}**; using a new code moves the link.` : ''}`);
+  return reply(i, `🔗 Your code: **${code}** (works for 30 minutes)\n\nOn ${SITE}, open the chat and type:\n\`/link ${code}\`${linkedTo ? `\n\nYou're currently linked to **${linkedTo}**; using a new code moves the link.` : ''}`);
 });
 
 /* ── live training sessions from Discord (shared with the website) ── */
@@ -1215,7 +1217,7 @@ i => {
   if (!HOOKS) return reply(i, 'This works when the bot runs on the GameVault website server.');
   const db = HOOKS.db, live = Object.values(db.sessions || {}).filter(x => x.status === 'live' || x.status === 'grading'), wait = Object.values(db.training || {}).filter(r => r.status === 'open' || r.status === 'accepted');
   const e = emb('🎓 Training status', (live.length ? '**Live sessions**\n' + live.map(x => `${(TRAINING[x.type] || { emoji:'🎓' }).emoji} #${x.id} **${(TRAINING[x.type] || { label:'All Training' }).label}** · host **${x.hostName}** · ${Object.keys(x.trainees).length} trainee(s)${x.section ? ` · now ${SEC_NAMES[x.section]}` : ''}`).join('\n') : '*No live sessions.*') +
-    '\n\n' + (wait.length ? '**Requests**\n' + wait.slice(0, 15).map(r => `${TRAINING[r.type].emoji} #${r.id} ${r.user || r.discordTag} · ${r.status === 'accepted' ? `with ${r.trainer} (Room ${r.room})` : 'waiting'}`).join('\n') : '*No requests waiting.*'), BLUE);
+    '\n\n' + (wait.length ? '**Requests**\n' + wait.slice(0, 15).map(r => `${(TRAINING[r.type] || { emoji:'🎓' }).emoji} #${r.id} ${r.user || r.discordTag} · ${r.status === 'accepted' ? `with ${r.trainer} (Room ${r.room})` : 'waiting'}`).join('\n') : '*No requests waiting.*'), BLUE);
   return reply(i, { embeds:[e] });
 });
 cmd(LV.helper, new SlashCommandBuilder().setName('staffchat').setDescription('Send a message to the website staff chat')
@@ -1252,7 +1254,20 @@ async function getToken() {
 }
 
 if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(JSON.stringify({ count:b.length, names:b.map(x => x.name) })); process.exit(0); }
+/* only one copy of the bot may run on a computer: a new start stops any older copy (two copies fight over every button) */
+function stopOtherCopies() {
+  if (process.env.RENDER || process.platform === 'win32' || HOOKS) return;
+  try {
+    const out = require('child_process').execSync('ps -axo pid=,command=', { encoding:'utf8' });
+    for (const line of out.split('\n')) {
+      const m = line.trim().match(/^(\d+)\s+(.*)$/); if (!m) continue;
+      const pid = +m[1]; if (pid === process.pid || pid === process.ppid) continue;
+      if (/\bnode\b.*\b(bot|dm-setup)\.js\b/.test(m[2])) { try { process.kill(pid, 'SIGKILL'); console.log(`🛑 Stopped an older copy of the bot (process ${pid}).`); } catch (_) {} }
+    }
+  } catch (_) {}
+}
 (async () => {
+  stopOtherCopies();
   const TOKEN = (await getToken()).replace(/^Bot\s+/i, ''); API_TOKEN = TOKEN;
   const client = new Client({ intents:[GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration], partials:[Partials.GuildMember] });
 
