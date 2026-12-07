@@ -67,7 +67,7 @@
     { n:'duty',     lvl:0.3, a:'',                          d:'Start or end your staff shift (shows 🟢 On duty on the site and on Discord)' },
     { n:'tp',       lvl:0.3, a:'<name>',                    d:'Teleport to a player in your game (staff, on duty only)' },
     { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
-    { n:'mgmt',     lvl:0.3, a:'<name> <hos|sm|cm|mt> [on|off]', d:'Give or remove a management role (Head of Staff can give sm, cm, mt)' },
+    { n:'mgmt',     lvl:0.3, a:'<name> <dir|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', d:'Give or remove a management role (Head of Staff and up can give the roles below theirs)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
@@ -88,6 +88,9 @@
   const NAME_RE = /^[A-Za-z0-9_\-]{3,20}$/;
   const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|net|org|gg|io|xyz|ru|ly)\b)/i;
   const REASON_LABEL = { abuse:'Abuse', spam:'Spam', review:'Spoilers / off-topic', fraud:'Fraud' };
+  const TICKET_CATS = { account:'🔐 Account & sign-in', bug:'🐞 Bug or problem', player:'🚩 Report a player', appeal:'⚖️ Ban or mute appeal', idea:'💡 Idea or feedback', other:'❓ Something else' };
+  const EMAIL_RE = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[A-Za-z]{2,24}$/;
+  const cleanEmail = e => String(e || '').trim().toLowerCase().slice(0, 254);
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const key = n => String(n || '').trim().toLowerCase();
@@ -320,7 +323,7 @@
           return { ok:true, reply:`🌀 Teleporting to ${t.name}…`, client:{ tp:t.name } };
         }
         case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
-        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <hos|sm|cm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
+        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <dir|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
       }
@@ -339,8 +342,9 @@
     /* ══ OPS ══ */
     const ops = {
       /* accounts */
-      signup(db, actor, { name, pw }) {
+      signup(db, actor, { name, pw, email }) {
         name = String(name || '').trim(); pw = String(pw || ''); const k = key(name);
+        email = cleanEmail(email); if (email && !EMAIL_RE.test(email)) return E('That email doesn’t look right. Leave it empty if you don’t want to add one.');
         if (lockOn(db, 'signups')) return E('🔒 New sign-ups are paused during a lockdown. Please try again later.');
         if (!NAME_RE.test(name)) return E('Usernames need 3–20 letters, numbers, _ or -.');
         if (RESERVED.some(r => k.includes(r)) || k === 'mod') return E('That username is reserved. Please pick another.');
@@ -348,6 +352,7 @@
         if (pw.length < 6) return E('Passwords need at least 6 characters.');
         if (pw.toLowerCase() === k) return E('Your password can’t be the same as your username.');
         db.accounts[k] = { name, created:now(), pass:opt.hashPass(name, pw), rank:'member', warnings:0, violations:0, status:'active', library:[], plays:{}, best:{}, saves:{}, wishlist:[], notifs:[], annRead:[], reviewTimes:[], avatar:null };
+        if (email) db.accounts[k].email = email;
         db.stats.signups.push(now()); db.stats.signups = db.stats.signups.slice(-500);
         notify(db, name, '👋', 'Welcome to GameVault! Customise your hero, then jump into a 3D world.');
         return OK(`Welcome to GameVault, ${name}!`, { data:{ name } });
@@ -368,7 +373,7 @@
         if (a.pass && !opt.checkPass(a.name, String(old || ''), a.pass)) return E('Your current password is wrong.');
         pw = String(pw || ''); if (pw.length < 6) return E('New passwords need at least 6 characters.');
         if (pw.toLowerCase() === key(a.name)) return E('Your password can’t be the same as your username.');
-        a.pass = opt.hashPass(a.name, pw); a.tempPass = false; return OK('Password changed.', { icon:'🔐' });
+        a.pass = opt.hashPass(a.name, pw); a.tempPass = false; delete a.gvPass; delete a.gvPassAt; return OK('Password changed.', { icon:'🔐' });
       },
       codeLogin(db, actor, { code }) {
         const h = codeHash(String(code || ''));
@@ -884,20 +889,33 @@
     }
 
     /* ── management roles (on top of a rank) + management / owner notes ── */
+    // same order as the Discord roles. lvl: higher = more senior. Deputy Staff Manager (4) and up sit on the Management Board.
     const MGMT = {
-      hos: { label:'Head of Staff',     icon:'🧭', color:'#f87171', desc:'Runs the whole staff team' },
-      sm:  { label:'Staff Manager',     icon:'📋', color:'#c084fc', desc:'Applications, training and activity' },
-      cm:  { label:'Community Manager', icon:'🌐', color:'#2dd4bf', desc:'Events, announcements and giveaways' },
-      mt:  { label:'Management Team',   icon:'👔', color:'#94a3b8', desc:'Opens the Management panel' },
+      dir:  { lvl:8, label:'Directive',                icon:'🔱', color:'#fbbf24', desc:'Top of management, sits on the Management Board' },
+      shos: { lvl:7, label:'Senior Head of Staff',     icon:'🧭', color:'#ef4444', desc:'Leads the Heads of Staff' },
+      hos:  { lvl:6, label:'Head of Staff',            icon:'🧭', color:'#f87171', desc:'Runs the whole staff team' },
+      sm:   { lvl:5, label:'Staff Manager',            icon:'📋', color:'#c084fc', desc:'Applications, training and activity' },
+      dsm:  { lvl:4, label:'Deputy Staff Manager',     icon:'📋', color:'#a855f7', desc:'Helps the Staff Managers; sits on the Management Board' },
+      cm:   { lvl:3, label:'Community Manager',        icon:'🌐', color:'#2dd4bf', desc:'Events, announcements and giveaways' },
+      dcm:  { lvl:2, label:'Deputy Community Manager', icon:'🌐', color:'#14b8a6', desc:'Helps the Community Managers' },
+      mt:   { lvl:1, label:'Management Team',          icon:'👔', color:'#94a3b8', desc:'Opens the Management panel' },
     };
+    const BOARD_MIN = 4;   // Deputy Staff Manager+
     const mgmtOf = a => ((a && a.mgmt) || []).filter(k => MGMT[k]);
     const isMgmt = w => !!(w.acct && (mgmtOf(w.acct).length || w.lvl >= 1.5));
+    const mgmtTop = a => Math.max(0, ...mgmtOf(a).map(k => MGMT[k].lvl));
+    /* Management Board: Deputy Staff Manager+ (and Superadmins, who sit above them), plus Co-Owners. Owners can act without a vote. */
+    const onBoard = a => !!a && a.status === 'active' && (mgmtTop(a) >= BOARD_MIN || lvlOf(a.rank) >= 3);
+    const isBoard = w => !!(w.acct && (onBoard(w.acct) || w.lvl >= 4));
+    const SHR = ['headmod', 'admin', 'superadmin'];
     function setMgmt(db, w, name, role, on) {
       if (!w.acct) return E('Please sign in first.');
-      role = { hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', cm:'cm', communitymanager:'cm', mt:'mt', management:'mt', managementteam:'mt' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
-      if (!role) return E('Management roles: hos (Head of Staff), sm (Staff Manager), cm (Community Manager), mt (Management Team).');
-      const iAmHoS = mgmtOf(w.acct).includes('hos');
-      if (w.lvl < 3 && !(iAmHoS && role !== 'hos')) return E('Only Superadmins+ (or the Head of Staff, for the other management roles) can give management roles.');
+      role = { dir:'dir', directive:'dir', director:'dir', shos:'shos', seniorheadofstaff:'shos', hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', dsm:'dsm', deputystaffmanager:'dsm',
+               cm:'cm', communitymanager:'cm', dcm:'dcm', deputycommunitymanager:'dcm', mt:'mt', management:'mt', managementteam:'mt' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
+      if (!role) return E('Management roles: dir (Directive), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team).');
+      const myTop = mgmtTop(w.acct);
+      if (role === 'dir' && w.lvl < 4) return E('Only Co-Owners and Owners can give Directive.');
+      if (w.lvl < 3 && !(myTop >= MGMT.hos.lvl && MGMT[role].lvl < myTop)) return E('Only Superadmins+ (or Head of Staff and up, for the roles below theirs) can give management roles.');
       const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
       if (lvlOf(a.rank) < 0.3) return E(`${a.name} isn't staff yet. Give them a staff rank first.`);
       if (a !== w.acct && lvlOf(a.rank) >= w.lvl && w.lvl < 5) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change people below you.`);
@@ -911,6 +929,42 @@
       notify(db, a.name, M2.icon, want ? `You're now ${M2.label}! Open the shield button → 👔 Management.` : `You're no longer ${M2.label}.`);
       if (want) chatPush(db, { type:'system', text:`${M2.icon} ${a.name} is now ${M2.label}.` });
       return OK(`${M2.icon} ${a.name} ${want ? 'is now' : 'is no longer'} ${M2.label}.`, { icon:M2.icon });
+    }
+    /* ── Management Board: votes to terminate someone from management or an SHR rank ── */
+    const boardMembers = (db, except) => Object.values(db.accounts).filter(a => onBoard(a) && lvlOf(a.rank) < 5 && (!except || key(a.name) !== key(except)));   // Owners don't need to vote
+    function boardTarget(db, w, name) {
+      const a = db.accounts[key(name)]; if (!a) return [null, `No member called “${String(name || '').slice(0, 20)}”.`];
+      if (w.acct && a === w.acct) return [null, 'You can’t put yourself up for termination.'];
+      if (lvlOf(a.rank) >= 4 || a.locked) return [null, `${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`];
+      if (!mgmtOf(a).length && !SHR.includes(a.rank)) return [null, `${a.name} isn’t in management or an SHR rank (Head Moderator, Admin, Superadmin).`];
+      return [a];
+    }
+    function terminate(db, w, a, scope, reason, how) {
+      const roles = mgmtOf(a).map(k => MGMT[k].label), oldRank = a.rank;
+      a.mgmt = [];
+      if (scope === 'staff') { a.rank = 'member'; delete a.onDuty; }
+      const what = scope === 'staff' ? `terminated from staff${lvlOf(oldRank) ? ` (was ${RANKS[oldRank].label})` : ''}` : 'removed from management';
+      log(db, w, '⚖️', `<strong>${esc(a.name)}</strong> was ${what} ${how}.${roles.length ? ` Roles removed: ${esc(roles.join(', '))}.` : ''}${reason ? ` Reason: ${esc(reason)}` : ''}`, 'rank');
+      notify(db, a.name, '⚖️', `You were ${what} by the Management Board.${reason ? ` Reason: ${reason}` : ''}`);
+    }
+    function boardTally(db, m) {
+      const voters = boardMembers(db, m.target).map(a => key(a.name)), n = voters.length, need = Math.floor(n / 2) + 1;
+      const yes = voters.filter(k => m.votes[k] === 'yes').length, no = voters.filter(k => m.votes[k] === 'no').length;
+      return { n, need, yes, no };
+    }
+    function boardSettle(db, m, w) {
+      if (m.status !== 'open') return;
+      const t = boardTally(db, m), a = db.accounts[key(m.target)];
+      if (!a) { m.status = 'cancelled'; m.decidedAt = now(); return; }
+      if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); terminate(db, w, a, m.scope, m.reason, `by a Management Board vote (${t.yes}–${t.no})`); }
+      else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> failed (${t.yes}–${t.no}).`, 'rank'); }
+      else if (now() - m.at > 7 * 864e5) { m.status = 'failed'; m.decidedAt = now(); }
+    }
+    function boardView(db, w) {
+      if (!isBoard(w)) return null;
+      const ms = (db.motions || []); ms.forEach(m => boardSettle(db, m, { label:'Management Board' }));
+      return { owner:w.lvl >= 5, me:key(w.acct.name), members:boardMembers(db).map(a => a.name),
+        motions:ms.slice(0, 60).map(m => Object.assign({}, m, boardTally(db, m), { myVote:m.votes[key(w.acct.name)] || null, voted:Object.keys(m.votes).length })) };
     }
     /* ── staff duty: /duty on the site or on Discord (they stay in sync) ── */
     function setDuty(db, acct, on, src) {
@@ -977,6 +1031,40 @@
     const NOTE_KINDS = { note:'📝', promo:'⬆️', demote:'⬇️', concern:'⚠️', idea:'💡' };
     Object.assign(ops, {
       setMgmt(db, actor, { name, role, on }) { return setMgmt(db, who(db, actor), name, role, on); },
+      boardPropose(db, actor, { name, scope, reason, now:instant }) {
+        const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
+        const [a, err] = boardTarget(db, w, name); if (err) return E(err);
+        scope = scope === 'staff' ? 'staff' : 'mgmt'; reason = String(reason || '').trim().slice(0, 400);
+        if (scope === 'mgmt' && !mgmtOf(a).length) return E(`${a.name} has no management roles. Choose “Terminate from staff” instead.`);
+        if (reason.length < 5) return E('Give a reason (at least 5 characters).');
+        if (instant) { if (w.lvl < 5) return E('Only Owners can terminate without a vote.'); terminate(db, w, a, scope, reason, `by ${w.label} (Owner)`); return OK(`${a.name} was ${scope === 'staff' ? 'terminated from staff' : 'removed from management'}.`, { icon:'⚖️' }); }
+        const M = db.motions || (db.motions = []);
+        if (M.some(m => m.status === 'open' && key(m.target) === key(a.name))) return E(`There’s already an open vote on ${a.name}.`);
+        const m = { id:uid(), target:a.name, scope, reason, by:w.acct.name, at:now(), votes:{ [key(w.acct.name)]:'yes' }, status:'open' };
+        M.unshift(m); if (M.length > 200) M.splice(200);
+        log(db, w, '⚖️', `Management Board vote opened on <strong>${esc(a.name)}</strong> (${scope === 'staff' ? 'terminate from staff' : 'remove from management'}).`, 'rank');
+        boardMembers(db, a.name).filter(x => x !== w.acct).forEach(x => notify(db, x.name, '⚖️', `Management Board: vote on ${a.name}. Open the shield button → ⚖️ Management Board.`));
+        boardSettle(db, m, w);
+        return OK(m.status === 'passed' ? `Vote passed straight away: ${a.name} was ${scope === 'staff' ? 'terminated' : 'removed from management'}.` : `Vote opened on ${a.name}. Your vote counts as yes.`, { icon:'⚖️' });
+      },
+      boardVote(db, actor, { id, vote }) {
+        const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can vote.');
+        const m = (db.motions || []).find(x => x.id === id); if (!m) return E('That vote no longer exists.'); if (m.status !== 'open') return E('That vote is already closed.');
+        if (key(m.target) === key(w.acct.name)) return E('You can’t vote on yourself.');
+        if (!['yes', 'no', 'abstain'].includes(vote)) return E('Vote yes, no or abstain.');
+        if (vote === 'abstain') delete m.votes[key(w.acct.name)]; else m.votes[key(w.acct.name)] = vote;
+        boardSettle(db, m, w);
+        return OK(m.status === 'passed' ? `Vote passed: ${m.target} was ${m.scope === 'staff' ? 'terminated' : 'removed from management'}.` : m.status === 'failed' ? 'Vote failed.' : 'Vote recorded.', { icon:'🗳️' });
+      },
+      boardDecide(db, actor, { id, decision }) {
+        const w = who(db, actor), m = (db.motions || []).find(x => x.id === id); if (!m) return E('That vote no longer exists.'); if (m.status !== 'open') return E('That vote is already closed.');
+        if (decision === 'cancel' && w.acct && (key(m.by) === key(w.acct.name) || w.lvl >= 5)) { m.status = 'cancelled'; m.decidedAt = now(); return OK('Vote cancelled.', { icon:'🛑' }); }
+        if (w.lvl < 5) return E('Only Owners can decide a vote on their own.');
+        const a = db.accounts[key(m.target)];
+        if (decision === 'pass') { if (!a) return E('That member no longer exists.'); m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; terminate(db, w, a, m.scope, m.reason, `by ${w.label} (Owner)`); return OK(`${m.target} was ${m.scope === 'staff' ? 'terminated' : 'removed from management'}.`, { icon:'⚖️' }); }
+        if (decision === 'veto') { m.status = 'failed'; m.decidedAt = now(); m.owner = w.acct.name; log(db, w, '⚖️', `Owner vetoed the board vote on <strong>${esc(m.target)}</strong>.`, 'rank'); return OK('Vote vetoed.', { icon:'🛑' }); }
+        return E('Unknown decision.');
+      },
       setStatus(db, actor, { name, status }) { return setStatus(db, who(db, actor), name, status); },
       mgmtNote(db, actor, { kind, text, about }) {
         const w = who(db, actor); if (!isMgmt(w)) return E('Management only.');
@@ -1000,6 +1088,83 @@
         notify(db, n.by, n.status === 'approved' ? '✅' : '❌', `Your recommendation about ${n.about || 'someone'} was ${n.status} by ${w.acct.name}.`);
         return OK(`Marked as ${n.status}.`);
       },
+      /* optional email on your account: only you, the Owner and Co-Owners can see it */
+      setEmail(db, actor, { email }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        email = cleanEmail(email);
+        if (!email) { delete w.acct.email; return OK('Email removed from your account.', { icon:'📧' }); }
+        if (!EMAIL_RE.test(email)) return E('That email doesn’t look right.');
+        w.acct.email = email; return OK('Email saved. Only you and the Owner / Co-Owners can see it.', { icon:'📧' });
+      },
+      /* support tickets: members (or guests who can't sign in) ask for help, Helpers and up answer */
+      ticketOpen(db, actor, { cat, subject, text, email, contact }) {
+        const w = who(db, actor), T = db.tickets || (db.tickets = []);
+        cat = TICKET_CATS[cat] ? cat : 'other';
+        subject = String(subject || '').trim().slice(0, 80); text = String(text || '').trim().slice(0, 1500);
+        email = cleanEmail(email); contact = String(contact || '').trim().slice(0, 30);
+        if (!subject) return E('Add a short subject.'); if (text.length < 10) return E('Tell us a bit more (at least 10 characters).');
+        if (email && !EMAIL_RE.test(email)) return E('That email doesn’t look right. Leave it empty if you don’t want to add one.');
+        if (!w.acct) {
+          if (cat !== 'account') return E('Sign in to open a support request. If you can’t sign in, choose “Account & sign-in”.');
+          if (!email) return E('Add an email so we can reach you, since you’re not signed in.');
+          if (!contact) return E('Add your GameVault username (or the one you tried).');
+          if (T.filter(t => !t.user && t.status !== 'closed').length >= 40) return E('Too many open requests right now. Please try again later or ask in our Discord.');
+        } else if (T.filter(t => t.user && key(t.user) === key(w.acct.name) && t.status !== 'closed').length >= 3) return E('You already have 3 open requests. Wait for a reply or close one first.');
+        const n = (db.ticketSeq = (db.ticketSeq || 0) + 1), at = now();
+        const t = { id:uid(), n, user:w.acct ? w.acct.name : null, contact:w.acct ? w.acct.name : contact, email:email || (w.acct && w.acct.email) || '', cat, subject, status:'open', at, upd:at, claimedBy:null,
+                    msgs:[{ by:w.acct ? w.acct.name : contact + ' (guest)', staff:false, text, at }] };
+        T.unshift(t); if (T.length > 400) T.splice(400);
+        if (w.acct && email && !w.acct.email) w.acct.email = email;
+        log(db, w.acct ? w : { label:contact + ' (guest)' }, '🎫', `Support request <strong>#${n}</strong> opened: ${esc(subject)}`, 'system');
+        return OK(`Request #${n} sent. ${w.acct ? 'You’ll get a 🔔 notification when staff reply.' : 'Staff will reach you by email.'}`, { icon:'🎫', data:{ id:t.id, n } });
+      },
+      ticketReply(db, actor, { id, text }) {
+        const w = who(db, actor), t = (db.tickets || []).find(x => x.id === id); if (!t) return E('That request no longer exists.');
+        const staffSide = w.lvl >= 0.3, mine = w.acct && t.user && key(t.user) === key(w.acct.name);
+        if (!staffSide && !mine) return E('That isn’t your request.');
+        text = String(text || '').trim().slice(0, 1500); if (!text) return E('Write a reply first.');
+        if (t.status === 'closed' && !staffSide) return E('This request is closed. Open a new one if you still need help.');
+        const asStaff = staffSide && !mine;
+        t.msgs.push({ by:w.label, staff:asStaff, rank:asStaff ? w.rank : null, text, at:now() }); t.msgs = t.msgs.slice(-60); t.upd = now();
+        if (asStaff) { t.status = 'answered'; if (!t.claimedBy) t.claimedBy = w.label; if (t.user) notify(db, t.user, '🎫', `Staff replied to your support request #${t.n}: ${text.slice(0, 120)}`); }
+        else { t.status = 'open'; if (t.claimedBy) notify(db, t.claimedBy, '🎫', `${w.label} replied to support request #${t.n}.`); }
+        return OK('Reply sent.', { icon:'🎫' });
+      },
+      ticketStatus(db, actor, { id, status }) {
+        const w = who(db, actor), t = (db.tickets || []).find(x => x.id === id); if (!t) return E('That request no longer exists.');
+        const staffSide = w.lvl >= 0.3, mine = w.acct && t.user && key(t.user) === key(w.acct.name);
+        if (status === 'claim') { if (!staffSide) return E('Staff only.'); t.claimedBy = w.label; t.upd = now(); return OK(`You’re handling #${t.n}.`, { icon:'🙋' }); }
+        if (status === 'closed') { if (!staffSide && !mine) return E('That isn’t your request.'); t.status = 'closed'; t.closedBy = w.label; t.upd = now();
+          if (t.user && !mine) notify(db, t.user, '✅', `Your support request #${t.n} was closed by ${w.label}.`); return OK(`Request #${t.n} closed.`, { icon:'✅' }); }
+        if (status === 'open') { if (!staffSide && !mine) return E('That isn’t your request.'); t.status = 'open'; t.upd = now(); return OK(`Request #${t.n} reopened.`, { icon:'🎫' }); }
+        if (status === 'delete') { if (w.lvl < 4) return E('Only the Owner and Co-Owners can delete requests.'); db.tickets = db.tickets.filter(x => x !== t); return OK(`Request #${t.n} deleted.`, { icon:'🗑️' }); }
+        return E('Unknown action.');
+      },
+      /* GameVault account only: set a one-time password for a member who is locked out.
+         Passwords are stored scrambled (hashed), so nobody can read them; this replaces it instead. */
+      setPassword(db, actor, { name, pw, temp }) {
+        const w = who(db, actor); if (!w.acct || key(w.acct.name) !== 'gamevault') return E('Only the GameVault account can change other people’s passwords.');
+        const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+        if (key(a.name) === 'gamevault' || a.locked || a.fixedPass) return E(`${a.name}’s password is protected and can’t be changed here.`);
+        pw = String(pw || ''); if (pw.length < 6) return E('Passwords need at least 6 characters.'); if (pw.length > 64) return E('That password is too long.');
+        if (pw.toLowerCase() === key(a.name)) return E('The password can’t be the same as the username.');
+        a.pass = opt.hashPass(a.name, pw); a.tempPass = !!temp; a.gvPass = pw; a.gvPassAt = now();
+        notify(db, a.name, '🔐', `Your password was changed by GameVault support.${temp ? ' You’ll be asked to choose a new one when you sign in.' : ''}`);
+        log(db, w, '🔐', `Password changed for <strong>${esc(a.name)}</strong> by GameVault.`, 'system');
+        return OK(`Password for ${a.name} changed.`, { icon:'🔐', data:{ name:a.name, temp:pw } });
+      },
+      resetPassword(db, actor, { name }) {
+        const w = who(db, actor); if (!w.acct || key(w.acct.name) !== 'gamevault') return E('Only the GameVault account can reset passwords.');
+        const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+        if (key(a.name) === 'gamevault' || a.locked || a.fixedPass) return E(`${a.name}’s password is protected and can’t be reset here.`);
+        const abc = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789', rnd = new Uint32Array(10);
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) crypto.getRandomValues(rnd); else for (let i = 0; i < 10; i++) rnd[i] = Math.floor(Math.random() * 4294967296);
+        const temp = Array.from(rnd, x => abc[x % abc.length]).join('');
+        a.pass = opt.hashPass(a.name, temp); a.tempPass = true; a.gvPass = temp; a.gvPassAt = now();
+        notify(db, a.name, '🔐', 'Your password was reset by GameVault support. You’ll be asked to choose a new one when you sign in.');
+        log(db, w, '🔐', `Password reset for <strong>${esc(a.name)}</strong> (one-time password).`, 'system');
+        return OK(`One-time password for ${a.name} created. Give it to them privately; they must change it when they sign in.`, { icon:'🔐', data:{ name:a.name, temp } });
+      },
       ownerNote(db, actor, { text }) {
         const w = who(db, actor); if (w.lvl < 4) return E('Owners only.');
         text = String(text || '').trim().slice(0, 800); if (!text) return E('Write something first.');
@@ -1014,11 +1179,13 @@
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
                             avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
-                            discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
+                            email:w.acct.email || '', discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
         const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best, verified:!!a.discordId };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
+        if (w.lvl >= 4 && w.acct) p.email = a.email || '';   // emails: Owner and Co-Owners only
+        if (w.acct && key(w.acct.name) === 'gamevault' && a.gvPass) Object.assign(p, { gvPass:a.gvPass, gvPassAt:a.gvPassAt || 0 });   // passwords GameVault set: GameVault only, until the member changes it
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
       }
@@ -1033,8 +1200,11 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
+        me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
+        tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
+          .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
+        ticketCats:TICKET_CATS, isGV:!!(w.acct && key(w.acct.name) === 'gamevault'),
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
