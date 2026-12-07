@@ -1680,7 +1680,7 @@
     { n:'duty',     lvl:0.3, a:'',                          d:'Start or end your staff shift (shows 🟢 On duty on the site and on Discord)' },
     { n:'tp',       lvl:0.3, a:'<name>',                    d:'Teleport to a player in your game (staff, on duty only)' },
     { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
-    { n:'mgmt',     lvl:0.3, a:'<name> <dir|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', d:'Give or remove a management role (Head of Staff and up can give the roles below theirs)' },
+    { n:'mgmt',     lvl:0.3, a:'<name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', d:'Give or remove a management role (opens a Management Board vote; Owners apply it straight away)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
@@ -1828,13 +1828,14 @@
         rank = alias[String(rank || '').toLowerCase().replace(/[\s_-]/g, '')];
         if (!rank) return E('Ranks: member, helper, trialmod, mod, headmod, admin, superadmin, coowner.');
         const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
-        const boardRank = w.lvl < 3 && isBoard(w) && lvlOf(rank) <= 1.5 && lvlOf(a.rank) <= 1.5;   // the Management Board can give ranks up to Head Moderator
-        if (w.lvl < 2 && !boardRank) return E(isBoard(w) ? 'The Management Board can give ranks up to Head Moderator.' : 'Your rank can’t give ranks.');
+        // the Management Board votes on rank changes it can't make directly (up to Superadmin, never Co-Owner / Owner accounts)
+        const boardVote = () => (w.lvl < 5 && isBoard(w) && w.acct !== a && !a.locked && lvlOf(a.rank) < 4 && lvlOf(rank) < 4) ? boardOpen(db, w, { kind:'rank', target:a.name, rank, reason:'' }) : null;
+        if (w.lvl < 2) return boardVote() || E('Your rank can’t give ranks.');
         if (w.acct === a) return E('You can’t change your own rank.');
         if (a.locked) return E(`${a.name} is a protected Owner account and can’t be changed.`);
-        if (!boardRank && lvlOf(a.rank) >= w.lvl) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change ranks below yours.`);
-        if (!boardRank && (rank === 'owner' || lvlOf(rank) >= w.lvl)) return E(`You can only give ranks below ${RANKS[w.rank].label}.`);
-        if (!boardRank && w.lvl < 3 && lvlOf(rank) > 1) return E('Admins can only give Helper, Trial Moderator or Moderator.');
+        if (lvlOf(a.rank) >= w.lvl) return boardVote() || E(`${a.name} is ${RANKS[a.rank].label}; you can only change ranks below yours.`);
+        if (rank === 'owner' || lvlOf(rank) >= w.lvl) return boardVote() || E(`You can only give ranks below ${RANKS[w.rank].label}.`);
+        if (w.lvl < 3 && lvlOf(rank) > 1) return boardVote() || E('Admins can only give Helper, Trial Moderator or Moderator.');
         if (a.status !== 'active' && lvlOf(rank) > 0) return E(`${a.name} is banned. Unban them first.`);
         const old = a.rank || 'member'; if (old === rank) return E(`${a.name} is already ${RANKS[rank].label}.`);
         a.rank = rank; const up = lvlOf(rank) > lvlOf(old);
@@ -1952,7 +1953,7 @@
           return { ok:true, reply:`🌀 Teleporting to ${t.name}…`, client:{ tp:t.name } };
         }
         case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
-        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <dir|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
+        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
       }
@@ -2520,7 +2521,11 @@
     /* ── management roles (on top of a rank) + management / owner notes ── */
     // same order as the Discord roles. lvl: higher = more senior. Deputy Staff Manager (4) and up sit on the Management Board.
     const MGMT = {
-      dir:  { lvl:8, label:'Directive',                icon:'🔱', color:'#fbbf24', desc:'Top of management, sits on the Management Board' },
+      dir:  { lvl:12, label:'Directive',               icon:'🔱', color:'#fbbf24', desc:'Top of management' },
+      chair:{ lvl:11, label:'Chairman',                icon:'🕴️', color:'#facc15', desc:'Executive: chairs the management team' },
+      pres: { lvl:10, label:'President',               icon:'🕴️', color:'#fcd34d', desc:'Executive: leads day-to-day management' },
+      svp:  { lvl:9,  label:'Senior Vice President',   icon:'🕴️', color:'#fde047', desc:'Executive: senior deputy to the President' },
+      vp:   { lvl:8,  label:'Vice President',          icon:'🕴️', color:'#fef08a', desc:'Executive: deputy to the President' },
       shos: { lvl:7, label:'Senior Head of Staff',     icon:'🧭', color:'#ef4444', desc:'Leads the Heads of Staff' },
       hos:  { lvl:6, label:'Head of Staff',            icon:'🧭', color:'#f87171', desc:'Runs the whole staff team' },
       sm:   { lvl:5, label:'Staff Manager',            icon:'📋', color:'#c084fc', desc:'Applications, training and activity' },
@@ -2530,6 +2535,7 @@
       mt:   { lvl:1, label:'Management Team',          icon:'👔', color:'#94a3b8', desc:'Opens the Management panel' },
     };
     const BOARD_MIN = 4;   // Deputy Staff Manager+
+    const EXEC_MIN = 8;    // Vice President and up (and Directive): only Co-Owners and Owners give these
     const mgmtOf = a => ((a && a.mgmt) || []).filter(k => MGMT[k]);
     const isMgmt = w => !!(w.acct && (mgmtOf(w.acct).length || w.lvl >= 1.5));
     const mgmtTop = a => Math.max(0, ...mgmtOf(a).map(k => MGMT[k].lvl));
@@ -2539,19 +2545,20 @@
     const onBoard = a => !!a && a.status === 'active' && (lvlOf(a.rank) === 4 || (!!seatDb && boardSeats(seatDb).includes(key(a.name)) && lvlOf(a.rank) >= 0.3));
     const isBoard = w => !!(w.acct && (onBoard(w.acct) || w.lvl >= 4));
     const SHR = ['headmod', 'admin', 'superadmin'];
-    function setMgmt(db, w, name, role, on) {
-      if (!w.acct) return E('Please sign in first.');
-      role = { dir:'dir', directive:'dir', director:'dir', shos:'shos', seniorheadofstaff:'shos', hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', dsm:'dsm', deputystaffmanager:'dsm',
+    const PRES_ROLES = ['chair', 'pres', 'svp', 'vp'];
+    function setMgmt(db, w, name, role, on, viaVote, reason) {
+      if (!w.acct && !viaVote) return E('Please sign in first.');
+      role = { dir:'dir', directive:'dir', director:'dir', chair:'chair', chairman:'chair', pres:'pres', president:'pres', svp:'svp', seniorvicepresident:'svp', vp:'vp', vicepresident:'vp', shos:'shos', seniorheadofstaff:'shos', hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', dsm:'dsm', deputystaffmanager:'dsm',
                cm:'cm', communitymanager:'cm', dcm:'dcm', deputycommunitymanager:'dcm', mt:'mt', management:'mt', managementteam:'mt' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
-      if (!role) return E('Management roles: dir (Directive), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team).');
-      const myTop = mgmtTop(w.acct);
-      if (role === 'dir' && w.lvl < 4) return E('Only Co-Owners and Owners can give Directive.');
-      if (w.lvl < 3 && !isBoard(w) && !(myTop >= MGMT.hos.lvl && MGMT[role].lvl < myTop)) return E('Only the Management Board, Superadmins+ (or Head of Staff and up, for the roles below theirs) can give management roles.');
+      if (!role) return E('Management roles: dir (Directive), chair (Chairman), pres (President), svp (Senior Vice President), vp (Vice President), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team).');
+      if (PRES_ROLES.includes(role) && w.lvl < 5) return E(`Only Owners choose the President ranks (${MGMT[role].label}).`);
+      if (!viaVote && w.lvl < 5 && !isBoard(w)) return E('Only the Management Board and Owners can change management roles.');
       const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
-      if (lvlOf(a.rank) < 0.3) return E(`${a.name} isn't staff yet. Give them a staff rank first.`);
-      if (a !== w.acct && lvlOf(a.rank) >= w.lvl && w.lvl < 5 && !(isBoard(w) && lvlOf(a.rank) < 4)) return E(`${a.name} is ${RANKS[a.rank].label}; you can only change people below you.`);
+      if ((a.locked || lvlOf(a.rank) >= 5) && w.lvl < 5) return E(`${a.name} is an Owner; only Owners can change that.`);
       const list = mgmtOf(a), has = list.includes(role), want = on === undefined ? !has : !!on;
+      if (want && lvlOf(a.rank) < 0.3) return E(`${a.name} isn't staff yet. Give them a staff rank first.`);
       if (has === want) return E(`${a.name} ${want ? 'already has' : 'doesn\'t have'} ${MGMT[role].label}.`);
+      if (!viaVote && w.lvl < 5) return boardOpen(db, w, { kind:'role', target:a.name, role, on:want, reason });   // the Management Board votes on every role change
       a.mgmt = want ? [...list, role] : list.filter(k => k !== role);
       if (want && role !== 'mt' && !a.mgmt.includes('mt')) a.mgmt.push('mt');          // every manager is on the Management Team
       if (!want && role === 'mt') a.mgmt = [];                                           // leaving the team removes the rest too
@@ -2570,6 +2577,41 @@
       if (!mgmtOf(a).length && !SHR.includes(a.rank)) return [null, `${a.name} isn’t in management or an SHR rank (Head Moderator, Admin, Superadmin).`];
       return [a];
     }
+    /* open a board vote on anything: kind term (scope mgmt|staff), role (role, on) or rank (rank) */
+    function boardOpen(db, w, spec) {
+      const M = db.motions || (db.motions = []), k = key(spec.target);
+      if (M.some(m => m.status === 'open' && key(m.target) === k && (m.kind || 'term') === spec.kind && (spec.kind !== 'role' || m.role === spec.role))) return E(`There’s already an open board vote on that for ${spec.target}.`);
+      const m = Object.assign({ id:uid(), by:w.acct.name, at:now(), votes:{ [key(w.acct.name)]:'yes' }, status:'open', reason:'' }, spec);
+      m.reason = String(m.reason || '').trim().slice(0, 400);
+      M.unshift(m); if (M.length > 200) M.splice(200);
+      const what = motionText(m);
+      log(db, w, '🗳️', `Management Board vote opened: <strong>${esc(m.target)}</strong> · ${esc(what)}.`, 'rank');
+      boardMembers(db, m.target).filter(x => x !== w.acct).forEach(x => notify(db, x.name, '🗳️', `Management Board vote: ${m.target} · ${what}. Open the shield button → ⚖️ Management Board.`));
+      boardSettle(db, m, w);
+      return OK(m.status === 'passed' ? `Vote passed straight away: ${m.target} · ${what}.` : `🗳️ Board vote opened: ${m.target} · ${what}. Your vote counts as yes.`, { icon:'🗳️', vote:true });
+    }
+    function motionText(m) {
+      const kind = m.kind || 'term';
+      if (kind === 'role') return `${m.on ? 'give' : 'remove'} ${MGMT[m.role] ? MGMT[m.role].icon + ' ' + MGMT[m.role].label : m.role}`;
+      if (kind === 'rank') return `set rank to ${RANKS[m.rank] ? RANKS[m.rank].label : m.rank}`;
+      return m.scope === 'staff' ? 'terminate from staff' : 'remove from management';
+    }
+    function applyMotion(db, w, m, how) {
+      const a = db.accounts[key(m.target)]; if (!a) return E('That member no longer exists.');
+      const kind = m.kind || 'term';
+      if (kind === 'role') return setMgmt(db, w, a.name, m.role, m.on, true);
+      if (kind === 'rank') return applyRank(db, w, a, m.rank, how);
+      terminate(db, w, a, m.scope, m.reason, how); return OK('Done.');
+    }
+    function applyRank(db, w, a, rank, how) {
+      const old = a.rank || 'member'; if (old === rank) return E(`${a.name} is already ${RANKS[rank].label}.`);
+      a.rank = rank; const up = lvlOf(rank) > lvlOf(old);
+      if (!lvlOf(rank)) { a.mgmt = []; delete a.onDuty; }
+      log(db, w, up ? '⬆️' : '⬇️', `<strong>${esc(a.name)}</strong> is now <strong>${RANKS[rank].label}</strong> (was ${RANKS[old].label})${how ? ' ' + how : ''}.`, 'rank');
+      chatPush(db, { type:'system', text:`${up ? '⬆️' : '⬇️'} ${a.name} is now ${RANKS[rank].label}.` });
+      notify(db, a.name, up ? '⭐' : '⬇️', up ? `You’re now ${RANKS[rank].label}! Open the shield button to see your tools.` : `Your rank changed to ${RANKS[rank].label}.`);
+      return OK(`${a.name} is now ${RANKS[rank].label}.`, { icon:'⭐' });
+    }
     function terminate(db, w, a, scope, reason, how) {
       const roles = mgmtOf(a).map(k => MGMT[k].label), oldRank = a.rank;
       a.mgmt = [];
@@ -2587,8 +2629,8 @@
       if (m.status !== 'open') return;
       const t = boardTally(db, m), a = db.accounts[key(m.target)];
       if (!a) { m.status = 'cancelled'; m.decidedAt = now(); return; }
-      if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); terminate(db, w, a, m.scope, m.reason, `by a Management Board vote (${t.yes}–${t.no})`); }
-      else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> failed (${t.yes}–${t.no}).`, 'rank'); }
+      if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); const r = applyMotion(db, w, m, `by a Management Board vote (${t.yes}–${t.no})`); if (r && r.err) m.note = r.err; }
+      else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> (${esc(motionText(m))}) failed (${t.yes}–${t.no}).`, 'rank'); }
       else if (now() - m.at > 7 * 864e5) { m.status = 'failed'; m.decidedAt = now(); }
     }
     function boardView(db, w) {
@@ -2596,7 +2638,7 @@
       const ms = (db.motions || []); ms.forEach(m => boardSettle(db, m, { label:'Management Board' }));
       return { owner:w.lvl >= 5, chooser:w.lvl >= 4, me:key(w.acct.name), members:boardMembers(db).map(a => a.name), seats:boardSeats(db).slice(),
         recs:(db.mgmtNotes || []).filter(n => n.status === 'pending'),
-        motions:ms.slice(0, 60).map(m => Object.assign({}, m, boardTally(db, m), { myVote:m.votes[key(w.acct.name)] || null, voted:Object.keys(m.votes).length })) };
+        motions:ms.slice(0, 60).map(m => Object.assign({}, m, boardTally(db, m), { what:motionText(m), kind:m.kind || 'term', myVote:m.votes[key(w.acct.name)] || null, voted:Object.keys(m.votes).length })) };
     }
     /* ── staff duty: /duty on the site or on Discord (they stay in sync) ── */
     function setDuty(db, acct, on, src) {
@@ -2674,21 +2716,20 @@
         notify(db, a.name, '⚖️', on ? 'You’re now on the Management Board! Open the shield button → ⚖️ Management Board.' : 'You were removed from the Management Board.');
         return OK(`${a.name} ${on ? 'joined' : 'left'} the Management Board.`, { icon:'⚖️' });
       },
-      boardPropose(db, actor, { name, scope, reason, now:instant }) {
+      boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
+        if (kind === 'role') { if (instant && w.lvl < 5) return E('Only Owners can change roles without a vote.'); return setMgmt(db, w, name, role, on !== false, false, reason); }
+        if (kind === 'rank') { const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+          if (w.lvl >= 5 && instant) return M.rank(db, w, a.name, rank);
+          if (!RANKS[rank] || lvlOf(rank) >= 4) return E('The board can vote on ranks up to Superadmin.'); if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`);
+          if (a === w.acct) return E('You can’t vote on your own rank.');
+          return boardOpen(db, w, { kind:'rank', target:a.name, rank, reason }); }
         const [a, err] = boardTarget(db, w, name); if (err) return E(err);
         scope = scope === 'staff' ? 'staff' : 'mgmt'; reason = String(reason || '').trim().slice(0, 400);
         if (scope === 'mgmt' && !mgmtOf(a).length) return E(`${a.name} has no management roles. Choose “Terminate from staff” instead.`);
         if (reason.length < 5) return E('Give a reason (at least 5 characters).');
         if (instant) { if (w.lvl < 5) return E('Only Owners can terminate without a vote.'); terminate(db, w, a, scope, reason, `by ${w.label} (Owner)`); return OK(`${a.name} was ${scope === 'staff' ? 'terminated from staff' : 'removed from management'}.`, { icon:'⚖️' }); }
-        const M = db.motions || (db.motions = []);
-        if (M.some(m => m.status === 'open' && key(m.target) === key(a.name))) return E(`There’s already an open vote on ${a.name}.`);
-        const m = { id:uid(), target:a.name, scope, reason, by:w.acct.name, at:now(), votes:{ [key(w.acct.name)]:'yes' }, status:'open' };
-        M.unshift(m); if (M.length > 200) M.splice(200);
-        log(db, w, '⚖️', `Management Board vote opened on <strong>${esc(a.name)}</strong> (${scope === 'staff' ? 'terminate from staff' : 'remove from management'}).`, 'rank');
-        boardMembers(db, a.name).filter(x => x !== w.acct).forEach(x => notify(db, x.name, '⚖️', `Management Board: vote on ${a.name}. Open the shield button → ⚖️ Management Board.`));
-        boardSettle(db, m, w);
-        return OK(m.status === 'passed' ? `Vote passed straight away: ${a.name} was ${scope === 'staff' ? 'terminated' : 'removed from management'}.` : `Vote opened on ${a.name}. Your vote counts as yes.`, { icon:'⚖️' });
+        return boardOpen(db, w, { kind:'term', target:a.name, scope, reason });
       },
       boardVote(db, actor, { id, vote }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can vote.');
@@ -2697,14 +2738,14 @@
         if (!['yes', 'no', 'abstain'].includes(vote)) return E('Vote yes, no or abstain.');
         if (vote === 'abstain') delete m.votes[key(w.acct.name)]; else m.votes[key(w.acct.name)] = vote;
         boardSettle(db, m, w);
-        return OK(m.status === 'passed' ? `Vote passed: ${m.target} was ${m.scope === 'staff' ? 'terminated' : 'removed from management'}.` : m.status === 'failed' ? 'Vote failed.' : 'Vote recorded.', { icon:'🗳️' });
+        return OK(m.status === 'passed' ? `Vote passed: ${m.target} · ${motionText(m)}.` : m.status === 'failed' ? 'Vote failed.' : 'Vote recorded.', { icon:'🗳️' });
       },
       boardDecide(db, actor, { id, decision }) {
         const w = who(db, actor), m = (db.motions || []).find(x => x.id === id); if (!m) return E('That vote no longer exists.'); if (m.status !== 'open') return E('That vote is already closed.');
         if (decision === 'cancel' && w.acct && (key(m.by) === key(w.acct.name) || w.lvl >= 5)) { m.status = 'cancelled'; m.decidedAt = now(); return OK('Vote cancelled.', { icon:'🛑' }); }
         if (w.lvl < 5) return E('Only Owners can decide a vote on their own.');
         const a = db.accounts[key(m.target)];
-        if (decision === 'pass') { if (!a) return E('That member no longer exists.'); m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; terminate(db, w, a, m.scope, m.reason, `by ${w.label} (Owner)`); return OK(`${m.target} was ${m.scope === 'staff' ? 'terminated' : 'removed from management'}.`, { icon:'⚖️' }); }
+        if (decision === 'pass') { if (!a) return E('That member no longer exists.'); const r = applyMotion(db, w, m, `by ${w.label} (Owner)`); if (r && r.err) return r; m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; return OK(`Passed: ${m.target} · ${motionText(m)}.`, { icon:'⚖️' }); }
         if (decision === 'veto') { m.status = 'failed'; m.decidedAt = now(); m.owner = w.acct.name; log(db, w, '⚖️', `Owner vetoed the board vote on <strong>${esc(m.target)}</strong>.`, 'rank'); return OK('Vote vetoed.', { icon:'🛑' }); }
         return E('Unknown decision.');
       },
@@ -4408,13 +4449,19 @@ async function stGive() {
   if (!name) return toast('⚠️', 'Who should get it?', 'warn'); if (!status) return toast('⚠️', 'Write a status.', 'warn');
   const r = await run('setStatus', { name, status }); if (!r.err) { $('stName').value = ''; $('stCustom').value = ''; }
 }
+/* one shared management-roles roster: the Superadmin panel and the Management Board show the same thing */
+function mgmtRosterCard() {
+  const staff = staffList(), M = S.mgmtRoles || {}, opts = assignableRanks();
+  const canRole = (touch, m, a) => (m.lvl >= 8 && m.lvl <= 11) ? myLvl() >= 5 : myLvl() >= 5 || (!!S.board && !a.locked && lvlOf(a.rank) < 5);   // only the Management Board (by vote) and Owners change roles; President ranks: Owners only
+  const row = a => { const has = a.mgmt || [], touch = canTouch(a.name);
+    return `<div class="mg-r">${avatarSVG(avatarOf(a.name), 28)}<div class="mg-rn"><b>${esc(a.name)}</b> ${rankBadge(a.rank, true)}<small>${seenTxt(a)}</small></div>
+      <div class="mg-tg">${Object.entries(M).map(([k, m]) => `<button class="mg-t ${has.includes(k) ? 'on' : ''}" title="${esc(m.label)}${myLvl() < 5 ? ' (opens a Management Board vote)' : ''}" ${canRole(touch, m, a) ? '' : 'disabled'} onclick="run('setMgmt',{name:${esc(JSON.stringify(a.name))},role:'${k}',on:${!has.includes(k)}})">${m.icon} ${esc(m.label.split(' ').map(w => w[0]).join(''))}</button>`).join('')}</div>
+      ${touch && opts.length ? `<select class="select mg-sel" onchange="if(this.value)run('rank',{name:${esc(JSON.stringify(a.name))},rank:this.value})"><option value="">Rank…</option>${opts.map(r => `<option value="${r}" ${r === a.rank ? 'selected' : ''}>${RANKS[r].label}</option>`).join('')}</select>` : ''}</div>`; };
+  return mpCard('Management roles', `<div class="mp-note" style="margin-bottom:8px">${Object.values(M).sort((a, b) => (b.lvl || 0) - (a.lvl || 0)).map(m => `${m.icon} <b>${esc(m.label)}</b>`).join(' · ')}. Giving any role also adds Management Team. Only staff can get them. ${myLvl() >= 5 ? 'As Owner your changes apply straight away.' : 'Every change opens a Management Board vote.'} Same list as the ${modTab === 'board' ? 'Superadmin panel' : 'Management Board'}.</div><div class="mg-roster">${staff.map(row).join('') || '<div class="mod-empty">No staff yet.</div>'}</div>`);
+}
 function viewSuper() {
   const staff = staffList(), recs = (S.mgmtNotes || []).filter(n => n.status === 'pending'), M = S.mgmtRoles || {};
   const opts = assignableRanks();
-  const row = a => { const has = a.mgmt || [], touch = canTouch(a.name);
-    return `<div class="mg-r">${avatarSVG(avatarOf(a.name), 28)}<div class="mg-rn"><b>${esc(a.name)}</b> ${rankBadge(a.rank, true)}<small>${seenTxt(a)}</small></div>
-      <div class="mg-tg">${Object.entries(M).map(([k, m]) => `<button class="mg-t ${has.includes(k) ? 'on' : ''}" title="${esc(m.label)}" ${touch || myLvl() >= 4 ? '' : 'disabled'} onclick="run('setMgmt',{name:${esc(JSON.stringify(a.name))},role:'${k}',on:${!has.includes(k)}})">${m.icon} ${esc(m.label.split(' ').map(w => w[0]).join(''))}</button>`).join('')}</div>
-      ${touch && opts.length ? `<select class="select mg-sel" onchange="if(this.value)run('rank',{name:${esc(JSON.stringify(a.name))},rank:this.value})"><option value="">Rank…</option>${opts.map(r => `<option value="${r}" ${r === a.rank ? 'selected' : ''}>${RANKS[r].label}</option>`).join('')}</select>` : ''}</div>`; };
   return `<div class="mp-h1">🔱 Superadmin</div>
     <div class="mp-stats">${statBox(recs.length, 'Recommendations', '#fbbf24')}${statBox(staff.filter(a => (a.mgmt || []).length).length, 'In management', '#a78bfa')}${statBox(Object.keys(S.accounts).length, 'Accounts', '#22d3ee')}${statBox((S.sessions || []).length, 'Live trainings', '#4ade80')}</div>
     ${mpCard(`Promotion / demotion requests (${recs.length})`, recs.map(n => `<div class="mg-rec">${noteHTML(n)}<div class="mg-acts">
@@ -4422,7 +4469,7 @@ function viewSuper() {
         <button class="small-btn" style="background:#16a34a;color:#fff" onclick="(async()=>{const r=await run('rank',{name:${esc(JSON.stringify(n.about))},rank:$('rk_${n.id}').value});if(!r.err)run('mgmtDecide',{id:'${n.id}',decision:'approve'})})()">✅ Approve & set rank</button>` : ''}
       <button class="small-btn" onclick="run('mgmtDecide',{id:'${n.id}',decision:'approve'})">✔ Approve</button><button class="small-btn danger" onclick="run('mgmtDecide',{id:'${n.id}',decision:'decline'})">Decline</button></div></div>`).join('') || '<div class="mod-empty">No requests waiting. 🎉</div>')}
     ${S.canStatus ? statusCardHTML() : ''}
-    ${mpCard('Management roles', `<div class="mp-note" style="margin-bottom:8px">${Object.values(M).map(m => `${m.icon} <b>${esc(m.label)}</b>`).join(' · ')}. Giving any role also adds Management Team. Only staff can get them.</div><div class="mg-roster">${staff.map(row).join('') || '<div class="mod-empty">No staff yet.</div>'}</div>`)}`;
+    ${mgmtRosterCard()}`;
 }
 function nextRank(name, kind) { const i = RANK_ORDER.indexOf(rankOf(name)); return RANK_ORDER[Math.max(0, Math.min(RANK_ORDER.length - 2, i + (kind === 'demote' ? -1 : 1)))]; }
 function viewOwner() {
@@ -9159,15 +9206,15 @@ function viewBoard() {
   const scopeTxt = sc => sc === 'staff' ? 'Terminate from staff (rank → Member)' : 'Remove from management';
   const card = m => { const pct = x => m.n ? Math.round(x / m.n * 100) : 0, a = S.accounts[key(m.target)];
     return `<div class="bd-m ${m.status}"><div class="bd-h">${a ? avatarSVG(avatarOf(a.name), 26) : ''}<b>${esc(m.target)}</b>${a ? rankBadge(a.rank, true) + ' ' + mgChips(a) : ''}<small>${m.status === 'open' ? '🗳️ voting' : m.status === 'passed' ? '⚖️ passed' : m.status === 'cancelled' ? '🛑 cancelled' : '✖ failed'} · ${timeAgo(m.decidedAt || m.at)}</small></div>
-      <div class="tk-meta"><span>${scopeTxt(m.scope)}</span><span>Opened by ${esc(m.by)}</span>${m.owner ? `<span>👑 decided by ${esc(m.owner)}</span>` : ''}</div>
-      <div class="bd-why">${esc(m.reason)}</div>
+      <div class="tk-meta"><span><b>${esc(m.what || scopeTxt(m.scope))}</b></span><span>Opened by ${esc(m.by)}</span>${m.note ? `<span style="color:#f87171">⚠️ ${esc(m.note)}</span>` : ''}${m.owner ? `<span>👑 decided by ${esc(m.owner)}</span>` : ''}</div>
+      ${m.reason ? `<div class="bd-why">${esc(m.reason)}</div>` : ''}
       <div class="bd-bar"><i class="y" style="width:${pct(m.yes)}%"></i><i class="n" style="width:${pct(m.no)}%"></i></div>
-      <div class="tk-meta"><span>✅ Terminate: <b>${m.yes}</b></span><span>❌ Keep: <b>${m.no}</b></span><span>Needs <b>${m.need}</b> of ${m.n} board votes</span></div>
-      ${m.status === 'open' ? `<div class="bd-acts">${key(m.target) === B.me ? '<span class="mp-note">You can’t vote on yourself.</span>' : `<button class="small-btn ${m.myVote === 'yes' ? 'on' : ''}" onclick="bdVote('${m.id}','yes')">✅ Terminate</button><button class="small-btn ${m.myVote === 'no' ? 'on' : ''}" onclick="bdVote('${m.id}','no')">❌ Keep</button>${m.myVote ? `<button class="small-btn" onclick="bdVote('${m.id}','abstain')">↩ Remove my vote</button>` : ''}`}
+      <div class="tk-meta"><span>✅ Yes: <b>${m.yes}</b></span><span>❌ No: <b>${m.no}</b></span><span>Needs <b>${m.need}</b> of ${m.n} board votes</span></div>
+      ${m.status === 'open' ? `<div class="bd-acts">${key(m.target) === B.me ? '<span class="mp-note">You can’t vote on yourself.</span>' : `<button class="small-btn ${m.myVote === 'yes' ? 'on' : ''}" onclick="bdVote('${m.id}','yes')">✅ Yes</button><button class="small-btn ${m.myVote === 'no' ? 'on' : ''}" onclick="bdVote('${m.id}','no')">❌ No</button>${m.myVote ? `<button class="small-btn" onclick="bdVote('${m.id}','abstain')">↩ Remove my vote</button>` : ''}`}
         ${B.owner ? `<button class="small-btn danger" onclick="bdDecide('${m.id}','pass')">👑 Pass now</button><button class="small-btn" onclick="bdDecide('${m.id}','veto')">👑 Veto</button>` : ''}
         ${B.owner || key(m.by) === B.me ? `<button class="small-btn" onclick="bdDecide('${m.id}','cancel')">🛑 Cancel</button>` : ''}</div>` : ''}</div>`; };
   return `<div class="mp-h1">⚖️ Management Board</div>
-    <div class="mp-note" style="margin-bottom:10px">The board is the Co-Owners plus the members they seat. A vote passes when more than half the board votes to terminate. ${B.owner ? '<b>As Owner you can terminate without a vote.</b>' : 'Owners can also decide on their own.'} Votes close after 7 days.</div>
+    <div class="mp-note" style="margin-bottom:10px">The board is the Co-Owners plus the members they seat. The board votes on everything: terminations, management roles and ranks. A vote passes when more than half the board votes yes. ${B.owner ? '<b>As Owner you can terminate without a vote.</b>' : 'Owners can also decide on their own.'} Votes close after 7 days.</div>
     <div class="mp-stats">${statBox(open.length, 'Open votes', '#fbbf24')}${statBox(B.members.length, 'Board members', '#a78bfa')}${statBox(done.filter(m => m.status === 'passed').length, 'Passed', '#f87171')}${statBox(done.filter(m => m.status === 'failed').length, 'Failed', '#4ade80')}</div>
     <div class="mp-grid2">
       ${mpCard(B.owner ? 'Terminate or start a vote' : 'Start a vote', `<div class="sp-form">
@@ -9180,10 +9227,11 @@ function viewBoard() {
     </div>
     ${B.chooser ? mpCard('🪑 Choose the board <small style="font-weight:500;color:var(--muted)">· Co-Owners and Owners</small>', `<div class="tk-row"><input class="input" id="bdSeat" maxlength="20" placeholder="Staff member to seat" list="bdSeatNames"><datalist id="bdSeatNames">${Object.values(S.accounts).filter(a => lvlOf(a.rank) >= 0.3 && lvlOf(a.rank) < 4 && !(B.seats || []).includes(key(a.name))).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist><button class="btn-primary" onclick="bdSeat($('bdSeat').value,true)">Add seat</button></div>
       <div class="pk-list">${(B.seats || []).map(k => { const a = S.accounts[k]; return a ? `<span class="pk-it">${avatarSVG(avatarOf(a.name), 18)} <b>${esc(a.name)}</b> ${rankBadge(a.rank, true)}<button class="mg-del" title="Remove seat" onclick="bdSeat(${esc(JSON.stringify(a.name))},false)">✕</button></span>` : ''; }).join('') || '<span class="mp-note">No seats yet. Co-Owners are always on the board.</span>'}</div>`) : ''}
-    ${mpCard('🛠️ Board tools', `<div class="mp-note" style="margin-bottom:8px">The board can give or remove any management role except Directive, give ranks up to Head Moderator, give statuses and approve promotion requests.</div>
+    ${mpCard('🛠️ Board tools', `<div class="mp-note" style="margin-bottom:8px">Every change here opens a board vote${B.owner ? ' (as Owner, yours apply straight away)' : ''}. The board votes on management roles (Chairman, President, Senior Vice President and Vice President are chosen by Owners only) and on ranks up to Superadmin.</div>
       <div class="sp-form"><div class="tk-row"><input class="input" id="btName" maxlength="20" placeholder="Name" list="btNames"><datalist id="btNames">${Object.values(S.accounts).filter(a => lvlOf(a.rank) < 4).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist></div>
-        <div class="tk-row"><select class="select" id="btRole">${Object.entries(M).filter(([k]) => k !== 'dir' || B.chooser).map(([k, r]) => `<option value="${k}">${r.icon} ${esc(r.label)}</option>`).join('')}</select><button class="small-btn" onclick="btRole(true)">Give role</button><button class="small-btn" onclick="btRole(false)">Remove role</button></div>
-        <div class="tk-row"><select class="select" id="btRank">${['member', 'helper', 'trialmod', 'mod', 'headmod'].map(r => `<option value="${r}">${RANKS[r].label}</option>`).join('')}</select><button class="small-btn" onclick="btRank()">Set rank</button></div></div>`)}
+        <div class="tk-row"><select class="select" id="btRole">${Object.entries(M).filter(([, r]) => r.lvl < 8 || r.lvl > 11 || B.owner).map(([k, r]) => `<option value="${k}">${r.icon} ${esc(r.label)}</option>`).join('')}</select><button class="small-btn" onclick="btRole(true)">${B.owner ? 'Give role' : '🗳️ Vote: give'}</button><button class="small-btn" onclick="btRole(false)">${B.owner ? 'Remove role' : '🗳️ Vote: remove'}</button></div>
+        <div class="tk-row"><select class="select" id="btRank">${['member', 'helper', 'trialmod', 'mod', 'headmod', 'admin', 'superadmin'].map(r => `<option value="${r}">${RANKS[r].label}</option>`).join('')}</select><button class="small-btn" onclick="btRank()">${B.owner ? 'Set rank' : '🗳️ Vote: set rank'}</button></div></div>`)}
+    ${mgmtRosterCard()}
     ${(B.recs || []).length ? mpCard(`Promotion / demotion requests (${B.recs.length})`, B.recs.map(n => `<div class="mg-rec">${noteHTML(n)}<div class="mg-acts"><button class="small-btn" onclick="run('mgmtDecide',{id:'${n.id}',decision:'approve'})">✔ Approve</button><button class="small-btn danger" onclick="run('mgmtDecide',{id:'${n.id}',decision:'decline'})">Decline</button></div></div>`).join('')) : ''}
     ${mpCard(`Open votes (${open.length})`, open.map(card).join('') || '<div class="mod-empty">No open votes.</div>')}
     ${mpCard(`History (${done.length}) <button class="small-btn" style="margin-left:8px" onclick="bdHist=!bdHist;renderMod()">${bdHist ? 'Hide' : 'Show'}</button>`, bdHist ? (done.map(card).join('') || '<div class="mod-empty">Nothing yet.</div>') : '')}`;
@@ -9196,7 +9244,7 @@ async function bdPropose(instant) {
 }
 async function bdSeat(name, on) { name = String(name || '').trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('boardSeat', { name, on }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast('⚖️', r.msg); if ($('bdSeat')) $('bdSeat').value = ''; renderMod(); }
 async function btRole(on) { const name = $('btName').value.trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('setMgmt', { name, role:$('btRole').value, on }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '👔', r.msg); renderMod(); }
-async function btRank() { const name = $('btName').value.trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('rank', { name, rank:$('btRank').value }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast('⭐', r.msg); renderMod(); }
+async function btRank() { const name = $('btName').value.trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('boardPropose', { kind:'rank', name, rank:$('btRank').value, now:!!(S.board && S.board.owner) }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '⭐', r.msg); renderMod(); }
 async function bdVote(id, vote) { const r = await act('boardVote', { id, vote }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '🗳️', r.msg); renderMod(); }
 async function bdDecide(id, decision) { const r = await act('boardDecide', { id, decision }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '⚖️', r.msg); renderMod(); }
 
