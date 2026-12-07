@@ -1106,6 +1106,27 @@
   .tp-guide { background:rgba(148,163,184,.06); border-radius:12px; padding:8px 11px; font-size:12.5px; color:#cbd5e1; }
   .tp-guide summary { cursor:pointer; font-weight:800; color:#e9d5ff; }
   .tp-guide ol { margin:6px 0 8px 18px; padding:0; } .tp-guide li { margin:3px 0; }
+  .tcs { position:absolute; left:16px; top:74px; bottom:70px; width:340px; display:none; flex-direction:column; z-index:5; color:#e2e8f0; font-size:13px; background:linear-gradient(180deg,rgba(30,27,75,.95),rgba(15,23,42,.95)); border:1px solid rgba(167,139,250,.35); border-radius:18px; box-shadow:0 20px 50px rgba(0,0,0,.45); backdrop-filter:blur(14px); overflow:hidden; }
+  .tcs.open { display:flex; }
+  .tcs .tp-b { flex:1; min-height:0; }
+  .tc-btn.tcs-top.on { background:#7c3aed; color:#fff; border-color:#7c3aed; }
+  .tcs-types { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .tcs-types button { border:1px solid rgba(148,163,184,.25); background:rgba(148,163,184,.08); color:#e2e8f0; border-radius:10px; padding:8px 6px; font-weight:700; font-size:12px; cursor:pointer; }
+  .tcs-types button.on { background:#7c3aed; border-color:#a78bfa; color:#fff; }
+  .tcs-card { background:rgba(255,255,255,.06); border:1px solid rgba(148,163,184,.18); border-radius:14px; padding:11px 12px; display:flex; flex-direction:column; gap:4px; }
+  .tcs-card b { font-size:15px; } .tcs-card small { color:#a5b4fc; }
+  .tcs-meta { display:flex; flex-wrap:wrap; gap:6px; } .tcs-meta span { font-size:11.5px; background:rgba(148,163,184,.12); padding:3px 8px; border-radius:999px; color:#cbd5e1; }
+  .tcs-steps { display:flex; flex-direction:column; gap:6px; }
+  .tcs-step { display:flex; gap:10px; padding:8px 10px; border-radius:12px; background:rgba(148,163,184,.06); border:1px solid transparent; }
+  .tcs-step.on { background:rgba(124,58,237,.22); border-color:rgba(167,139,250,.6); } .tcs-step.done { opacity:.65; }
+  .tcs-step b { font-size:13px; } .tcs-step em { font-style:normal; font-size:11px; color:#fbbf24; margin-left:4px; } .tcs-step p { margin:3px 0 0; font-size:12px; color:#cbd5e1; line-height:1.4; }
+  .tcs-n { flex:none; width:22px; height:22px; border-radius:50%; display:grid; place-items:center; background:#7c3aed; color:#fff; font-weight:800; font-size:11px; }
+  .tcs-step.done .tcs-n { background:#16a34a; }
+  .tcs-ul, .tcs-ol { margin:0; padding-left:4px; list-style:none; display:flex; flex-direction:column; gap:5px; font-size:12.5px; color:#cbd5e1; line-height:1.4; } .tcs-ol { padding-left:18px; list-style:decimal; }
+  .tcs-host { display:flex; align-items:center; gap:10px; text-align:left; width:100%; border:1px solid rgba(167,139,250,.35); background:rgba(124,58,237,.14); color:#f1f5f9; border-radius:12px; padding:9px 11px; cursor:pointer; }
+  .tcs-host:hover:not(:disabled) { background:rgba(124,58,237,.3); } .tcs-host span { font-size:22px; } .tcs-host b { display:block; font-size:13px; } .tcs-host small { color:#a5b4fc; font-size:11.5px; }
+  .tcs-host.off { opacity:.45; cursor:default; }
+  .tc-mobile .tcs { left:8px; right:8px; width:auto; top:58px; bottom:150px; }
   .tp-notes { width:100%; min-height:220px; box-sizing:border-box; background:rgba(15,23,42,.6); border:1px solid rgba(148,163,184,.25); color:#fff; border-radius:10px; padding:10px; font:13px/1.45 inherit; resize:vertical; }
   .tp-role { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:1px solid rgba(167,139,250,.3); background:rgba(124,58,237,.1); color:#fff; border-radius:12px; padding:9px 11px; cursor:pointer; }
   .tp-role:hover:not(.off) { background:rgba(124,58,237,.25); } .tp-role.off { opacity:.45; cursor:not-allowed; }
@@ -4938,6 +4959,10 @@ const Game3D = (() => {
     if (c.hat === 'hood') { const hood = mesh(new T.SphereGeometry(0.27, 20, 14, 0, Math.PI * 2, 0, Math.PI * 0.62), sm(c.hoodColor || 0x334155), 0, 0.03, -0.03); hood.scale.set(1, 1.1, 1.08); parts.head.add(hood); }
     else if (c.hat === 'crown') { const gold = sm(0xfbbf24, { metalness:0.9, roughness:0.25 }); parts.head.add(mesh(cyl(0.2, 0.2, 0.09, 18), gold, 0, 0.24, 0)); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; parts.head.add(mesh(new T.ConeGeometry(0.035, 0.1, 6), gold, Math.cos(a) * 0.19, 0.32, Math.sin(a) * 0.19)); } }
     else if (c.hat === 'wizard' || (c.hat && c.hat !== 'cap' && typeof c.hat === 'number')) { const col = typeof c.hat === 'number' ? c.hat : 0x4c1d95; parts.head.add(mesh(new T.ConeGeometry(0.24, 0.5, 18), sm(col), 0, 0.42, -0.02), mesh(cyl(0.36, 0.36, 0.03, 22), sm(col), 0, 0.2, 0)); }
+    else if (c.hat === 'beanie') { const bm = sm(0xdc2626); const bn = mesh(new T.SphereGeometry(0.245, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), bm, 0, 0.03, 0); bn.scale.y = 1.1; parts.head.add(bn, mesh(cyl(0.25, 0.25, 0.07, 18), sm(0xf8fafc), 0, 0.04, 0), mesh(sph(0.06), sm(0xf8fafc), 0, 0.3, 0)); }
+    else if (c.hat === 'cowboy') { const cb = sm(0x92400e, { roughness:0.8 }); parts.head.add(mesh(cyl(0.42, 0.42, 0.03, 22), cb, 0, 0.17, 0), mesh(cyl(0.17, 0.2, 0.22, 18), cb, 0, 0.29, 0), mesh(cyl(0.205, 0.205, 0.04, 18), sm(0x111827), 0, 0.2, 0)); }
+    else if (c.hat === 'tophat') { const th = sm(0x111827, { roughness:0.5 }); parts.head.add(mesh(cyl(0.34, 0.34, 0.03, 22), th, 0, 0.19, 0), mesh(cyl(0.18, 0.18, 0.36, 20), th, 0, 0.38, 0), mesh(cyl(0.185, 0.185, 0.06, 20), sm(0xdc2626), 0, 0.24, 0)); }
+    else if (c.hat === 'bow') { const bw = sm(0xec4899); for (const sd of [-1, 1]) { const l = mesh(new T.ConeGeometry(0.08, 0.14, 10), bw, sd * 0.08, 0.22, -0.02); l.rotation.z = sd * Math.PI / 2; parts.head.add(l); } parts.head.add(mesh(sph(0.04), bw, 0, 0.22, -0.02)); }
     else if (c.hat === 'cap') { parts.head.add(mesh(new T.SphereGeometry(0.235, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.45), sm(0xdc2626), 0, 0.04, 0), mesh(box(0.24, 0.025, 0.16), sm(0xb91c1c), 0, 0.12, 0.25)); }
     // limbs: pivot at shoulder / hip, upper + joint + lower + hand/boot
     const arm = (sd) => {
@@ -6406,7 +6431,7 @@ const Game3D = (() => {
       if (gh && gh.sig !== sig) { scene.remove(gh.h.g); if (gh.extra) scene.remove(gh.extra); ghosts.delete(p.n); gh = null; }
       if (!gh) {
         const av = isGVAccount(p.n) ? avatarOf(p.n) : applyUniform(Object.assign({}, AV_DEFAULT, p.av || avatarOf(p.n, true)), p.n);   // exactly what they see on themselves
-        const h = charFor(av, W.outfitFor ? W.outfitFor(st) : null); scene.add(h.g);
+        const h = charFor(av, W.outfitFor ? W.outfitFor(st, p.n) : null); scene.add(h.g);
         gh = { h, sig, x:p.x, y:p.y || 0, z:p.z, f:p.f, walk:0, name:p.n, rank:p.r, st }; ghosts.set(p.n, gh);
         if (W.ghostExtra) { gh.extra = W.ghostExtra(st, gh); if (gh.extra) scene.add(gh.extra); }
       }
@@ -6443,8 +6468,8 @@ const Game3D = (() => {
       for (const gh of ghosts.values()) {
         if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 45) continue;
         const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop(), a = S.accounts[key(gh.name)];
-        const sub = [W.tagFor ? W.tagFor(gh.st) : '', R.lvl ? R.label : '', a && a.badge ? a.badge : ''].filter(Boolean).join(' · ');
-        tag(gh.x, gh.y + (gh.st && gh.st.car ? 2.9 : 2.45), gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, sub);
+        const sub = [W.tagFor ? W.tagFor(gh.st, gh.name) : '', R.lvl ? R.label : '', a && a.badge ? a.badge : ''].filter(Boolean).join(' · ');
+        tag(gh.x, gh.y + (gh.st && gh.st.car ? 2.9 : 2.45) * Math.max(1, gh.h.g.scale.y), gh.z, gh.name, R.lvl ? R.color : '#fff', said && said.text, sub);
       }
       const mine = recent.filter(m => S.me && key(m.user) === key(S.me.name)).pop();
       if (mine) tag(pl.x, pl.y + 2.45, pl.z, '', '#fff', mine.text);
@@ -6706,18 +6731,17 @@ const Game3D = (() => {
     let siren = false;
     const W = {
       name:C.name, sky:C.sky, fogFar:C.fog, bound:150, menuIcon:'🎭', ownSky:true,
-      help:`<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div><div><kbd>E</kbd> use · get in or out of a car${C.cops ? ' · rob · arrest' : ''} · <kbd>Enter</kbd> chat</div><div><kbd>J</kbd> job task · <kbd>P</kbd> phone · <kbd>B</kbd> bag · go inside buildings and houses</div><div><kbd>R</kbd> roleplay menu · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>G</kbd> blaster · <kbd>F</kbd> / click shoot · <kbd>V</kbd> first person</div><div>In a car: <kbd>W</kbd>/<kbd>S</kbd> drive, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Space</kbd> brake, <kbd>H</kbd> horn, <kbd>Q</kbd> siren · fill up at the ⛽ gas pumps</div><div>💰 Bank & ATMs · 🎣 fishing pond · ⛏️ quarry · 📟 emergency calls on your phone</div>`,
-      welcome:C.welcome,
-      outfit:() => { const j = JOBS[P.job]; return j && j.shirt ? { shirt:j.shirt, pants:j.pants || undefined, hat:j.hat || undefined, cape:'none' } : null; },
-      outfitFor:st => { const j = RP_JOBS[st.job]; return j && j.shirt ? { shirt:j.shirt, pants:j.pants || undefined, hat:j.hat || undefined, cape:'none' } : null; },
+      help:`<div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move · <kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div><div><kbd>E</kbd> use · get in or out of a car${C.cops ? ' · rob · arrest' : ''} · <kbd>Enter</kbd> chat</div><div><kbd>J</kbd> job task · <kbd>P</kbd> phone · <kbd>B</kbd> bag · go inside buildings and houses</div><div><kbd>R</kbd> roleplay menu · <kbd>1</kbd>–<kbd>6</kbd> emotes · <kbd>G</kbd> blaster · <kbd>F</kbd> / click shoot · <kbd>V</kbd> first person</div><div>🆓 Everything is free: <kbd>C</kbd> vehicles · <kbd>I</kbd> items · <kbd>O</kbd> avatar & RP name · claim any house</div><div>Driving: <kbd>W</kbd>/<kbd>S</kbd> drive, <kbd>A</kbd>/<kbd>D</kbd> steer, <kbd>Space</kbd> brake, <kbd>H</kbd> horn, <kbd>Q</kbd> siren · 🚁 <kbd>Space</kbd> up, <kbd>Shift</kbd> down · <kbd>E</kbd> next to a friend's car to ride along</div><div>💰 Bank & ATMs · 🎣 fishing pond · ⛏️ quarry · 📟 emergency calls on your phone</div>`,
+      welcome:C.welcome + ' 🆓 Everything is free: press C for vehicles, I for items and O for your avatar and RP name.',
+      outfit:() => bh.outfitOf(P.look, P.uni, P.job),
+      outfitFor:(st, name) => { const nf = bh.infoOf(name); return bh.outfitOf(nf && nf.look, nf ? nf.uni : true, st.job); },
       parseState:s => Object.fromEntries(String(s).split('|').filter(Boolean).map(x => x.split(':'))),
       state:() => [`job:${P.job}`, inCar ? `car:${P.car}` : '', P.house !== null ? `h:${P.house}` : '', emote ? `e:${emote}` : '', P.wanted > 0 ? `w:${Math.ceil(P.wanted / 60)}` : '', P.jailT > 0 ? 'j:1' : '', gunOut ? 'g:1' : '', P.held ? `it:${P.held}` : '', P.pets > 0 && P.petOut !== false ? 'pet:1' : '', inCar && siren ? 'sr:1' : ''].filter(Boolean).join('|'),
       lookSig:st => `${st.job || ''}/${st.car || ''}/${st.g || ''}/${st.it || ''}`,
-      tagFor:st => { const j = RP_JOBS[st.job]; return [j && st.job !== 'none' ? `${j.icon} ${j.t}` : '', st.w ? '⭐'.repeat(Math.min(5, +st.w || 1)) + ' WANTED' : '', st.j ? '🔒⛓️ In jail' : '', st.sr ? '🚨' : '', st.e && EMOTES[st.e] ? EMOTES[st.e].split(' ')[0] : ''].filter(Boolean).join(' '); },
-      ghostExtra:(st, gh) => { if (st.car) return makeCar(CARS[st.car] || CARS.red, st.car); if (st.g) { const gm = gunMesh(ITEMS.blaster); gm.rotation.set(Math.PI / 2, 0, 0); gh.h.hand && gh.h.hand.add(gm); }
-        if (st.it === 'skateboard') gh.h.g.add(boardMesh()); else if (st.it && RPI[st.it] && gh.h.hand) gh.h.hand.add(itemMesh(st.it)); return null; },
+      tagFor:(st, name) => { const j = RP_JOBS[st.job]; return [bh.tag(st, name), j && st.job !== 'none' ? `${j.icon} ${j.t}` : '', st.w ? '⭐'.repeat(Math.min(5, +st.w || 1)) + ' WANTED' : '', st.j ? '🔒⛓️ In jail' : '', st.sr ? '🚨' : '', st.e && EMOTES[st.e] ? EMOTES[st.e].split(' ')[0] : ''].filter(Boolean).join(' '); },
+      ghostExtra:(st, gh) => { if (st.car) return bh.vehicle(st.car, null); if (st.g) { const gm = gunMesh(ITEMS.blaster); gm.rotation.set(Math.PI / 2, 0, 0); gh.h.hand && gh.h.hand.add(gm); }
+        if (st.it === 'skateboard') gh.h.g.add(boardMesh()); else if (st.it === 'sign' && gh.h.hand) { gh.signM = bh.signItem(((bh.infoOf(gh.name) || {}).sign) || 'HELLO!'); gh.h.hand.add(gh.signM); } else if (st.it && RPI[st.it] && gh.h.hand) gh.h.hand.add(itemMesh(st.it)); return null; },
       animGhost(gh) {
-        if (gh.extra) { gh.extra.position.set(gh.x, 0, gh.z); gh.extra.rotation.y = gh.f; gh.h.g.position.y = 0.55; gh.h.legL.rotation.x = gh.h.legR.rotation.x = -1.4; }
         const e = gh.st && gh.st.e, t = performance.now() / 1000;
         if (gh.st && gh.st.g) gh.h.armR.rotation.x = -1.5;
         if (e === 'wave') gh.h.armR.rotation.x = -2.6 + Math.sin(t * 8) * 0.3;
@@ -6726,10 +6750,12 @@ const Game3D = (() => {
         if (e === 'cheer') { gh.h.armL.rotation.x = gh.h.armR.rotation.x = -2.8; gh.h.g.position.y = gh.y + Math.abs(Math.sin(t * 6)) * 0.3; }
         if (e === 'sit') { gh.h.legL.rotation.x = gh.h.legR.rotation.x = -1.4; gh.h.g.position.y = gh.y - 0.45; }
         if (e === 'sleep') { gh.h.g.rotation.x = -Math.PI / 2; gh.h.g.position.y = gh.y + 0.3; } else if (!gh.extra) gh.h.g.rotation.x = 0;
+        bh.animGhost(gh);
       },
       area() {
         if (P.jailT > 0) return `🔒 Jail · free in ${Math.ceil(P.jailT)}s`;
-        if (inCar) return `🚗 Driving · ${Math.abs(Math.round(carSpeed * 3.6))} km/h`;
+        if (inCar) { const v = bh.vinfo(P.car); return `${v.icon} ${v.name} · ${Math.abs(Math.round(carSpeed * 3.6))} km/h${v.air ? ` · ${Math.round(car.position.y)} m up` : ''}`; }
+        if (P.ride) return `🚗 Riding with ${P.ride}`;
         const b = BUILDINGS.find(b => Math.abs(A.pl.x - b.x) < b.w / 2 && Math.abs(A.pl.z - b.z) < b.d / 2);
         if (b && b.name) return b.name;
         const h = houses.find(h => Math.abs(A.pl.x - h.x) < 5 && Math.abs(A.pl.z - h.z) < 5);
@@ -6739,28 +6765,35 @@ const Game3D = (() => {
       hud(stat, bars) {
         const j = JOBS[P.job], ph = tod < 0.23 || tod > 0.77 ? '🌙' : '☀️';
         stat.textContent = `💵 $${P.money}${P.bank ? ` · 🏦 $${P.bank}` : ''}`;
-        bars.innerHTML = `<div class="rm-chip">${j.icon} ${j.t}${j.pay && P.job !== 'none' ? ` · payday in ${Math.ceil(60 - payT)}s` : ''}</div><div class="rm-chip">${ph} ${clockStr()}</div>${P.house !== null ? `<div class="rm-chip">🏠 House ${P.house + 1}</div>` : ''}${P.wanted > 0 ? `<div class="rm-chip wanted">${'⭐'.repeat(Math.min(5, Math.ceil(P.wanted / 60)))} Wanted ${Math.ceil(P.wanted)}s</div>` : ''}${rob ? `<div class="rm-chip wanted">💰 Robbing… ${Math.round(rob.p * 100)}%</div>` : ''}${gunOut ? '<div class="rm-chip">🔫 Blaster out</div>' : ''}${curStep() ? `<div class="rm-chip">📋 ${esc(curStep().label)} · ${Math.round(Math.hypot(curStep().x - A.pl.x, curStep().z - A.pl.z))}m${RPX.hold ? ` · ${Math.round(RPX.hold.p * 100)}%` : ''}</div>` : hasTask() ? '<div class="rm-chip">📋 J: job task</div>' : ''}${P.held ? `<div class="rm-chip">${RPI[P.held][0]}</div>` : ''}${inCar ? `<div class="rm-chip ${P.fuel < 15 ? 'wanted' : ''}">⛽ ${Math.round(P.fuel)}%${siren ? ' · 🚨 Siren' : ''}</div>` : ''}${P.jailT > 0 && P.bail ? `<div class="rm-chip">💸 Bail $${P.bail} (phone)</div>` : ''}${rp2.callChip()}`;
+        bars.innerHTML = `<div class="rm-chip">${j.icon} ${j.t}${j.pay && P.job !== 'none' ? ` · payday in ${Math.ceil(60 - payT)}s` : ''}</div><div class="rm-chip">${ph} ${clockStr()}</div>${P.house !== null ? `<div class="rm-chip">🏠 House ${P.house + 1}</div>` : ''}${P.wanted > 0 ? `<div class="rm-chip wanted">${'⭐'.repeat(Math.min(5, Math.ceil(P.wanted / 60)))} Wanted ${Math.ceil(P.wanted)}s</div>` : ''}${rob ? `<div class="rm-chip wanted">💰 Robbing… ${Math.round(rob.p * 100)}%</div>` : ''}${gunOut ? '<div class="rm-chip">🔫 Blaster out</div>' : ''}${curStep() ? `<div class="rm-chip">📋 ${esc(curStep().label)} · ${Math.round(Math.hypot(curStep().x - A.pl.x, curStep().z - A.pl.z))}m${RPX.hold ? ` · ${Math.round(RPX.hold.p * 100)}%` : ''}</div>` : hasTask() ? '<div class="rm-chip">📋 J: job task</div>' : ''}${P.held ? `<div class="rm-chip">${RPI[P.held][0]}</div>` : ''}${inCar && siren ? '<div class="rm-chip">🚨 Siren on</div>' : ''}${P.rn ? `<div class="rm-chip">🎭 ${esc(P.rn)}</div>` : ''}${P.jailT > 0 && P.bail ? `<div class="rm-chip">💸 Bail $${P.bail} (phone)</div>` : ''}${rp2.callChip()}`;
       },
       prompt() {
         if (P.jailT > 0) return null;
         const ts = nearStep(); if (ts && !ts.auto) return RPX.hold ? `${ts.label}… ${Math.round(RPX.hold.p * 100)}%` : ts.label;
-        if (inCar) return 'Get out of the car';
+        if (inCar) return `Get out of the ${bh.vinfo(P.car).name.toLowerCase()}`;
+        if (P.ride) return 'Get out';
         const t = arrestTarget(); if (t) return `🚔 Arrest ${t.name}`;
-        if (car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2 && !A.spots.some(s => Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < 1.6)) return 'Get in your car';
+        const rt = bh.rideTarget(); if (rt && !(car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2)) return `🚗 Ride with ${rt.name}`;
+        if (car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2 && !A.spots.some(s => Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < 1.6)) return `Get in your ${bh.vinfo(P.car).name.toLowerCase()}`;
         return null;
       },
       interact() {
         if (P.jailT > 0) { A.say(`🔒 You're in jail for ${Math.ceil(P.jailT)}s more.`); return true; }
         const ts = nearStep(); if (ts && !ts.auto && !RPX.hold && !inCar) { RPX.hold = { p:0 }; A.say(`${ts.label}… stay here`); return true; }
         if (inCar) { exitCar(); return true; }
+        if (P.ride) { bh.stopRide(); return true; }
         const t = arrestTarget(); if (t) { arrest(t); return true; }
+        const rt = bh.rideTarget(); if (rt && !(car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2)) { bh.startRide(rt); return true; }
         if (car && Math.hypot(car.position.x - A.pl.x, car.position.z - A.pl.z) < 3.2 && !A.spots.some(s => Math.hypot(s.x - A.pl.x, s.z - A.pl.z) < 1.6)) { enterCar(); return true; }
         return false;
       },
       key(code) {
         if (code === 'KeyR') { W.menu(); return true; }
-        if (code === 'KeyH' && inCar) { A.say('📯 Beep beep!', 1200); return true; }
-        if (code === 'KeyQ' && inCar) { if (!(RP_CAR_INFO[P.car] || [])[3]) { A.say('🚨 Only emergency vehicles have a siren.'); return true; } siren = !siren; A.say(siren ? '🚨 Siren on!' : 'Siren off.'); return true; }
+        if (code === 'KeyC') { bh.vehicleMenu(); return true; }
+        if (code === 'KeyI') { bh.itemMenu(); return true; }
+        if (code === 'KeyO') { bh.avatarMenu(); return true; }
+        if (code === 'KeyH' && inCar) { A.say(P.car === 'icecream' ? '🎶 Ding-a-ling! Ice cream!' : P.car === 'bicycle' ? '🔔 Ring ring!' : '📯 Beep beep!', 1200); return true; }
+        if (code === 'KeyQ' && inCar) { if (!bh.vinfo(P.car).emer) { A.say('🚨 Only emergency vehicles have a siren.'); return true; } siren = !siren; A.say(siren ? '🚨 Siren on!' : 'Siren off.'); return true; }
         if (code === 'KeyG') { gunOut = !gunOut; A.say(gunOut ? '🔫 Blaster out. F or click to shoot.' : 'Blaster away.'); syncGun(); return true; }
         if (code === 'KeyF') { shoot(); return true; }
         if (code === 'KeyJ') { if (RPX.task) cancelTask(); else startTask(); return true; }
@@ -6770,30 +6803,16 @@ const Game3D = (() => {
         return false;
       },
       click() { if (gunOut) { shoot(); return true; } return false; },
-      onJump() { if (inCar) { carSpeed *= 0.5; return true; } if (emote) emote = null; return false; },
+      onJump() { if (P.ride) return true; if (inCar) { if (!bh.vinfo(P.car).air) carSpeed *= 0.5; return true; } if (emote) emote = null; return false; },
       inCar:() => inCar,
-      camDist:d => inCar ? Math.max(d, 8) : BUILDINGS.some(b => Math.abs(A.pl.x - b.x) < b.w / 2 && Math.abs(A.pl.z - b.z) < b.d / 2) ? Math.min(d, 3) : d,   // indoors: keep the camera inside
+      camDist:d => inCar || P.ride ? Math.max(d, ['bus', 'heli', 'limo', 'fire', 'monster'].includes(P.car) && inCar ? 12 : 8) : BUILDINGS.some(b => Math.abs(A.pl.x - b.x) < b.w / 2 && Math.abs(A.pl.z - b.z) < b.d / 2) ? Math.min(d, 3) : d,   // indoors: keep the camera inside
       speedMul:() => P.jailT > 0 ? 0.6 : P.held === 'skateboard' ? 1.75 : 1,
-      drive(dt, busy) {
-        if (!inCar) return false;
-        const k = A.keys, th = busy ? 0 : (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = busy ? 0 : (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
-        const top = (RP_CAR_INFO[P.car] || [0, 26])[1], gas = P.fuel > 0 ? th : Math.min(th, 0) * 0.3;
-        carSpeed += gas * (gas * carSpeed < 0 ? 26 : 14 * top / 26) * dt; carSpeed *= Math.pow(k.Space ? 0.05 : 0.55, dt); carSpeed = clamp(carSpeed, -8, top);
-        if (th && P.fuel > 0) { P.fuel = Math.max(0, P.fuel - Math.abs(carSpeed) * dt * 0.02); if (!P.fuel) A.say('⛽ Out of gas! Push… or call your car again and fill up at a gas pump.'); }
-        if (!th && Math.abs(carSpeed) < 0.15) carSpeed = 0;
-        car.rotation.y += st * dt * clamp(carSpeed / 6, -1.2, 1.2) * 1.4;
-        const nx = car.position.x + Math.sin(car.rotation.y) * carSpeed * dt, nz = car.position.z + Math.cos(car.rotation.y) * carSpeed * dt;
-        const hit = A.solids.some(s => s.h > 0.6 && nx > s.x1 - 1.1 && nx < s.x2 + 1.1 && nz > s.z1 - 1.1 && nz < s.z2 + 1.1);
-        if (hit || Math.hypot(nx, nz) > W.bound) { carSpeed *= -0.3; } else { car.position.x = nx; car.position.z = nz; }
-        car.userData.wheels.forEach(w => w.rotation.x += carSpeed * dt * 2.5);
-        Object.assign(A.pl, { x:car.position.x, z:car.position.z, y:0, face:car.rotation.y });
-        const h = A.hero; h.g.visible = true; h.g.position.set(car.position.x, 0.55, car.position.z); h.g.rotation.y = car.rotation.y; h.legL.rotation.x = h.legR.rotation.x = -1.4; h.armL.rotation.x = h.armR.rotation.x = -1.1;
-        return true;
-      },
+      drive(dt, busy) { return bh.drive(dt, busy); },
       exitCar:() => { if (inCar) exitCar(true); },
       animHero(h) {
         const t = performance.now() / 1000;
         if (gunOut) h.armR.rotation.x = -1.5;
+        if (P.held === 'sign') h.armR.rotation.x = -2.9;
         if (emote === 'wave') h.armR.rotation.x = -2.6 + Math.sin(t * 8) * 0.3;
         if (emote === 'hands') h.armL.rotation.x = h.armR.rotation.x = -3;
         if (emote === 'dance') { h.armL.rotation.z = Math.sin(t * 6) * 0.9; h.armR.rotation.z = -Math.sin(t * 6) * 0.9; h.g.rotation.y = A.pl.face + Math.sin(t * 3) * 0.6; h.legL.rotation.x = Math.sin(t * 6) * 0.4; h.legR.rotation.x = -Math.sin(t * 6) * 0.4; }
@@ -6821,18 +6840,18 @@ const Game3D = (() => {
           const dx = n.tx - n.x, dz = n.tz - n.z, d = Math.hypot(dx, dz) || 1; n.x += dx / d * 2.2 * dt; n.z += dz / d * 2.2 * dt; n.f = Math.atan2(dx, dz);
           n.h.g.position.set(n.x, 0, n.z); n.h.g.rotation.y = n.f; n.walk += dt * 8; const sw = Math.sin(n.walk) * 0.5; n.h.legL.rotation.x = sw; n.h.legR.rotation.x = -sw; n.h.armL.rotation.x = -sw; n.h.armR.rotation.x = sw;
         }
-        updateShots(dt); rp2.update(dt); skyUpdate();
+        updateShots(dt); rp2.update(dt); bh.update(dt); skyUpdate();
         if (Math.floor(clock * 2) !== W._sigT) { W._sigT = Math.floor(clock * 2); const owners = {}; for (const gh of A.ghosts.values()) if (gh.st && gh.st.h !== undefined) owners[+gh.st.h] = gh.name; if (P.house !== null) owners[P.house] = S.user || 'You';
           houses.forEach(h => { const o = owners[h.n - 1] || null; if (o !== h.owner) { if (h.decorFrom && h.decorFrom !== o && h.n - 1 !== P.house) { clearDecor(h); h.decorFrom = null; } h.owner = o; h.sign.set(o ? `${o}'s house` : `House ${h.n} · FREE`); } }); }
       },
       extraTags(tag, pl) { for (const n of npcs) if (Math.hypot(n.x - pl.x, n.z - pl.z) < 16) tag(n.x, 2.4, n.z, n.name, '#e2e8f0', '', n.role); },
       menu() {
-        A.showDlg('🎭 Roleplay menu', `<div class="tc-row">Job: <b>${JOBS[P.job].icon} ${JOBS[P.job].t}</b> · Money: <b>$${P.money}</b>${P.house !== null ? ` · 🏠 House ${P.house + 1}` : ''}${P.wanted ? ` · ⭐ Wanted` : ''}</div><div class="tc-row"><small>Jobs: ${C.jobs.map(k => RP_JOBS[k].icon + ' ' + RP_JOBS[k].t).join(' · ')}. Get one at the ${C.places[0][0].toLowerCase()}.</small></div><small>Emotes: 1–6 · Blaster: G · Phone: P · Bag: B · Job task: J</small>`,
-          [{ t:'📱 Phone (P)', f:phoneMenu }, { t:'🎒 Bag (B)', f:bagMenu }, { t:RPX.task ? '📋 Cancel task (J)' : '📋 Job task (J)', off:!RPX.task && !hasTask(), f:() => RPX.task ? cancelTask() : startTask() }, ...(P.house !== null ? [{ t:'🛋️ Decorate house', f:decorMenu }] : []), ...Object.entries(EMOTES).map(([k, t]) => ({ t, ghost:emote !== k, f:() => setEmote(k) })), { t:gunOut ? '🔫 Put blaster away' : '🔫 Take out blaster', f:() => { gunOut = !gunOut; syncGun(); } }, { t:'🚗 Call my car', off:P.jailT > 0, f:() => spawnCar(true) }, { t:'🏠 Go home', off:P.house === null || P.jailT > 0, f:() => { const h = houses[P.house]; Object.assign(A.pl, { x:h.x, z:h.z + 1 }); } }, { t:'Close', ghost:true }]);
+        A.showDlg('🎭 Roleplay menu', `<div class="tc-row">Job: <b>${JOBS[P.job].icon} ${JOBS[P.job].t}</b> · Money: <b>$${P.money}</b>${P.house !== null ? ` · 🏠 House ${P.house + 1}` : ''}${P.wanted ? ` · ⭐ Wanted` : ''}</div><div class="tc-row"><small>Jobs: ${C.jobs.map(k => RP_JOBS[k].icon + ' ' + RP_JOBS[k].t).join(' · ')}. Switch any time with “Change job”.</small></div><small>🆓 Everything is free · Vehicles: C · Items: I · Avatar: O · Emotes: 1–6 · Blaster: G · Phone: P · Job task: J</small>`,
+          [{ t:'🚗 Vehicles (C)', f:() => bh.vehicleMenu() }, { t:'🧰 Items (I)', f:() => bh.itemMenu() }, { t:'👕 Avatar & RP name (O)', f:() => bh.avatarMenu() }, { t:'🏡 My house', f:() => bh.houseMenu() }, { t:'💼 Change job', f:() => W._jobs && W._jobs() }, { t:'📱 Phone (P)', f:phoneMenu }, { t:'🎒 Bag (B)', f:bagMenu }, { t:RPX.task ? '📋 Cancel task (J)' : '📋 Job task (J)', off:!RPX.task && !hasTask(), f:() => RPX.task ? cancelTask() : startTask() }, ...Object.entries(EMOTES).map(([k, t]) => ({ t, ghost:emote !== k, f:() => setEmote(k) })), { t:gunOut ? '🔫 Put blaster away' : '🔫 Take out blaster', f:() => { gunOut = !gunOut; syncGun(); } }, { t:'Close', ghost:true }]);
       },
       dialogKey() {},
       build,
-      load(sv) { if (sv) Object.assign(P, sv); if (!JOBS[P.job]) P.job = 'none'; tod = P.time || 0.35; Object.assign(A.pl, { x:P.x, z:P.z, face:P.face }); A.rebuildHero(); rp2.load(); if (P.car && CARS[P.car]) spawnCar(false); P.bag = Object.assign({ phone:1 }, P.bag || {}); P.decor = P.decor || []; syncHeld(); syncPet(); myDecor(); if (hasTask() && P.autoTask) setTimeout(() => { if (!RPX.task && G && G.roamId === gid) startTask(); }, 5000); },
+      load(sv) { if (sv) Object.assign(P, sv); if (!JOBS[P.job]) P.job = 'none'; tod = P.time || 0.35; Object.assign(A.pl, { x:P.x, z:P.z, face:P.face }); A.rebuildHero(); rp2.load(); if (P.size === undefined) P.size = 2; if (P.car && !bh.vinfo(P.car).boat) spawnCar(false); else if (P.car) P.car = null; setTimeout(() => bh.sendInfo(true), 1500); P.bag = Object.assign({ phone:1 }, P.bag || {}); P.decor = P.decor || []; syncHeld(); syncPet(); myDecor(); if (hasTask() && P.autoTask) setTimeout(() => { if (!RPX.task && G && G.roamId === gid) startTask(); }, 5000); },
       saveData:() => { P.x = A.pl.x; P.z = A.pl.z; P.face = A.pl.face; return JSON.parse(JSON.stringify(P)); },
       score:() => Math.round(P.money + P.earned * 2 + (P.house !== null ? 500 : 0) + P.minutes * 5 + P.arrests * 50),
     };
@@ -6900,12 +6919,12 @@ const Game3D = (() => {
     }
     const sm = (c, o) => new T.MeshStandardMaterial(Object.assign({ color:c, roughness:0.8, metalness:0.05 }, o || {}));
     function spawnCar(near) {
-      if (car) A.scene.remove(car); car = makeCar(CARS[P.car] || CARS.red, P.car); A.scene.add(car);
+      if (car) A.scene.remove(car); if (!P.car) P.car = 'sedan'; car = bh.vehicle(P.car, P.ccol); A.scene.add(car);
       const p = near ? { x:A.pl.x + Math.cos(A.pl.face) * 3, z:A.pl.z - Math.sin(A.pl.face) * 3 } : { x:(DEALER ? DEALER.x : 0) + 6, z:(DEALER ? DEALER.z : 0) + 12 };
-      car.position.set(p.x, 0, p.z); car.rotation.y = A.pl.face; if (near) A.say('🚗 Your car is here. Press E to get in.');
+      car.position.set(p.x, 0, p.z); car.rotation.y = A.pl.face;
     }
-    function enterCar() { inCar = true; emote = null; carSpeed = 0; A.say('🚗 W/S drive · A/D steer · Space brake · H horn · E to get out'); }
-    function exitCar(quiet) { inCar = false; carSpeed = 0; const a = car.rotation.y + Math.PI / 2; A.pl.x = car.position.x + Math.sin(a) * 2; A.pl.z = car.position.z + Math.cos(a) * 2; A.pl.y = 0; if (!quiet) A.say('You got out.'); }
+    function enterCar() { inCar = true; emote = null; carSpeed = 0; const v = bh.vinfo(P.car); A.say(v.air ? '🚁 Space up · Shift down · W/S fly · A/D turn · E to get out' : `${v.icon} W/S drive · A/D steer · Space brake · H horn${v.emer ? ' · Q siren' : ''} · E to get out`); }
+    function exitCar(quiet) { inCar = false; carSpeed = 0; const a = car.rotation.y + Math.PI / 2; A.pl.x = car.position.x + Math.sin(a) * 2; A.pl.z = car.position.z + Math.cos(a) * 2; A.pl.y = 0; bh.onExit(); if (!quiet) A.say('You got out.'); }
 
     /* ═════════ RP+ : furnished interiors, job tasks, items & phone, pets, traffic, house decorating ═════════ */
     const RPX = { beds:[], task:null, hold:null, fx:[], marker:null, carry:null, held:null, board:null, pet:null, gpets:new Map(), traffic:[], tlights:[], decorSendT:0, plane:null };
@@ -7053,6 +7072,7 @@ const Game3D = (() => {
       apple:['🍎 Apple', 1], milk:['🥛 Milk', 1], salad:['🥗 Salad', 1], icecream:['🍦 Ice cream', 1], balloon:['🎈 Balloon'], flowers:['💐 Flowers'], guitar:['🎸 Guitar'], skateboard:['🛹 Skateboard'],
       umbrella:['☂️ Umbrella'], camera:['📷 Camera'], flashlight:['🔦 Flashlight'], book:['📖 Book'], basketball:['🏀 Basketball'],
       rod:['🎣 Fishing rod'], pickaxe:['⛏️ Pickaxe'], fish:['🐟 Fish'], tropical:['🐠 Tropical fish'], puffer:['🐡 Pufferfish'], boot:['👢 Old boot'],
+      sign:['🪧 Sign'], boombox:['📻 Boombox'], teddy:['🧸 Teddy bear'], trophy:['🏆 Trophy'], mic:['🎤 Microphone'],
       stone:['🪨 Stone'], copper:['🟤 Copper ore'], silver:['⚪ Silver ore'], gold:['🟡 Gold nugget'], gem:['💎 Gem'],
     };
     const SELL = { fish:8, tropical:15, puffer:25, boot:1, stone:3, copper:10, silver:20, gold:35, gem:80 };
@@ -7063,6 +7083,10 @@ const Game3D = (() => {
       else if (id === 'guitar') { add(box(0.45, 0.6, 0.12), sm(0xb45309), 0, -0.1, 0.25); add(box(0.08, 0.7, 0.05), sm(0x451a03), 0, -0.6, 0.25); }
       else if (id === 'umbrella') { add(new T.CylinderGeometry(0.02, 0.02, 1.2, 6), sm(0x111827), 0, -0.55, 0); add(new T.ConeGeometry(0.9, 0.35, 10, 1, true), sm(0x7c3aed, { side:T.DoubleSide }), 0, -1.2, 0).rotation.x = Math.PI; }
       else if (id === 'phone') add(box(0.12, 0.22, 0.03), sm(0x111827), 0, -0.05, 0.1);
+      else if (id === 'boombox') { add(box(0.6, 0.32, 0.2), sm(0x1f2937), 0, -0.2, 0.15); for (const s of [-1, 1]) add(new T.CylinderGeometry(0.1, 0.1, 0.02, 14), sm(0x9ca3af, { metalness:0.6 }), s * 0.17, -0.2, 0.26).rotation.x = Math.PI / 2; add(box(0.5, 0.04, 0.04), sm(0x9ca3af), 0, -0.02, 0.15); }
+      else if (id === 'teddy') { const b2 = sm(0xa16207); add(new T.SphereGeometry(0.17, 10, 8), b2, 0, -0.2, 0.15); add(new T.SphereGeometry(0.12, 10, 8), b2, 0, -0.02, 0.15); for (const s of [-1, 1]) add(new T.SphereGeometry(0.05, 8, 6), b2, s * 0.09, 0.08, 0.15); add(new T.SphereGeometry(0.04, 8, 6), sm(0xfde68a), 0, -0.03, 0.26); }
+      else if (id === 'trophy') { const gd = sm(0xfbbf24, { metalness:0.9, roughness:0.25 }); add(new T.CylinderGeometry(0.14, 0.06, 0.2, 14), gd, 0, -0.25, 0.12); add(new T.CylinderGeometry(0.03, 0.03, 0.12, 8), gd, 0, -0.1, 0.12); add(box(0.16, 0.05, 0.16), sm(0x111827), 0, -0.03, 0.12); }
+      else if (id === 'mic') { add(new T.CylinderGeometry(0.025, 0.03, 0.22, 8), sm(0x111827), 0, -0.06, 0.12); add(new T.SphereGeometry(0.05, 10, 8), sm(0x9ca3af, { metalness:0.7 }), 0, -0.2, 0.12); }
       else if (id === 'flashlight') { add(new T.CylinderGeometry(0.05, 0.06, 0.3, 8), sm(0x111827), 0, -0.05, 0.1).rotation.x = Math.PI / 2; add(new T.CylinderGeometry(0.06, 0.06, 0.02, 8), sm(0xfef08a, { emissive:0xfef08a, emissiveIntensity:1 }), 0, -0.05, 0.26).rotation.x = Math.PI / 2; }
       else if (id === 'flowers') { add(new T.CylinderGeometry(0.05, 0.03, 0.3, 6), sm(0x16a34a), 0, -0.05, 0.1); add(new T.SphereGeometry(0.14, 8, 6), sm(col), 0, -0.25, 0.1); }
       else if (id === 'basketball') add(new T.SphereGeometry(0.15, 10, 8), sm(col), 0, -0.12, 0.12);
@@ -7078,7 +7102,8 @@ const Game3D = (() => {
       if (RPX.board) { RPX.board.parent && RPX.board.parent.remove(RPX.board); RPX.board = null; }
       if (!P.held || !(P.bag[P.held] > 0)) { P.held = null; return; }
       if (P.held === 'skateboard') { RPX.board = boardMesh(); A.hero.g.add(RPX.board); return; }
-      if (A.hero.hand) { RPX.held = itemMesh(P.held); A.hero.hand.add(RPX.held); }
+      if (A.hero.hand) { RPX.held = P.held === 'sign' ? bh.signItem(P.signText || 'HELLO!') : itemMesh(P.held); A.hero.hand.add(RPX.held); }
+      bh.sendInfo();
     }
     function give(id, msg) { P.bag[id] = (P.bag[id] || 0) + 1; A.say(`${msg || RPI[id][0]} · added to your bag (B)`); }
     function useItem(id) {
@@ -7094,7 +7119,7 @@ const Game3D = (() => {
     function phoneMenu() {
       const tsk = RPX.task;
       A.showDlg('📱 Phone', `<div class="tc-row">💵 $${P.money} · ${JOBS[P.job].icon} ${JOBS[P.job].t} · ✅ ${P.tasksDone} jobs done</div>`, [
-        { t:'🚗 Call my car', off:P.jailT > 0, f:() => spawnCar(true) },
+        { t:'🚗 Vehicles', off:P.jailT > 0, f:() => bh.vehicleMenu() }, { t:'🏡 My house', f:() => bh.houseMenu() },
         { t:'🏠 Go home', off:P.house === null || P.jailT > 0, f:() => { const h = houses[P.house]; Object.assign(A.pl, { x:h.x, z:h.z + 1 }); } },
         { t:tsk ? '📋 Cancel job task' : '📋 Get a job task', off:!tsk && !hasTask(), f:() => tsk ? cancelTask() : startTask() },
         { t:P.autoTask ? '🔁 Auto tasks: on' : '🔁 Auto tasks: off', f:() => { P.autoTask = !P.autoTask; phoneMenu(); } },
@@ -7254,28 +7279,30 @@ const Game3D = (() => {
 
     /* ── house decorating: furniture, wall paint, door lock; everyone in town sees it ── */
     function houseInside(h) { return Math.abs(A.pl.x - h.x) < 4.4 && Math.abs(A.pl.z - h.z) < 3.9; }
-    function renderDecor(h, list, color, locked, mine) {
+    function renderDecor(h, list, color, locked, mine, style) {
+      bh.applyStyle(h, style);
       if (h.decorG) A.scene.remove(h.decorG); h.decorG = new T.Group(); A.scene.add(h.decorG);
       for (const [t, c, dx, dz, r] of list || []) { if (!FURN[t]) continue; const g = furnMesh(t, c); g.position.set(h.x + dx, 0.12, h.z + dz); g.rotation.y = r; h.decorG.add(g); }
-      if (color && FCOL[color] !== undefined) h.b.wallM.color.setHex(FCOL[color]); else h.b.wallM.color.setHex(h.baseCol);
+      if (color && FCOL[color] !== undefined) h.b.wallM.color.setHex(FCOL[color]); else h.b.wallM.color.setHex(h.styleCol ?? h.baseCol);
       if (h.lockS) { const i = A.solids.indexOf(h.lockS); if (i >= 0) A.solids.splice(i, 1); h.lockS = null; if (h.doorM) { A.scene.remove(h.doorM); h.doorM = null; } }
       if (locked) { h.doorM = mesh(box(3.2, 3, 0.15), sm(0x7c2d12), h.x, 1.5, h.b.front); A.scene.add(h.doorM); if (!mine) h.lockS = A.solid(h.x - 1.6, h.x + 1.6, h.b.front - 0.4, h.b.front + 0.4, 3); }
     }
-    function clearDecor(h) { if (h.decorG) { A.scene.remove(h.decorG); h.decorG = null; } h.b.wallM.color.setHex(h.baseCol); if (h.lockS) { const i = A.solids.indexOf(h.lockS); if (i >= 0) A.solids.splice(i, 1); h.lockS = null; } if (h.doorM) { A.scene.remove(h.doorM); h.doorM = null; } }
-    function myDecor() { if (P.house === null) return; const h = houses[P.house]; if (h) renderDecor(h, P.decor, P.houseColor, P.locked, true); }
-    function sendDecor() { if (P.house !== null) syncSend({ k:'decor', h:P.house, c:P.houseColor, l:P.locked ? 1 : 0, d:P.decor }); }
+    function clearDecor(h) { if (h.decorG) { A.scene.remove(h.decorG); h.decorG = null; } bh.applyStyle(h, 'classic'); h.b.wallM.color.setHex(h.baseCol); if (h.lockS) { const i = A.solids.indexOf(h.lockS); if (i >= 0) A.solids.splice(i, 1); h.lockS = null; } if (h.doorM) { A.scene.remove(h.doorM); h.doorM = null; } }
+    function myDecor() { if (P.house === null) return; const h = houses[P.house]; if (h) renderDecor(h, P.decor, P.houseColor, P.locked, true, P.hstyle); }
+    function sendDecor() { if (P.house !== null) syncSend({ k:'decor', h:P.house, c:P.houseColor, l:P.locked ? 1 : 0, d:P.decor, s:P.hstyle || 'classic' }); }
     function decorChanged() { myDecor(); sendDecor(); A.save(); }
     function decorMenu() {
       if (P.house === null) return A.say('🏠 Claim a house first.');
       const h = houses[P.house], cols = Object.keys(FCOL);
-      A.showDlg('🛋️ Decorate your house', `Stand where you want it, facing the way it should face, then pick something. <b>$${P.money}</b> · ${P.decor.length}/25 items<br><small>Furniture colour: <b>${P.fcol || 'red'}</b> · Walls: <b>${P.houseColor || 'original'}</b></small>`, [
-        { t:'➕ Add furniture', f:() => A.showDlg('➕ Furniture', houseInside(h) ? 'It goes where you are standing.' : '⚠️ Go inside your house first.', [...Object.entries(FURN).map(([k, [t, price]]) => ({ t:`${t} · $${price}`, off:P.money < price || !houseInside(h) || P.decor.length >= 25, f:() => {
-          P.money -= price; P.decor.push([k, P.fcol || 'red', +(A.pl.x - h.x).toFixed(2), +(A.pl.z - h.z).toFixed(2), +((A.pl.face || 0)).toFixed(2)]); A.pl.x += Math.sin(A.pl.face) * -1.2; A.pl.z += Math.cos(A.pl.face) * -1.2; A.say(`${t} placed!`); decorChanged(); } })), { t:'Back', ghost:true, f:decorMenu }]) },
+      A.showDlg('🛋️ Decorate your house', `Stand where you want it, facing the way it should face, then pick something. 🆓 All free · ${P.decor.length}/25 items<br><small>Furniture colour: <b>${P.fcol || 'red'}</b> · Walls: <b>${P.houseColor || 'original'}</b></small>`, [
+        { t:'➕ Add furniture', f:() => A.showDlg('➕ Furniture', houseInside(h) ? 'It goes where you are standing.' : '⚠️ Go inside your house first.', [...Object.entries(FURN).map(([k, [t, price]]) => ({ t, off:!houseInside(h) || P.decor.length >= 25, f:() => {
+          P.decor.push([k, P.fcol || 'red', +(A.pl.x - h.x).toFixed(2), +(A.pl.z - h.z).toFixed(2), +((A.pl.face || 0)).toFixed(2)]); A.pl.x += Math.sin(A.pl.face) * -1.2; A.pl.z += Math.cos(A.pl.face) * -1.2; A.say(`${t} placed!`); decorChanged(); } })), { t:'Back', ghost:true, f:decorMenu }]) },
         { t:`🎨 Furniture colour: ${P.fcol || 'red'}`, f:() => { P.fcol = cols[(cols.indexOf(P.fcol || 'red') + 1) % cols.length]; decorMenu(); } },
         { t:`🖌️ Paint walls: ${P.houseColor || 'original'}`, f:() => { const opts = [null, ...cols]; P.houseColor = opts[(opts.indexOf(P.houseColor || null) + 1) % opts.length]; decorChanged(); decorMenu(); } },
-        { t:'↩️ Remove the last thing', off:!P.decor.length, f:() => { const it = P.decor.pop(); P.money += Math.floor(FURN[it[0]][1] / 2); decorChanged(); decorMenu(); } },
-        { t:'🧹 Remove everything (half refund)', off:!P.decor.length, f:() => { P.decor.forEach(it => P.money += Math.floor(FURN[it[0]][1] / 2)); P.decor = []; decorChanged(); } },
+        { t:'↩️ Remove the last thing', off:!P.decor.length, f:() => { P.decor.pop(); decorChanged(); decorMenu(); } },
+        { t:'🧹 Remove everything', off:!P.decor.length, f:() => { P.decor = []; decorChanged(); } },
         { t:P.locked ? '🔓 Unlock the door' : '🔒 Lock the door', f:() => { P.locked = !P.locked; A.say(P.locked ? '🔒 Door locked. Only you can get in.' : '🔓 Door open. Anyone can visit.'); decorChanged(); } },
+        { t:'🏡 House style', f:() => bh.styleMenu() },
         { t:'Close', ghost:true }]);
     }
     function rpPlus() {
@@ -7297,7 +7324,7 @@ const Game3D = (() => {
     const rp2 = (() => {
       const st = { atms:[], pumps:[], pond:null, quarry:null, rocks:[], ai:null, calls:[], callFx:new Map(), callId:0, callT:40, callSendT:0, interestT:0, beam:null, act:null };
       const total = () => P.money + P.bank;
-      function pay(n) { if (total() < n) { A.say(`💸 Not enough money: you need $${n}.`); return false; } const c = Math.min(P.money, n); P.money -= c; P.bank -= n - c; if (n - c) A.say(`💳 Paid $${n}${c ? ` ($${c} cash + $${n - c} card)` : ' by card'}.`); return true; }
+      function pay(n, real) { if (!real) return true; if (total() < n) { A.say(`💸 Not enough money: you need $${n}.`); return false; } const c = Math.min(P.money, n); P.money -= c; P.bank -= n - c; if (n - c) A.say(`💳 Paid $${n}${c ? ` ($${c} cash + $${n - c} card)` : ' by card'}.`); return true; }
       function load() {
         P.bank = P.bank || 0; P.fuel = P.fuel === undefined ? 100 : P.fuel;
         if (!Array.isArray(P.cars)) P.cars = [...new Set(['red', P.car].filter(k => k && RP_CAR_INFO[k] && !RP_CAR_INFO[k][3]))];
@@ -7353,7 +7380,7 @@ const Game3D = (() => {
           addBox(0.7, 1.6, 0.5, sm(0xf8fafc), x + 2.5, 0.8, z, true, false); scene.add(mesh(box(0.5, 0.3, 0.05), sm(0x22c55e, { emissive:0x22c55e, emissiveIntensity:0.5 }), x + 2.5, 1.3, z + 0.28));
           sign('⛽ GAS', x + 2.5, 4.7, z + 1.62, 2.6, 0.7, 0, '#7f1d1d');
           st.pumps.push({ x:x + 2.5, z });
-          spots.push({ x:x + 2.5, z:z + 2, r:4, label:() => `⛽ Fill up · $${Math.ceil((100 - P.fuel) / 4)} (${Math.round(P.fuel)}%)`, f:() => { const cost = Math.ceil((100 - P.fuel) / 4); if (!cost) return A.say('⛽ Your tank is already full.'); if (!pay(cost)) return; P.fuel = 100; A.say(`⛽ Tank full! −$${cost}`); } });
+          spots.push({ x:x + 2.5, z:z + 2, r:4, label:'⛽ Gas pump (fuel is free)', f:() => { const cost = Math.ceil((100 - P.fuel) / 4); if (!cost) return A.say('⛽ Your tank is already full.'); if (!pay(cost)) return; P.fuel = 100; A.say(`⛽ Tank full! −$${cost}`); } });
         }
         // fishing pond
         const pp = freeSpot(grid(80, 118), 8) || rp2Res[0];
@@ -7362,7 +7389,7 @@ const Game3D = (() => {
           scene.add(mesh(new T.CylinderGeometry(7.8, 7.8, 0.12, 28), sm(C.snow ? 0xf1f5f9 : 0xa16207), pp.x, 0.05, pp.z)); A.solid(pp.x - 5, pp.x + 5, pp.z - 5, pp.z + 5, 0.9);
           const dock = mesh(box(2, 0.25, 5), sm(0x92400e), pp.x, 0.35, pp.z - 5.5); scene.add(dock);
           sign('🎣 FISHING', pp.x, 2.4, pp.z - 8.7, 3.4, 0.8, Math.PI, '#0c4a6e');
-          spots.push({ x:pp.x, z:pp.z - 6.5, r:3.4, label:() => st.act ? `🎣 Fishing… ${Math.round(st.act.p * 100)}%` : P.bag.rod ? '🎣 Cast your line (hold still)' : '🎣 Rent a rod · $5', f:fish });
+          spots.push({ x:pp.x, z:pp.z - 6.5, r:3.4, label:() => st.act ? `🎣 Fishing… ${Math.round(st.act.p * 100)}%` : P.bag.rod ? '🎣 Cast your line (hold still)' : '🎣 Grab a fishing rod (free)', f:fish });
           spots.push({ x:pp.x + 4, z:pp.z - 8, r:2, label:'🐟 Fish buyer', f:() => sellMenu(['fish', 'tropical', 'puffer', 'boot'], '🐟 Fish buyer') });
         }
         // quarry with rocks to mine
@@ -7372,7 +7399,7 @@ const Game3D = (() => {
           sign('⛏️ QUARRY', qp.x, 2.6, qp.z - 10, 3.4, 0.8, Math.PI, '#44403c');
           for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, x = qp.x + Math.cos(a) * 5.5, z = qp.z + Math.sin(a) * 5.5, rk = mesh(new T.DodecahedronGeometry(1.1, 0), sm([0x6b7280, 0x57534e, 0x78716c][i % 3], { flatShading:true }), x, 0.8, z); scene.add(rk); A.solid(x - 0.8, x + 0.8, z - 0.8, z + 0.8, 1.6);
             const rock = { x, z, m:rk, cool:0 }; st.rocks.push(rock);
-            spots.push({ x:x + Math.cos(a) * -1.6, z:z + Math.sin(a) * -1.6, r:1.6, label:() => rock.cool > 0 ? `🪨 Mined out (${Math.ceil(rock.cool)}s)` : st.act ? `⛏️ Mining… ${Math.round(st.act.p * 100)}%` : P.bag.pickaxe ? '⛏️ Mine this rock' : '⛏️ Rent a pickaxe · $8', f:() => mine(rock) }); }
+            spots.push({ x:x + Math.cos(a) * -1.6, z:z + Math.sin(a) * -1.6, r:1.6, label:() => rock.cool > 0 ? `🪨 Mined out (${Math.ceil(rock.cool)}s)` : st.act ? `⛏️ Mining… ${Math.round(st.act.p * 100)}%` : P.bag.pickaxe ? '⛏️ Mine this rock' : '⛏️ Grab a pickaxe (free)', f:() => mine(rock) }); }
           spots.push({ x:qp.x, z:qp.z - 9, r:2, label:'💰 Ore buyer', f:() => sellMenu(['stone', 'copper', 'silver', 'gold', 'gem'], '💰 Ore buyer') });
         }
         // robbers can rob the till at shops, cafés, restaurants and banks in every town
@@ -7396,12 +7423,12 @@ const Game3D = (() => {
       }
       function fish() {
         if (st.act) return;
-        if (!P.bag.rod) { if (!pay(5)) return; give('rod', '🎣 Rod rented'); }
+        if (!P.bag.rod) { if (!pay(5)) return; give('rod', '🎣 Fishing rod'); }
         P.held = 'rod'; syncHeld(); st.act = { kind:'fish', p:0, x:A.pl.x, z:A.pl.z, dur:3 + Math.random() * 3 }; A.say('🎣 Casting… wait for a bite.');
       }
       function mine(rock) {
         if (st.act) return; if (rock.cool > 0) return A.say('🪨 This rock is mined out. Try another.');
-        if (!P.bag.pickaxe) { if (!pay(8)) return; give('pickaxe', '⛏️ Pickaxe rented'); }
+        if (!P.bag.pickaxe) { if (!pay(8)) return; give('pickaxe', '⛏️ Pickaxe'); }
         P.held = 'pickaxe'; syncHeld(); st.act = { kind:'mine', p:0, x:A.pl.x, z:A.pl.z, dur:3.5, rock }; A.say('⛏️ Mining…');
       }
       function actUpdate(dt) {
@@ -7424,11 +7451,11 @@ const Game3D = (() => {
         let nx = c.m.position.x + Math.sin(c.m.rotation.y) * c.sp * dt, nz = c.m.position.z + Math.cos(c.m.rotation.y) * c.sp * dt;
         if (A.solids.some(s => s.h > 0.6 && nx > s.x1 - 1 && nx < s.x2 + 1 && nz > s.z1 - 1 && nz < s.z2 + 1)) { c.m.rotation.y += 1.4 * dt * 4; nx = c.m.position.x; nz = c.m.position.z; }   // slide along walls
         c.m.position.set(nx, 0, nz); c.m.userData.wheels.forEach(w => w.rotation.x += c.sp * dt * 2.5);
-        if (d < 3.4 && (!inCar || Math.abs(carSpeed) < 6)) { A.scene.remove(c.m); st.ai = null; goToJail('The police', stars); }
+        if (d < 3.4 && A.pl.y < 2 && (!inCar || Math.abs(carSpeed) < 6)) { A.scene.remove(c.m); st.ai = null; goToJail('The police', stars); }
         if (d > 140) { A.scene.remove(c.m); st.ai = null; }
         if (P.house !== null && houseInside(houses[P.house])) P.wanted = Math.max(0, P.wanted - dt * 3);   // hiding at home cools things down
       }
-      function payBail() { if (P.jailT <= 0) return; if (!pay(P.bail)) return; P.jailT = 0.01; A.say(`💸 Bail paid: $${P.bail}. You're free to go.`); P.bail = 0; }
+      function payBail() { if (P.jailT <= 0) return; if (!pay(P.bail, true)) return; P.jailT = 0.01; A.say(`💸 Bail paid: $${P.bail}. You're free to go.`); P.bail = 0; }
       function scanner() {
         const list = [...A.ghosts.values()].filter(g => g.st && g.st.w && !g.st.j).map(g => ({ g, d:Math.round(Math.hypot(g.x - A.pl.x, g.z - A.pl.z)) })).sort((a, b) => a.d - b.d);
         A.showDlg('📡 Police scanner', list.length ? 'Wanted players in town. Tap one to track them with a red beam.' : 'No wanted players right now. Quiet day!', [...list.map(({ g, d }) => ({ t:`${'⭐'.repeat(Math.min(5, +g.st.w || 1))} ${g.name} · ${d}m`, f:() => { st.track = g.name; A.say(`📡 Tracking ${g.name}.`); } })), ...(st.track ? [{ t:'Stop tracking', ghost:true, f:() => { st.track = null; } }] : []), { t:'Close', ghost:true }]);
@@ -7501,7 +7528,311 @@ const Game3D = (() => {
       const callChip = () => { const n = callCount(); return st.act ? `<div class="rm-chip">${st.act.kind === 'fish' ? '🎣' : '⛏️'} ${Math.round(st.act.p * 100)}%</div>` : st.callHold ? `<div class="rm-chip wanted">${CALLS[(st.calls.find(c => c.id === st.callHold.id) || { type:'fire' }).type].verb}… ${Math.round(st.callHold.p * 100)}%</div>` : n ? `<div class="rm-chip wanted">📟 ${n} call${n > 1 ? 's' : ''}</div>` : ''; };
       return { pay, load, bankMenu, dealerMenu, build, update, onSync, scanner, payBail, callsMenu, callCount, callChip, _st:st, _newCall:newCall };
     })();
-    if (window.GV_DEBUG) window.__rp = { P, rp2, get A() { return A; }, get car() { return car; }, enterCar, spawnCar };
+    /* ═════════ BROOKHAVEN-STYLE: everything free · vehicle spawner (cars, bikes, bus, boat, helicopter, colours, passenger seats) ·
+       house styles, doorbell & moving · avatar, size, RP name & bio · free item menu with custom signs ═════════ */
+    const bh = (() => {
+      const VC = { red:0xdc2626, orange:0xf97316, yellow:0xfacc15, green:0x16a34a, teal:0x14b8a6, blue:0x2563eb, navy:0x1e3a8a, purple:0x7c3aed, pink:0xec4899, white:0xf1f5f9, silver:0x9ca3af, black:0x111827 };
+      // label, icon, top speed, seat height, default colour, flag (emer / boat / air), passenger seats [x, z]
+      const CAR4 = [[0.45, 0.15], [-0.45, -1.15], [0.45, -1.15]];
+      const VEH = {
+        sedan:['Sedan', '🚗', 26, 0.55, 0xdc2626, '', CAR4], sports:['Sports car', '🏎️', 38, 0.45, 0xef4444, '', [[0.45, 0.1]]], suv:['SUV', '🚙', 27, 0.75, 0x111827, '', CAR4],
+        truck:['Pickup truck', '🛻', 24, 0.7, 0x64748b, '', [[0.45, 0.4], [-0.5, -1.4], [0.5, -1.4]]], monster:['Monster truck', '💪', 24, 1.55, 0x16a34a, '', [[0.45, 0.4]]],
+        van:['Van', '🚐', 22, 0.75, 0xf1f5f9, '', [[0.45, 0.6], [-0.45, -0.6], [0.45, -0.6], [-0.45, -1.5], [0.45, -1.5]]], limo:['Limo', '🚘', 25, 0.55, 0x111827, '', [[0.45, 1.4], [-0.45, -0.4], [0.45, -0.4], [-0.45, -1.6], [0.45, -1.6], [0, -2.6]]],
+        taxi:['Taxi', '🚕', 26, 0.55, 0xfacc15, '', CAR4], bus:['Bus', '🚌', 18, 1.05, 0xfacc15, '', [[0.6, 2], [-0.6, 0.8], [0.6, 0.8], [-0.6, -0.6], [0.6, -0.6], [-0.6, -2], [0.6, -2], [-0.6, -3.2], [0.6, -3.2]]],
+        icecream:['Ice cream truck', '🍦', 20, 0.75, 0xfbcfe8, '', [[0.45, 0.6], [0, -1.2]]], golf:['Golf cart', '⛳', 14, 0.5, 0xf8fafc, '', [[0.4, -0.05], [0, -1]]],
+        moto:['Motorbike', '🏍️', 34, 0.8, 0x111827, '', [[0, -0.55]]], bicycle:['Bicycle', '🚲', 13, 0.8, 0x2563eb, '', [[0, -0.6]]],
+        police:['Police car', '🚓', 32, 0.55, 0x1e3a8a, 'emer', CAR4], fire:['Fire truck', '🚒', 26, 0.75, 0xb91c1c, 'emer', [[0.45, 0.4], [-0.5, -1.2], [0.5, -1.2]]], ambulance:['Ambulance', '🚑', 30, 0.75, 0xf8fafc, 'emer', [[0.45, 0.4], [-0.45, -1.3], [0.45, -1.3]]],
+        boat:['Speedboat', '🚤', 28, 0.55, 0xf8fafc, 'boat', [[0.5, -0.4], [-0.5, -1.4], [0.5, -1.4]]], heli:['Helicopter', '🚁', 30, 0.95, 0x1e3a8a, 'air', [[0.5, 0.3], [-0.5, -0.6], [0.5, -0.6]]],
+      };
+      const vinfo = k => { const v = VEH[k] || (RP_CARS[k] !== undefined ? VEH[{ sports:'sports', truck:'truck', taxi:'taxi', police:'police', fire:'fire', ambulance:'ambulance' }[k] || 'sedan'] : VEH.sedan);
+        return { name:v[0], icon:v[1], top:v[2], seatY:v[3], col:VEH[k] ? v[4] : (RP_CARS[k] !== undefined ? RP_CARS[k] : v[4]), emer:v[5] === 'emer', boat:v[5] === 'boat', air:v[5] === 'air', seats:v[6], solo:k === 'moto' || k === 'bicycle' }; };
+      const info = new Map();   // other players: { rn, bio, sign, look, uni, sz, cc, ride }
+      const SIZES = [['Tiny', 0.55], ['Small', 0.8], ['Normal', 1], ['Tall', 1.2], ['Giant', 1.6]];
+      const clean = (t, n) => GVCore.maskBad(String(t || '').replace(/[\u0000-\u001f<>|]/g, '').replace(/https?:\/\/\S+|www\.\S+/gi, '').trim()).slice(0, n);
+      const hash = s => { let h = 7; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) | 0; return Math.abs(h); };
+      const rot = (x, z, f) => [x * Math.cos(f) + z * Math.sin(f), -x * Math.sin(f) + z * Math.cos(f)];
+      const inWater = (x, z) => !!C.beach && z > 163 && z < 236 && Math.abs(x) < 205;
+
+      /* ── vehicles ── */
+      function vehicle(kind, color) {
+        const v = vinfo(kind), col = color !== null && color !== undefined ? color : v.col;
+        if (VEH[kind] === undefined || ['sedan', 'sports', 'truck', 'taxi', 'police', 'fire', 'ambulance'].includes(kind)) {
+          const g = makeCar(col, VEH[kind] ? (kind === 'sedan' ? 'x' : kind) : kind); g.userData.body = g.children[0].material; g.userData.kind = kind; return g;
+        }
+        const g = new T.Group(), body = sm(col, { metalness:0.4, roughness:0.35 }), dark = sm(0x111827), glass = sm(0x93c5fd, { metalness:0.6, roughness:0.1, transparent:true, opacity:0.7 }), chrome = sm(0xd1d5db, { metalness:0.85, roughness:0.2 });
+        const add = (geo, m, x, y, z) => { const q = mesh(geo, m, x, y, z); g.add(q); return q; }, wheels = [];
+        const wheel = (x, z, r, w = 0.3, y = r) => { const q = add(new T.CylinderGeometry(r, r, w, 16), dark, x, y, z); q.rotation.z = Math.PI / 2; wheels.push(q); return q; };
+        const lights = (zf, zb, y, wx = 0.65) => { const L = sm(0xfef08a, { emissive:0xfef08a, emissiveIntensity:0.8 }), Tl = sm(0xef4444, { emissive:0xef4444, emissiveIntensity:0.6 }); for (const s of [-1, 1]) { add(box(0.45, 0.18, 0.05), L, s * wx, y, zf); add(box(0.45, 0.15, 0.05), Tl, s * wx, y, zb); } };
+        if (kind === 'suv') { add(box(2.1, 1, 4.4), body, 0, 0.9, 0); add(box(1.95, 0.8, 3), glass, 0, 1.75, -0.3); add(box(2, 0.1, 3.05), body, 0, 2.18, -0.3); add(box(1.6, 0.06, 2.6), dark, 0, 2.27, -0.3); lights(2.21, -2.21, 1.05); for (const [x, z] of [[-1.05, 1.4], [1.05, 1.4], [-1.05, -1.4], [1.05, -1.4]]) wheel(x, z, 0.48); }
+        else if (kind === 'monster') { add(box(2.2, 0.8, 4.2), body, 0, 1.75, 0); add(box(1.9, 0.75, 2), glass, 0, 2.5, 0.2); add(box(1.95, 0.1, 2.05), body, 0, 2.9, 0.2); add(box(2, 0.5, 1.6), body, 0, 2.4, -1.4); add(box(1.4, 0.25, 3.8), dark, 0, 1.2, 0); lights(2.11, -2.11, 1.9); for (const [x, z] of [[-1.35, 1.5], [1.35, 1.5], [-1.35, -1.5], [1.35, -1.5]]) wheel(x, z, 0.95, 0.75); }
+        else if (kind === 'van' || kind === 'icecream') { add(box(2.1, 2, 5), body, 0, 1.35, 0); add(box(1.9, 0.75, 0.06), glass, 0, 1.75, 2.51); for (const s of [-1, 1]) add(box(0.06, 0.6, 1), glass, s * 1.06, 1.8, 1.6); lights(2.51, -2.51, 0.75);
+          if (kind === 'icecream') { add(box(2.12, 0.35, 5.02), sm(0xec4899), 0, 0.85, 0); add(box(0.06, 0.9, 1.8), glass, 1.06, 1.6, -0.6); add(new T.ConeGeometry(0.35, 0.8, 12), sm(0xd6a35c), 0, 2.75, -0.6).rotation.x = Math.PI; add(new T.SphereGeometry(0.4, 12, 10), sm(0xfbcfe8), 0, 3.25, -0.6); }
+          for (const [x, z] of [[-1.05, 1.6], [1.05, 1.6], [-1.05, -1.6], [1.05, -1.6]]) wheel(x, z, 0.42); }
+        else if (kind === 'limo') { add(box(2, 0.7, 7.4), body, 0, 0.65, 0); add(box(1.8, 0.6, 5.6), glass, 0, 1.28, -0.3); add(box(1.84, 0.08, 5.64), body, 0, 1.62, -0.3); for (const s of [-1, 1]) add(box(0.04, 0.08, 7), chrome, s * 1.01, 0.75, 0); lights(3.71, -3.71, 0.75); for (const [x, z] of [[-1, 2.6], [1, 2.6], [-1, -2.6], [1, -2.6]]) wheel(x, z, 0.38); }
+        else if (kind === 'bus') { add(box(2.6, 2.4, 9), body, 0, 1.6, 0); add(box(2.62, 0.75, 7.6), glass, 0, 2.25, -0.4); add(box(2.2, 0.9, 0.06), glass, 0, 2.2, 4.51); add(box(2.64, 0.12, 9.02), dark, 0, 1.2, 0); add(box(0.9, 1.6, 0.05), dark, 1.31, 1.2, 3.6).rotation.y = Math.PI / 2; lights(4.51, -4.51, 0.9, 0.9);
+          add(box(0.06, 0.5, 0.5), sm(0xdc2626), -1.34, 1.9, 3.2); for (const [x, z] of [[-1.2, 3], [1.2, 3], [-1.2, -3], [1.2, -3]]) wheel(x, z, 0.5, 0.4); }
+        else if (kind === 'golf') { add(box(1.4, 0.45, 2.3), body, 0, 0.55, 0); add(box(1.3, 0.12, 0.9), sm(0x1f2937), 0, 0.85, -0.2); add(box(1.3, 0.6, 0.12), sm(0x1f2937), 0, 1.15, -0.65); add(box(1.5, 0.06, 1.9), body, 0, 2.05, -0.1); for (const [x, z] of [[-0.68, 0.7], [0.68, 0.7], [-0.68, -0.9], [0.68, -0.9]]) add(box(0.06, 1.3, 0.06), chrome, x, 1.4, z * 0.95); add(box(1.2, 0.7, 0.05), glass, 0, 1.45, 0.85).rotation.x = -0.2; for (const [x, z] of [[-0.7, 0.75], [0.7, 0.75], [-0.7, -0.75], [0.7, -0.75]]) wheel(x, z, 0.25, 0.2); }
+        else if (kind === 'moto') { add(box(0.3, 0.4, 1.4), body, 0, 0.75, 0); add(box(0.34, 0.14, 0.8), dark, 0, 1, -0.25); add(box(0.4, 0.35, 0.5), body, 0, 0.95, 0.45); add(box(0.85, 0.05, 0.05), chrome, 0, 1.25, 0.65); add(box(0.2, 0.15, 0.05), sm(0xfef08a, { emissive:0xfef08a, emissiveIntensity:0.8 }), 0, 1, 0.75); add(box(0.08, 0.1, 0.5), chrome, 0.2, 0.5, -0.5); wheel(0, 0.78, 0.38, 0.16); wheel(0, -0.72, 0.38, 0.2); }
+        else if (kind === 'bicycle') { const fr = sm(col, { metalness:0.5, roughness:0.3 }); for (const [x0, y0, z0, x1, y1, z1] of [[0, 0.4, -0.55, 0, 0.85, 0.1], [0, 0.85, 0.1, 0, 0.4, 0.6], [0, 0.4, -0.55, 0, 0.95, -0.25], [0, 0.95, -0.25, 0, 0.85, 0.35]]) { const a = new T.Vector3(x0, y0, z0), b = new T.Vector3(x1, y1, z1), len = a.distanceTo(b), q = add(new T.CylinderGeometry(0.035, 0.035, len, 6), fr, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); q.lookAt(b.add(g.position)); q.rotateX(Math.PI / 2); }
+          add(box(0.16, 0.06, 0.3), dark, 0, 1.0, -0.25); add(box(0.6, 0.04, 0.04), chrome, 0, 1.15, 0.55); add(new T.CylinderGeometry(0.03, 0.03, 0.35, 6), chrome, 0, 1, 0.5); for (const z of [0.6, -0.55]) { const w = add(new T.TorusGeometry(0.36, 0.04, 6, 18), dark, 0, 0.4, z); w.rotation.y = Math.PI / 2; wheels.push(w); } }
+        else if (kind === 'boat') { add(box(2.1, 0.7, 4.6), body, 0, 0.35, -0.2); const bow = add(new T.ConeGeometry(1.05, 1.6, 4), body, 0, 0.35, 2.85); bow.rotation.x = Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.scale.set(1, 1, 0.45);
+          add(box(2.12, 0.12, 4.62), sm(0x2563eb), 0, 0.2, -0.2); add(box(1.8, 0.1, 3.6), sm(0xd6a35c), 0, 0.72, -0.4); add(box(1.6, 0.5, 0.06), glass, 0, 1.05, 1.1).rotation.x = -0.4; add(box(0.5, 0.9, 0.5), dark, 0, 0.6, -2.7); add(box(1.6, 0.4, 0.6), sm(0xf8fafc), 0, 0.95, -1.7); }
+        else if (kind === 'heli') { const cab = add(new T.SphereGeometry(1.2, 18, 14), body, 0, 1.4, 0.3); cab.scale.set(1, 0.95, 1.55); const win = add(new T.SphereGeometry(1.0, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.5), glass, 0, 1.5, 0.9); win.rotation.x = Math.PI / 2.4; win.scale.set(1.05, 1, 0.8);
+          add(box(0.3, 0.3, 3.4), body, 0, 1.6, -2.6); add(box(0.08, 1.1, 0.6), body, 0, 2, -4.2); const tr = add(box(0.06, 1.2, 0.12), dark, 0.12, 2, -4.2); g.userData.tail = tr;
+          for (const s of [-1, 1]) { add(box(0.1, 0.1, 3), chrome, s * 0.8, 0.12, 0.2); add(box(0.08, 0.5, 0.08), chrome, s * 0.8, 0.4, 1); add(box(0.08, 0.5, 0.08), chrome, s * 0.8, 0.4, -0.6); }
+          add(new T.CylinderGeometry(0.12, 0.12, 0.5, 8), dark, 0, 2.6, 0.2); const rotor = new T.Group(); rotor.position.set(0, 2.85, 0.2); rotor.add(mesh(box(8, 0.05, 0.3), dark, 0, 0, 0), mesh(box(0.3, 0.05, 8), dark, 0, 0, 0)); g.add(rotor); g.userData.rotor = rotor;
+          const l = add(box(0.2, 0.1, 0.2), sm(0xef4444, { emissive:0xef4444, emissiveIntensity:1.5 }), 0, 0.6, -2.4); g.userData.beacon = l; }
+        g.traverse(o => { if (o.isMesh) o.castShadow = !A.LOW; });
+        g.userData.wheels = wheels; g.userData.body = body; g.userData.kind = kind; return g;
+      }
+      function recolor(m, hex) { if (m && m.userData.body && hex !== undefined && hex !== null && m.userData.col !== hex) { m.userData.body.color.setHex(hex); m.userData.col = hex; } }
+      function vehicleMenu() {
+        if (P.jailT > 0) return A.say('🔒 Not while you\'re in jail.');
+        const cols = Object.keys(VC), cur = cols.find(k => VC[k] === P.ccol) || 'default';
+        A.showDlg('🚗 Vehicles · all free', `Pick any vehicle and it appears right next to you. Friends press <kbd>E</kbd> next to it to ride along.<div class="tc-row" style="margin-top:6px">🎨 Colour: <b style="color:#${(P.ccol ?? 0xffffff).toString(16).padStart(6, '0')}">${cur === 'default' ? 'default' : cur} ■</b>${C.beach ? '' : ' · 🚤 Boats are in Harbor City (by the sea)'}</div>`, [
+          ...Object.keys(VEH).filter(k => !VEH[k][5].includes('boat') || C.beach).map(k => ({ t:`${VEH[k][1]} ${VEH[k][0]}${P.car === k && car ? ' ✅' : ''}`, ghost:P.car !== k, f:() => spawnVehicle(k) })),
+          { t:`🎨 Colour: ${cur}`, f:() => { const opts = ['default', ...cols], nx = opts[(opts.indexOf(cur) + 1) % opts.length]; P.ccol = nx === 'default' ? null : VC[nx]; if (car) recolor(car, P.ccol ?? vinfo(P.car).col); sendInfo(); vehicleMenu(); } },
+          ...(car ? [{ t:'🗑️ Put my vehicle away', ghost:true, f:() => { if (inCar) exitCar(true); A.scene.remove(car); car = null; P.car = null; siren = false; A.say('Vehicle put away.'); } }] : []),
+          { t:'Close', ghost:true }]);
+      }
+      function spawnVehicle(k) {
+        const v = vinfo(k);
+        if (v.boat && !C.beach) return A.say('🚤 Boats only work on the sea in Harbor City.');
+        if (v.boat && A.pl.z < 120) return A.say('🚤 Walk down to the beach first, then spawn your boat.');
+        if (inCar) exitCar(true); if (P.ride) stopRide(true);
+        P.car = k; siren = false; spawnCar(true);
+        if (v.boat) { car.position.set(clamp(A.pl.x, -200, 200), 0, 167.5); A.pl.z = Math.min(A.pl.z, 164.4); }
+        A.say(`${v.icon} ${v.name} is here! Press E to get in.${v.air ? ' Space = up, Shift = down.' : ''}`); A.save();
+      }
+      function placeCar(near) {   // where spawnCar puts the vehicle
+        if (!near) return null;
+        const f = A.pl.face; return { x:A.pl.x + Math.sin(f + Math.PI / 2) * 3.2, z:A.pl.z + Math.cos(f + Math.PI / 2) * 3.2 };
+      }
+      function drive(dt, busy) {
+        if (P.ride) return rideUpdate();
+        if (!inCar || !car) return false;
+        const v = vinfo(P.car), k = A.keys, th = busy ? 0 : (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0), st = busy ? 0 : (k.KeyA || k.ArrowLeft ? 1 : 0) - (k.KeyD || k.ArrowRight ? 1 : 0);
+        carSpeed += th * (th * carSpeed < 0 ? 26 : 14 * v.top / 26) * dt; carSpeed *= Math.pow(k.Space && !v.air ? 0.05 : 0.55, dt); carSpeed = clamp(carSpeed, -8, v.top);
+        if (!th && Math.abs(carSpeed) < 0.15) carSpeed = 0;
+        let y = car.position.y;
+        if (v.air) { const up = !busy && k.Space ? 1 : 0, dn = !busy && (k.ShiftLeft || k.ShiftRight) ? 1 : 0; y = clamp(y + (up - dn) * 9 * dt, 0, 70); if (y < 0.05 && !up) carSpeed *= Math.pow(0.2, dt); car.rotation.y += st * dt * 1.7; car.rotation.x = clamp(carSpeed / v.top, -1, 1) * 0.12; }
+        else car.rotation.y += st * dt * clamp(carSpeed / 6, -1.2, 1.2) * (v.solo ? 1.9 : 1.4);
+        const nx = car.position.x + Math.sin(car.rotation.y) * carSpeed * dt, nz = car.position.z + Math.cos(car.rotation.y) * carSpeed * dt;
+        let ok;
+        if (v.boat) ok = inWater(nx, nz);
+        else if (v.air) ok = Math.hypot(nx, nz) < 230 && !A.solids.some(s => s.h > y + 0.4 && nx > s.x1 - 1.4 && nx < s.x2 + 1.4 && nz > s.z1 - 1.4 && nz < s.z2 + 1.4);
+        else { const pad = v.solo ? 0.5 : 1.1; ok = Math.hypot(nx, nz) <= W.bound && !A.solids.some(s => s.h > 0.6 && nx > s.x1 - pad && nx < s.x2 + pad && nz > s.z1 - pad && nz < s.z2 + pad); }
+        if (ok) { car.position.x = nx; car.position.z = nz; } else carSpeed *= -0.3;
+        if (v.boat) { const t = performance.now() / 1000; y = Math.sin(t * 2) * 0.08; car.rotation.x = -clamp(carSpeed / v.top, 0, 1) * 0.08; }
+        car.position.y = y;
+        car.userData.wheels.forEach(w => w.rotation.x += carSpeed * dt * 2.5);
+        if (car.userData.rotor) { car.userData.rotor.rotation.y += dt * (y > 0.05 || carSpeed ? 28 : 10); car.userData.tail.rotation.x += dt * 30; }
+        if (v.solo) car.rotation.z = -st * clamp(carSpeed / v.top, 0, 1) * 0.25;
+        Object.assign(A.pl, { x:car.position.x, z:car.position.z, y, face:car.rotation.y });
+        const h = A.hero, [ox, oz] = rot(v.solo ? 0 : -0.45, v.solo ? -0.1 : 0.15, car.rotation.y);
+        h.g.visible = true; h.g.position.set(car.position.x + ox, y + v.seatY, car.position.z + oz); h.g.rotation.y = car.rotation.y;
+        h.legL.rotation.x = h.legR.rotation.x = v.solo ? -0.9 : -1.4; h.armL.rotation.x = h.armR.rotation.x = -1.1;
+        if (v.solo) { h.legL.rotation.z = 0.25; h.legR.rotation.z = -0.25; }
+        return true;
+      }
+      function onExit() {   // keep boats in the water, land helicopters
+        if (!car) return; const v = vinfo(P.car);
+        if (v.boat) { A.pl.x = clamp(car.position.x, -200, 200); A.pl.z = 161.5; A.pl.y = 0; }
+        if (v.air && car.position.y > 0) { const y0 = car.position.y; car.position.y = 0; car.rotation.x = 0; if (y0 > 3) A.say('🪂 You jumped out and floated down safely!'); A.pl.y = 0; }
+      }
+      /* ── riding in someone else's vehicle ── */
+      function rideTarget() {
+        if (inCar || P.ride || P.jailT > 0) return null;
+        let best = null, bd = 4; for (const gh of A.ghosts.values()) if (gh.st && gh.st.car) { const d = Math.hypot(gh.x - A.pl.x, gh.z - A.pl.z); if (d < bd) { bd = d; best = gh; } }
+        return best;
+      }
+      function startRide(gh) { P.ride = gh.name; emote = null; A.say(`🚗 Riding with ${gh.name}. Press E to get out.`); sendInfo(); }
+      function stopRide(quiet) {
+        const gh = P.ride && A.ghosts.get(P.ride); P.ride = null; sendInfo();
+        if (gh) { const [ox, oz] = rot(2.2, 0, gh.f); A.pl.x = gh.x + ox; A.pl.z = gh.z + oz; }
+        if (C.beach && A.pl.z > 162) A.pl.z = 161.5;
+        A.pl.y = 0; if (!quiet) A.say('You got out.');
+      }
+      function rideUpdate() {
+        const gh = A.ghosts.get(P.ride);
+        if (!gh || !gh.st || !gh.st.car) { stopRide(true); A.say('🚗 The driver left, so you got out.'); return false; }
+        const v = vinfo(gh.st.car), seat = v.seats[hash(S.me ? S.me.name : 'me') % v.seats.length], [ox, oz] = rot(seat[0], seat[1], gh.f);
+        Object.assign(A.pl, { x:gh.x + ox, z:gh.z + oz, y:gh.y, face:gh.f });
+        const h = A.hero; h.g.visible = true; h.g.position.set(A.pl.x, gh.y + v.seatY, A.pl.z); h.g.rotation.y = gh.f; h.legL.rotation.x = h.legR.rotation.x = v.solo ? -0.9 : -1.4; h.armL.rotation.x = h.armR.rotation.x = -0.6;
+        return true;
+      }
+
+      /* ── looks: outfit, hats, size, RP name & bio ── */
+      const AVO = GVCore.AV_OPTS;
+      const LOOK = {
+        skin:['🧑 Skin', AVO.skin], hair:['💇 Hair', AVO.hair], hairColor:['🎨 Hair colour', AVO.hairColor],
+        shirt:['👕 Shirt', [...AVO.shirt, '#fbcfe8', '#a5f3fc', '#fde68a', '#fb923c', '#84cc16']], pants:['👖 Pants', [...AVO.pants, '#f8fafc', '#7c3aed', '#db2777']], boots:['👟 Shoes', [...AVO.boots, '#f8fafc', '#dc2626']],
+        hat:['🧢 Hat', ['none', 'cap', 'beanie', 'cowboy', 'tophat', 'bow', 'crown', 'wizard', 'hood']], cape:['🦸 Cape', AVO.cape],
+      };
+      const PRESETS = {
+        '😎 Casual':{ shirt:'#2563eb', pants:'#1e3a8a', boots:'#f8fafc', hat:'cap', cape:'none' }, '🤵 Fancy':{ shirt:'#111827', pants:'#111827', boots:'#111827', hat:'tophat', cape:'none' },
+        '🏖️ Beach':{ shirt:'#fde68a', pants:'#0ea5e9', boots:'#f8fafc', hat:'none', cape:'none' }, '🎀 Cute':{ shirt:'#fbcfe8', pants:'#f8fafc', boots:'#db2777', hat:'bow', cape:'none' },
+        '🤠 Cowboy':{ shirt:'#92400e', pants:'#1e3a8a', boots:'#78350f', hat:'cowboy', cape:'none' }, '🧥 Winter':{ shirt:'#dc2626', pants:'#334155', boots:'#4a3222', hat:'beanie', cape:'none' },
+        '🦸 Hero':{ shirt:'#7c3aed', pants:'#111827', boots:'#111827', hat:'none', cape:'#b91c1c' }, '👑 Royal':{ shirt:'#7c3aed', pants:'#f8fafc', boots:'#f59e0b', hat:'crown', cape:'#f59e0b' },
+      };
+      const curLook = () => Object.assign({}, S.user ? avatarOf(S.user) : GVCore.AV_DEFAULT, P.look || {});
+      function outfitOf(look, uni, job) {
+        const o = Object.assign({}, look || {}), j = RP_JOBS[job];
+        if (j && j.shirt && job !== 'none' && uni !== false) { o.shirt = j.shirt; if (j.pants) o.pants = j.pants; if (j.hat) o.hat = j.hat; o.cape = 'none'; }
+        return Object.keys(o).length ? o : null;
+      }
+      function lookChanged() { A.rebuildHero(); syncHeld(); syncGun(); sendInfo(); A.save(); }
+      function avatarMenu() {
+        const L = curLook(), sw = c => /^#/.test(c) ? `<span style="color:${c}">■</span> ` : '';
+        A.showDlg('👕 Avatar & RP name', `<div class="tc-row">🎭 RP name: <b>${esc(P.rn || '(none)')}</b>${P.bio ? ` · <i>${esc(P.bio)}</i>` : ''} · 📏 ${SIZES[P.size ?? 2][0]}</div><small>Tap a part to change it. Everyone in town sees your look. ${JOBS[P.job] && JOBS[P.job].shirt && P.job !== 'none' ? 'Your job uniform goes over your clothes unless you turn it off.' : ''}</small>`, [
+          { t:'🎭 Set RP name & bio', f:nameMenu },
+          { t:`📏 Size: ${SIZES[P.size ?? 2][0]}`, f:() => { P.size = ((P.size ?? 2) + 1) % SIZES.length; sendInfo(); A.save(); avatarMenu(); } },
+          ...Object.entries(LOOK).map(([k, [lab, opts]]) => ({ t:`${lab}: ${sw(L[k])}${/^#/.test(L[k]) ? '' : L[k]}`, ghost:true, f:() => { const i = opts.indexOf(L[k]); P.look = Object.assign({}, P.look || {}, { [k]:opts[(i + 1) % opts.length] }); lookChanged(); avatarMenu(); } })),
+          { t:'✨ Outfit presets', f:() => A.showDlg('✨ Outfit presets', 'Pick a whole outfit in one tap.', [...Object.entries(PRESETS).map(([n, o]) => ({ t:n, f:() => { P.look = Object.assign({}, P.look || {}, o); lookChanged(); avatarMenu(); } })), { t:'Back', ghost:true, f:avatarMenu }]) },
+          ...(JOBS[P.job] && JOBS[P.job].shirt && P.job !== 'none' ? [{ t:P.uni === false ? '🦺 Job uniform: off' : '🦺 Job uniform: on', f:() => { P.uni = P.uni === false; lookChanged(); avatarMenu(); } }] : []),
+          { t:'↩️ Back to my GameVault avatar', ghost:true, off:!P.look, f:() => { P.look = null; lookChanged(); avatarMenu(); } },
+          { t:'Close', ghost:true }]);
+      }
+      function nameMenu() {
+        A.showDlg('🎭 RP name & bio', `<div class="tc-row">Shown above your head to everyone in town.</div>
+          <input class="input" id="bhRn" maxlength="20" placeholder="RP name (e.g. Officer Sam)" value="${esc(P.rn || '')}" style="width:100%;margin:6px 0">
+          <input class="input" id="bhBio" maxlength="40" placeholder="Bio (e.g. New in town ☕)" value="${esc(P.bio || '')}" style="width:100%">`, [
+          { t:'💾 Save', f:() => { P.rn = clean((document.getElementById('bhRn') || {}).value, 20); P.bio = clean((document.getElementById('bhBio') || {}).value, 40); sendInfo(); A.save(); A.say(P.rn ? `🎭 You're now "${P.rn}"` : 'RP name cleared.'); } },
+          { t:'🗑️ Clear', ghost:true, f:() => { P.rn = ''; P.bio = ''; sendInfo(); A.save(); } }, { t:'Back', ghost:true, f:avatarMenu }]);
+        setTimeout(() => { const i = document.getElementById('bhRn'); if (i) i.focus(); }, 50);
+      }
+
+      /* ── free items ── */
+      const FREE = ['phone', 'sign', 'boombox', 'teddy', 'trophy', 'mic', 'balloon', 'flowers', 'guitar', 'skateboard', 'umbrella', 'camera', 'flashlight', 'book', 'basketball', 'rod',
+        'pizza', 'burger', 'coffee', 'donut', 'cake', 'icecream', 'cocoa', 'pasta', 'sushi', 'apple', 'milk', 'salad'];
+      function itemMenu() {
+        A.showDlg('🧰 Items · all free', `Tap something to hold it (everyone sees it). Food gets eaten.${P.held ? `<div class="tc-row">In your hand: <b>${RPI[P.held][0]}</b></div>` : ''}`, [
+          ...FREE.map(k => ({ t:RPI[k][0], ghost:P.held !== k, f:() => { if (k === 'sign' && !P.signText) return signMenu(); P.bag[k] = Math.max(1, P.bag[k] || 0); if (RPI[k][1]) { P.bag[k] = 1; useItem(k); } else { P.held = k; syncHeld(); A.say(`${RPI[k][0]} in hand`); } } })),
+          { t:'✏️ Write on my sign', f:signMenu },
+          { t:P.pets ? (P.petOut === false ? '🐶 Call my puppy' : '🐶 Send puppy home') : '🐶 Get a puppy', f:() => { if (!P.pets) { P.pets = 1; P.petOut = true; A.say('🐶 A puppy! It follows you around.'); } else P.petOut = P.petOut === false; syncPet(); } },
+          ...(P.held ? [{ t:'✋ Put it away', ghost:true, f:() => { P.held = null; syncHeld(); } }] : []),
+          { t:'Close', ghost:true }]);
+      }
+      function signMenu() {
+        A.showDlg('🪧 Your sign', `<div class="tc-row">Write anything friendly. Everyone nearby can read it.</div><input class="input" id="bhSign" maxlength="24" placeholder="e.g. FREE HUGS" value="${esc(P.signText || '')}" style="width:100%;margin-top:6px">`, [
+          { t:'🪧 Hold it up', f:() => { P.signText = clean((document.getElementById('bhSign') || {}).value, 24) || 'HELLO!'; P.bag.sign = 1; P.held = 'sign'; syncHeld(); sendInfo(); A.save(); } }, { t:'Back', ghost:true, f:itemMenu }]);
+        setTimeout(() => { const i = document.getElementById('bhSign'); if (i) i.focus(); }, 50);
+      }
+      function signItem(text) {
+        const g = new T.Group(), c = document.createElement('canvas'); c.width = 256; c.height = 128; const tx = new T.CanvasTexture(c), mat = new T.MeshBasicMaterial({ map:tx });
+        g.add(mesh(new T.CylinderGeometry(0.03, 0.03, 1.1, 6), sm(0x92400e), 0, -0.55, 0.05));
+        const board = mesh(box(1.3, 0.7, 0.04), sm(0xf8fafc), 0, -1.35, 0.05); g.add(board);
+        for (const [z, rx, rz] of [[0.075, 0, Math.PI], [0.025, Math.PI, 0]]) { const p = new T.Mesh(new T.PlaneGeometry(1.24, 0.64), mat); p.position.set(0, -1.35, z); p.rotation.set(rx, 0, rz); g.add(p); }
+        g.userData.set = t => { if (g.userData.txt === t) return; g.userData.txt = t; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, 256, 128); x.strokeStyle = '#ec4899'; x.lineWidth = 8; x.strokeRect(4, 4, 248, 120); x.fillStyle = '#111827'; x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = 46; x.font = `800 ${fs}px Inter, system-ui, sans-serif`; while (x.measureText(t).width > 236 && fs > 16) { fs -= 2; x.font = `800 ${fs}px Inter, system-ui, sans-serif`; } x.fillText(t, 128, 66); tx.needsUpdate = true; };
+        g.userData.set(text || 'HELLO!'); return g;
+      }
+
+      /* ── houses: styles, doorbell, moving ── */
+      const STYLES = {
+        classic:['🏠 Classic', null, 'wood', 0xb45351], modern:['🏢 Modern', 0xf5f5f4, 'panel', null], mansion:['🏛️ Mansion', 0xfef3c7, 'panel', null], cabin:['🪵 Log cabin', 0x8b5a2b, 'wood', 0x14532d],
+        beach:['🏖️ Beach house', 0x7dd3fc, 'wood', 0xe9c46a], farm:['🚜 Farmhouse', 0xb91c1c, 'wood', 0x4b5563], castle:['🏰 Castle', 0x9ca3af, 'brick', null], dream:['💖 Dream house', 0xf9a8d4, 'panel', 0xec4899],
+      };
+      function applyStyle(h, style) {
+        style = STYLES[style] ? style : 'classic'; if (h.style === style) return; h.style = style;
+        if (h.styleG) { A.scene.remove(h.styleG); h.styleG = null; }
+        const S2 = STYLES[style], g = new T.Group(), fz = h.b.faceZ, fr = h.b.front, x = h.x, z = h.z, add = (geo, m, px, py, pz) => { const q = mesh(geo, m, px, py, pz); q.castShadow = !A.LOW; g.add(q); return q; };
+        h.styleCol = S2[1]; h.b.wallM.map = canvasTex(S2[2], [2.5, 1.2]); h.b.wallM.needsUpdate = true;
+        const coneRoof = S2[3] !== null; if (h.roof) { h.roof.visible = coneRoof; if (coneRoof) h.roof.material.color.setHex(S2[3]); } if (h.chim) h.chim.visible = style === 'classic' || style === 'cabin' || style === 'farm';
+        const white = sm(0xf8fafc), dark = sm(0x1f2937), glass = sm(0x93c5fd, { metalness:0.5, roughness:0.15, emissive:0x1e3a8a, emissiveIntensity:0.2 }), wood = sm(0x92400e), gold = sm(0xfbbf24, { metalness:0.8, roughness:0.3 });
+        if (style === 'modern') {
+          add(box(11, 0.35, 10), dark, x, 4.65, z); for (const s of [-1, 1]) add(box(2.6, 2.4, 0.08), glass, x + s * 3.3, 2.3, fr + fz * 0.25);
+          add(box(4, 2.2, 3.4), sm(0xe7e5e4), x, 5.9, z - fz * 1.5); add(box(3.6, 1.4, 0.06), glass, x, 6, z - fz * 1.5 + fz * 1.72);
+          for (let i = -5; i <= 5; i += 1) add(box(0.05, 0.8, 0.05), white, x + i, 5.2, fr + fz * 0.0); add(box(10.4, 0.06, 0.06), white, x, 5.6, fr);
+          add(box(1.2, 0.08, 4), sm(0x0ea5e9, { metalness:0.3, roughness:0.1, transparent:true, opacity:0.85 }), x + 7.2, 0.1, z);
+        } else if (style === 'mansion') {
+          add(box(10.4, 3.6, 9.4), h.b.wallM, x, 6.3, z); for (let i = -1; i <= 1; i++) add(box(1.8, 1.5, 0.08), glass, x + i * 3.2, 6.4, fr + fz * 0.25);
+          const r2 = add(new T.ConeGeometry(8.2, 3.2, 4), sm(0x334155), x, 9.7, z); r2.rotation.y = Math.PI / 4;
+          add(box(10.8, 0.3, 2.6), white, x, 4.65, fr + fz * 1.3); for (const cx of [-4.2, -2.2, 2.2, 4.2]) add(new T.CylinderGeometry(0.22, 0.26, 4.5, 14), white, x + cx, 2.25, fr + fz * 2.3);
+          for (let i = -5; i <= 5; i += 0.5) add(box(0.06, 0.6, 0.06), white, x + i, 5.1, fr + fz * 2.55);
+          for (const s of [-1, 1]) { add(new T.CylinderGeometry(0.5, 0.6, 0.8, 12), sm(0xe7e5e4), x + s * 3.5, 0.4, fr + fz * 5); add(new T.SphereGeometry(0.55, 10, 8), sm(0x15803d), x + s * 3.5, 1.2, fr + fz * 5); }
+        } else if (style === 'cabin') {
+          add(box(10.6, 0.25, 2.4), wood, x, 0.14, fr + fz * 1.2); add(box(10.6, 0.2, 2.6), sm(0x14532d), x, 4.2, fr + fz * 1.3);
+          for (const cx of [-5, -1.8, 1.8, 5]) add(box(0.25, 4, 0.25), wood, x + cx, 2.1, fr + fz * 2.3); add(box(10.4, 0.1, 0.1), wood, x, 1, fr + fz * 2.3);
+          for (let k = 0; k < 6; k++) add(new T.CylinderGeometry(0.22, 0.22, 1.4, 8), sm(0x78350f), x + 6.2, 0.22 + Math.floor(k / 3) * 0.42, z + (k % 3) * 0.46 - 0.46).rotation.x = Math.PI / 2;
+          add(new T.CylinderGeometry(0.05, 0.05, 1.2, 6), dark, x - 3, 1.4, fr + fz * 2.1); add(new T.SphereGeometry(0.2, 8, 6), sm(0xfef08a, { emissive:0xfef08a, emissiveIntensity:0.6 }), x - 3, 2.1, fr + fz * 2.1);
+        } else if (style === 'beach') {
+          add(box(10.8, 0.3, 3), sm(0xd6a35c), x, 0.3, fr + fz * 1.5); for (const cx of [-5, 5]) add(box(0.2, 0.6, 0.2), white, x + cx, 0.75, fr + fz * 2.9);
+          add(box(0.55, 5, 0.55), sm(0x92400e), x + 7, 2.5, z); for (let k = 0; k < 6; k++) { const l = add(box(0.35, 0.08, 2.6), sm(0x15803d), x + 7 + Math.sin(k) * 1.1, 5.05, z + Math.cos(k) * 1.1); l.rotation.y = k; l.rotation.x = 0.35; }
+          add(box(0.5, 2.2, 0.1), sm(0xf97316), x - 5.6, 1.1, fr + fz * 0.5).rotation.z = 0.2; for (const s of [-1, 1]) add(box(0.7, 0.1, 1.6), sm(s > 0 ? 0x0ea5e9 : 0xf43f5e), x + s * 2.6, 0.55, fr + fz * 2).rotation.x = fz * 0.3;
+        } else if (style === 'farm') {
+          for (const s of [-1, 1]) { const X1 = add(box(0.15, 4, 0.06), white, x + s * 3.3, 2.2, fr + fz * 0.24); X1.rotation.z = 0.6; const X2 = add(box(0.15, 4, 0.06), white, x + s * 3.3, 2.2, fr + fz * 0.24); X2.rotation.z = -0.6; }
+          add(new T.CylinderGeometry(1.5, 1.5, 7, 16), sm(0xd6d3d1, { metalness:0.4 }), x + 7.4, 3.5, z); add(new T.SphereGeometry(1.5, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), sm(0x9ca3af, { metalness:0.5 }), x + 7.4, 7, z);
+          for (let i = -6; i <= 6; i += 1.5) add(box(0.15, 1, 0.15), white, x + i, 0.5, fr + fz * 3.2); add(box(12, 0.1, 0.08), white, x, 0.85, fr + fz * 3.2);
+          for (let k = 0; k < 3; k++) add(new T.CylinderGeometry(0.55, 0.55, 1, 12), sm(0xfacc15), x - 6.6, 0.55, z - 1.4 + k * 1.3).rotation.z = Math.PI / 2;
+        } else if (style === 'castle') {
+          const stone = sm(0x9ca3af), roofC = sm(0x4338ca);
+          for (let i = -5; i <= 5; i += 1.25) { add(box(0.6, 0.7, 0.6), stone, x + i, 4.85, z - 4.5); add(box(0.6, 0.7, 0.6), stone, x + i, 4.85, z + 4.5); }
+          for (let i = -4.5; i <= 4.5; i += 1.5) { add(box(0.6, 0.7, 0.6), stone, x - 5, 4.85, z + i); add(box(0.6, 0.7, 0.6), stone, x + 5, 4.85, z + i); }
+          for (const [cx, cz] of [[-5.3, -4.8], [5.3, -4.8], [-5.3, 4.8], [5.3, 4.8]]) { add(new T.CylinderGeometry(1.1, 1.2, 7, 14), stone, x + cx, 3.5, z + cz); add(new T.ConeGeometry(1.4, 2.4, 14), roofC, x + cx, 8.2, z + cz); add(box(0.04, 0.9, 0.05), dark, x + cx, 9.8, z + cz); add(box(0.6, 0.35, 0.03), sm(0xef4444), x + cx + 0.3, 10.05, z + cz); }
+        } else if (style === 'dream') {
+          for (let i = -6; i <= 6; i += 0.8) add(box(0.12, 0.8, 0.12), white, x + i, 0.4, fr + fz * 3.2); add(box(12.4, 0.08, 0.08), white, x, 0.7, fr + fz * 3.2);
+          for (let k = 0; k < 10; k++) add(new T.SphereGeometry(0.18, 8, 6), sm([0xf472b6, 0xfacc15, 0xffffff, 0xa78bfa][k % 4]), x - 4.5 + k, 0.25, fr + fz * 2.6);
+          const heart = add(new T.SphereGeometry(0.5, 12, 10), sm(0xec4899, { emissive:0xec4899, emissiveIntensity:0.4 }), x, 5.4, fr + fz * 0.4); heart.scale.set(1.2, 1, 0.4);
+          add(box(1.2, 0.08, 4), sm(0x67e8f9, { metalness:0.3, roughness:0.1 }), x + 7.2, 0.1, z);
+        }
+        A.scene.add(g); h.styleG = g;
+      }
+      function styleMenu(after) {
+        A.showDlg('🏡 Pick your house style', 'Change it any time from your house menu. Everyone in town sees it.', [...Object.entries(STYLES).map(([k, s]) => ({ t:`${s[0]}${(P.hstyle || 'classic') === k ? ' ✅' : ''}`, ghost:(P.hstyle || 'classic') !== k, f:() => { P.hstyle = k; decorChanged(); if (after) after(); else houseMenu(); } })), { t:'Close', ghost:true }]);
+      }
+      function claim(i) {
+        const h = houses[i]; if (!h) return;
+        if (P.house !== null && P.house !== i) clearDecor(houses[P.house]);
+        P.house = i; P.housePaid = 0; P.decor = []; myDecor(); sendDecor(); A.save();
+        A.banner('🏡 It\'s yours!', `House ${i + 1} · pick a style, then decorate inside`); styleMenu(() => A.say('🛋️ Go inside and press E in the middle to decorate.'));
+      }
+      function houseMenu() {
+        if (P.house === null) return A.say('🏡 Walk up to any free house and press E to claim it. It\'s free!');
+        const h = houses[P.house];
+        A.showDlg(`🏡 House ${P.house + 1}`, `Style: <b>${STYLES[P.hstyle || 'classic'][0]}</b> · ${P.decor.length} things inside · door ${P.locked ? '🔒 locked' : '🔓 open'}`, [
+          { t:'🏡 Change style', f:() => styleMenu() }, { t:'🛋️ Decorate', f:decorMenu },
+          { t:P.locked ? '🔓 Unlock the door' : '🔒 Lock the door', f:() => { P.locked = !P.locked; decorChanged(); houseMenu(); } },
+          { t:'🚶 Go home', off:P.jailT > 0, f:() => { if (inCar) exitCar(true); if (P.ride) stopRide(true); Object.assign(A.pl, { x:h.x, z:h.z + 1, y:0 }); } },
+          { t:'📦 Move out', ghost:true, f:() => { clearDecor(h); P.house = null; P.decor = []; A.say('📦 You moved out. Claim any free house.'); A.save(); } },
+          { t:'Close', ghost:true }]);
+      }
+
+      /* ── sharing my look / name / sign / ride with everyone in town ── */
+      let infoT = 0, lastSent = '';
+      function myInfo() { return { rn:P.rn || '', bio:P.bio || '', sign:P.held === 'sign' ? P.signText || '' : '', look:P.look || null, uni:P.uni !== false, sz:P.size ?? 2, cc:P.ccol ?? null, ride:P.ride || '' }; }
+      function sendInfo(force) { const d = myInfo(), s = JSON.stringify(d); if (!force && s === lastSent) return; lastSent = s; infoT = 4; syncSend(Object.assign({ k:'bh' }, d)); }
+      const HEXRE = /^#[0-9a-f]{6}$/i;
+      function onInfo(d, from) {
+        const look = {}; if (d.look && typeof d.look === 'object') for (const [k, [, opts]] of Object.entries(LOOK)) { const v = d.look[k]; if (typeof v === 'string' && (opts.includes(v) || (k !== 'hat' && k !== 'hair' && HEXRE.test(v)))) look[k] = v; }
+        const nw = { rn:clean(d.rn, 20), bio:clean(d.bio, 40), sign:clean(d.sign, 24), look:Object.keys(look).length ? look : null, uni:d.uni !== false, sz:clamp(+d.sz || 0, 0, SIZES.length - 1), cc:typeof d.cc === 'number' ? d.cc & 0xffffff : null, ride:String(d.ride || '').slice(0, 20) };
+        if (d.sz === undefined) nw.sz = 2;
+        const k = key(from), old = info.get(k); info.set(k, nw);
+        if (!old || JSON.stringify(old.look) !== JSON.stringify(nw.look) || old.uni !== nw.uni) for (const gh of A.ghosts.values()) if (key(gh.name) === k) gh.sig = '#';   // rebuild their character
+      }
+      const infoOf = name => info.get(key(name || '')) || null;
+      function update(dt) {
+        A.hero.g.scale.setScalar(SIZES[P.size ?? 2][1]);
+        if (A.ghosts.size && (infoT -= dt) <= 0) sendInfo(true);
+        if (car && !inCar && car.userData.rotor) car.userData.rotor.rotation.y += dt * (car.position.y > 0 ? 20 : 0);
+      }
+      function animGhost(gh) {
+        const nf = infoOf(gh.name), t = performance.now() / 1000;
+        gh.h.g.scale.setScalar(SIZES[nf ? nf.sz : 2][1]);
+        if (gh.extra) {
+          const v = vinfo(gh.st.car), [ox, oz] = rot(v.solo ? 0 : -0.45, v.solo ? -0.1 : 0.15, gh.f);
+          gh.extra.position.set(gh.x, gh.y, gh.z); gh.extra.rotation.y = gh.f; recolor(gh.extra, nf && nf.cc !== null ? nf.cc : v.col);
+          gh.h.g.position.set(gh.x + ox, gh.y + v.seatY, gh.z + oz); gh.h.legL.rotation.x = gh.h.legR.rotation.x = v.solo ? -0.9 : -1.4;
+          if (gh.extra.userData.rotor) gh.extra.userData.rotor.rotation.y += 0.5;
+          if (v.boat) gh.extra.position.y = Math.sin(t * 2) * 0.08;
+        } else if (nf && nf.ride) { const dr = A.ghosts.get(nf.ride) || (S.me && key(nf.ride) === key(S.me.name) && car ? { st:{ car:P.car }, y:car.position.y } : null);
+          const v = vinfo(dr && dr.st ? dr.st.car : 'sedan'); gh.h.g.position.y = gh.y + v.seatY; gh.h.legL.rotation.x = gh.h.legR.rotation.x = v.solo ? -0.9 : -1.4; }
+        if (gh.st && gh.st.it === 'sign') { gh.h.armR.rotation.x = -2.9; if (gh.signM) gh.signM.userData.set((nf && nf.sign) || 'HELLO!'); }
+      }
+      function tag(st, name) { const nf = infoOf(name); return nf && nf.rn ? `🎭 ${nf.rn}${nf.bio ? ' · ' + nf.bio : ''}` : nf && nf.bio ? nf.bio : ''; }
+      return { VEH, VC, vinfo, vehicle, recolor, vehicleMenu, spawnVehicle, placeCar, drive, onExit, rideTarget, startRide, stopRide, outfitOf, infoOf, avatarMenu, nameMenu, itemMenu, signMenu, signItem,
+        STYLES, applyStyle, styleMenu, claim, houseMenu, sendInfo, onInfo, update, animGhost, tag, inWater };
+    })();
+    if (window.GV_DEBUG) window.__rp = { P, rp2, get A() { return A; }, get car() { return car; }, enterCar, spawnCar, bh, houses };
     let BUILDINGS = [], DEALER = null, NPC_PATH = [];
     const rp2Res = [];   // empty city blocks kept for the fishing pond and the quarry
     /* ── better looks: canvas textures (grass, asphalt, paving, walls, roofs), richer buildings, rounder trees, clouds ── */
@@ -7592,8 +7923,9 @@ const Game3D = (() => {
       A = api; const { addBox, sign, scene, spots, solid } = api;
       syncOn(gid, (d, from) => {   // everyone in town shares the same time of day, house decor and knocks
         if (d.k === 'tod' && !syncHost()) { tod = +d.t || tod; P.time = tod; }
-        else if (d.k === 'decor') { const h = houses[d.h]; if (h && (P.house !== d.h)) { h.decorFrom = from; renderDecor(h, (d.d || []).slice(0, 25), d.c, !!d.l, false); } }
-        else if (d.k === 'knock' && S.me && key(d.to || '') === key(S.me.name)) A.banner(`🚪 Knock knock!`, `${from} is at your door`);
+        else if (d.k === 'decor') { const h = houses[d.h]; if (h && (P.house !== d.h)) { h.decorFrom = from; renderDecor(h, (d.d || []).slice(0, 25), d.c, !!d.l, false, d.s); } }
+        else if (d.k === 'knock' && S.me && key(d.to || '') === key(S.me.name)) A.banner('🔔 Ding dong!', `${from} rang your doorbell`);
+        else if (d.k === 'bh') bh.onInfo(d, from);
         else rp2.onSync(d, from);
       });
       const grass = new T.Mesh(new T.PlaneGeometry(420, 420), texM(C.snow ? 'snow' : 'grass', C.ground, 70, 70, { roughness:0.97 })); grass.rotation.x = -Math.PI / 2; grass.receiveShadow = true; scene.add(grass); clouds();
@@ -7622,7 +7954,7 @@ const Game3D = (() => {
         A.showDlg(`${j.icon} ${j.t}`, P.job === k ? `You already work as a ${j.t}.${j.pay ? ` Pay: $${j.pay} every minute.` : ''}` : `Work as a ${j.t}?${j.pay ? ` You'll get the uniform and $${j.pay} every minute you play.` : ' No pay: you make money by robbing places (and the cops will chase you).'}`,
           [P.job === k ? { t:'Quit job', f:() => { P.job = 'none'; A.rebuildHero(); syncGun(); A.say('You quit your job.'); } } : { t:`Become a ${j.t}`, f:() => { P.job = k; A.rebuildHero(); if (j.gun) { gunOut = true; } syncGun(); A.banner(`${j.icon} You're a ${j.t}!`, j.pay ? `$${j.pay} every minute · J for job tasks` : 'Rob the bank, jewelry store or gas station'); cancelTask(true); if (hasTask()) setTimeout(() => { if (!RPX.task && P.job === k) startTask(); }, 3500); } }, { t:'Close', ghost:true }]);
       };
-      const shop = (title, items) => () => A.showDlg(title, `You have <b>$${P.money}</b>.`, [...items.map(([t, price, fx]) => ({ t:price ? `${t} · $${price}` : t, off:P.money < price, f:() => { P.money -= price; fx(); } })), { t:'Close', ghost:true }]);
+      const shop = (title, items) => () => A.showDlg(title, '🆓 Everything here is free. Take what you like!', [...items.map(([t, price, fx]) => ({ t, f:fx })), { t:'Close', ghost:true }]);
       const KINDS = {
         jobs:() => ({ label:`Get a job (${C.places[0][0]})`, f:() => A.showDlg('💼 Jobs', 'Pick a job. You get a uniform and pay every minute.', [...C.jobs.map(k => ({ t:`${RP_JOBS[k].icon} ${RP_JOBS[k].t}${RP_JOBS[k].pay ? ` · $${RP_JOBS[k].pay}/min` : ''}`, ghost:P.job !== k, f:job(k) })), { t:'Close', ghost:true }]) }),
         hospital:() => ({ label:'Hospital desk', f:() => A.showDlg('🏥 Hospital', 'Get patched up, or work here.', [{ t:'🩹 Check-up (free)', f:() => A.say('🩺 You\'re all good!') }, ...(JOBS.doctor ? [{ t:'🩺 Work as a doctor', f:job('doctor') }] : []), ...(JOBS.nurse ? [{ t:'💉 Work as a nurse', f:job('nurse') }] : []), { t:'Close', ghost:true }]) }),
@@ -7632,9 +7964,10 @@ const Game3D = (() => {
         library:() => ({ label:'Library desk', f:() => A.showDlg('📚 Library', 'Quiet please! Borrow a book or study.', [{ t:'📖 Borrow a book', f:() => give('book') }, { t:'✏️ Study for a test', f:() => A.say('✏️ +10 brain power') }, ...(JOBS.student ? [{ t:'🎒 Enroll as a student', f:job('student') }] : []), { t:'Close', ghost:true }]) }),
         market:() => ({ label:'Shop counter', f:shop('🛒 Shop', [['🍎 Apple', 1, () => give('apple')], ['🍕 Pizza', 8, () => give('pizza')], ['🛹 Skateboard', 40, () => give('skateboard')], ['💐 Flowers', 6, () => give('flowers')], ['🎸 Guitar', 35, () => give('guitar')], ['☂️ Umbrella', 8, () => give('umbrella')], ['📷 Camera', 25, () => give('camera')], ['🔦 Flashlight', 10, () => give('flashlight')], ['🏀 Basketball', 12, () => give('basketball')], ['📖 Book', 5, () => give('book')], ['🎈 Balloon', 3, () => give('balloon')], ['🐶 Adopt a puppy', 120, () => { P.pets++; P.petOut = true; syncPet(); A.say('🐶 You adopted a puppy! It follows you around.'); }], ['🛋️ Furniture shop', 0, () => decorMenu()], ...(JOBS.cashier ? [['🛒 Work here', 0, job('cashier')]] : [])]) }),
         bank:() => ({ label:'Bank teller', f:() => rp2.bankMenu('🏦 Bank') }),
-        dealer:() => ({ label:C.snow ? 'Snowmobile & car dealer' : 'Car dealer', f:() => rp2.dealerMenu() }),
+        dealer:() => ({ label:'🚗 Free vehicles', f:() => bh.vehicleMenu() }),
         jail:() => ({ label:'Jail desk', f:() => A.showDlg('🔒 Jail', isCop() ? `You've made <b>${P.arrests}</b> arrests. Press E next to a ⭐ wanted player to arrest them.` : 'Robbers who get arrested spend 45 seconds in the cell.', [{ t:'Close', ghost:true }]) }),
       };
+      W._jobs = () => KINDS.jobs().f();
       for (const [name, x, z, w, d, h, col, roof, fz, kind] of C.places) {
         let desk = null;
         if (kind.startsWith('job:')) desk = { label:`${RP_JOBS[kind.slice(4)].icon} Work as a ${RP_JOBS[kind.slice(4)].t}`, f:job(kind.slice(4)) };
@@ -7670,23 +8003,21 @@ const Game3D = (() => {
       const hp = [[-90, 90], [-110, 60], [-110, 110], [90, 90], [110, 60], [110, 110], [110, -60], [-110, -60], [0, 110], [-30, -90], [30, -90], [-120, 0]].filter(([x, z]) => !C.places.some(p => Math.abs(p[1] - x) < 16 && Math.abs(p[2] - z) < 16) && !(C.beach && z > 100));
       hp.forEach(([hx2, hz], i) => {
         const fz = hz > 0 ? -1 : 1, hcol = C.snow ? 0x7c2d12 : houseCols[i % houseCols.length], hb = building('', hx2, hz, 10, 9, 4.5, hcol, 0x7f1d1d, fz);
-        const roof = mesh(new T.ConeGeometry(7.6, 3, 4), C.snow ? sm(0xf8fafc) : texM('roof', 0xb45351, 6, 3, { flatShading:true }), hx2, 6.2, hz); roof.rotation.y = Math.PI / 4; roof.castShadow = !A.LOW; scene.add(roof);
-        addBox(0.9, 2.2, 0.9, texM('brick', 0x9f5f4f, 1, 1), hx2 + 2.6, 7.2, hz + fz * 1.2, false);                                  // chimney
+        const roof = mesh(new T.ConeGeometry(7.6, 3, 4), C.snow ? sm(0xf8fafc) : texM('roof', 0xb45351, 6, 3, { flatShading:true }), hx2, 6.2, hz); hb.roofM = roof; roof.rotation.y = Math.PI / 4; roof.castShadow = !A.LOW; scene.add(roof);
+        hb.chimM = addBox(0.9, 2.2, 0.9, texM('brick', 0x9f5f4f, 1, 1), hx2 + 2.6, 7.2, hz + fz * 1.2, false);                                  // chimney
         scene.add(mesh(box(1.6, 0.06, 4.5), texM('paving', 0xd6d3d1, 1, 3), hx2, 0.09, hz + fz * 7.3));                               // garden path
         if (!C.snow && !A.LOW) for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) scene.add(mesh(new T.IcosahedronGeometry(0.55, 0), sm(0x3f7d34, { flatShading:true }), hx2 + sx * (2 + k * 1.2), 0.45, hz + fz * 5.4));   // hedges
         const bedZ = hz - fz * 2.8; addBox(2, 0.6, 3, sm(0x1d4ed8), hx2 + 3, 0.3, bedZ); addBox(3, 0.8, 1, sm(0x78350f), hx2 - 2.5, 0.4, bedZ);
-        const h = { n:i + 1, x:hx2, z:hz, b:hb, baseCol:hcol, door:{ x:hx2, z:hz + fz * 6.6 }, owner:null, sign:sign(`House ${i + 1} · FREE`, hx2, 1.4, hz + fz * 6.2, 3.6, 0.7, fz > 0 ? 0 : Math.PI, '#7f1d1d') };
+        const h = { n:i + 1, x:hx2, z:hz, b:hb, roof:hb.roofM, chim:hb.chimM, baseCol:hcol, door:{ x:hx2, z:hz + fz * 6.6 }, owner:null, sign:sign(`House ${i + 1} · FREE`, hx2, 1.4, hz + fz * 6.2, 3.6, 0.7, fz > 0 ? 0 : Math.PI, '#7f1d1d') };
         houses.push(h);
-        h.price = 300 + (i % 6) * 100;
-        spots.push({ x:hx2, z:hz + fz * 6.6, r:2.2, label:() => P.house === i ? 'Your house (sell it?)' : h.owner ? `${h.owner}'s house · knock` : `Buy House ${i + 1} · $${h.price}`, f:() => {
-          if (P.house === i) { const back = Math.floor((P.housePaid || 0) / 2); return A.showDlg('🏠 Your house', `Sell this house${back ? ` for <b>$${back}</b>` : ''}? You can buy another one.`, [{ t:'Sell house', f:() => { clearDecor(h); P.house = null; P.money += back; P.housePaid = 0; A.say(`You sold your house${back ? ` for $${back}` : ''}.`); } }, { t:'Keep it', ghost:true }]); }
-          if (h.owner) { syncSend({ k:'knock', to:h.owner }); return A.say(`🚪 You knocked on ${h.owner}'s door.`); }
-          if (P.house !== null) return A.say('🏠 You already own a house. Sell it first (stand at its door).');
-          A.showDlg(`🏠 House ${i + 1}`, `Buy this house for <b>$${h.price}</b>? You have $${P.money} cash and $${P.bank} in the bank (cash is used first).`, [{ t:`Buy · $${h.price}`, off:P.money + P.bank < h.price, f:() => {
-            if (!rp2.pay(h.price)) return; P.house = i; P.housePaid = h.price; myDecor(); sendDecor(); A.banner('🏠 Home sweet home!', `House ${i + 1} is yours · go inside and press E at the middle to decorate`); A.save(); } }, { t:'Not now', ghost:true }]);
+        h.price = 0;
+        spots.push({ x:hx2, z:hz + fz * 6.6, r:2.2, label:() => P.house === i ? '🏡 Your house · menu' : h.owner ? `🔔 Ring ${h.owner}'s doorbell` : `🏡 Claim House ${i + 1} (free)`, f:() => {
+          if (P.house === i) return bh.houseMenu();
+          if (h.owner) { syncSend({ k:'knock', to:h.owner }); return A.say(`🔔 Ding dong! You rang ${h.owner}'s doorbell.`); }
+          A.showDlg(`🏡 House ${i + 1}`, P.house !== null ? `Move here? You'll leave House ${P.house + 1} (its furniture is cleared).` : 'Claim this house? It\'s free, and you pick the style.', [{ t:P.house !== null ? '📦 Move here' : '🏡 Claim it', f:() => bh.claim(i) }, { t:'Not now', ghost:true }]);
         } });
         spots.push({ x:hx2 + 3, z:bedZ + fz * 2, r:1.8, label:'Sleep in bed (skip to morning)', on:() => P.house === i, f:() => { tod = 0.27; A.say('😴 You slept until morning.'); } });
-        spots.push({ x:hx2 - 1, z:hz + fz * 1.5, r:1.6, label:'🛋️ Decorate your house', on:() => P.house === i, f:() => decorMenu() });
+        spots.push({ x:hx2 - 1, z:hz + fz * 1.5, r:1.6, label:'🏡 House menu · decorate', on:() => P.house === i, f:() => bh.houseMenu() });
       });
       const poleM = sm(0x1f2937, { metalness:0.6, roughness:0.4 });
       for (const x of roadsX) for (let z = -140; z <= 140; z += 28) { addBox(0.25, 5, 0.25, poleM, x + 7.4, 2.5, z, true, false); scene.add(mesh(box(1.6, 0.14, 0.14), poleM, x + 6.7, 5, z)); scene.add(mesh(box(0.7, 0.18, 0.45), poleM, x + 6, 4.95, z)); const bulb = mesh(box(0.55, 0.08, 0.35), sm(0xfef9c3, { emissive:0xfef08a, emissiveIntensity:0 }), x + 6, 4.84, z); scene.add(bulb); lamps.push(bulb); }
@@ -8419,17 +8750,18 @@ const Game3D = (() => {
     const renderer = new T.WebGLRenderer({ antialias:GR.aa, powerPreference:'high-performance' });
     let pixR = GR.adaptive ? (LOW ? Math.min(devicePixelRatio, 1.25) : Math.min(GR.pr * 1.33, devicePixelRatio, 2)) : GR.pr, maxPR = pixR;
     renderer.setPixelRatio(pixR); renderer.shadowMap.enabled = GR.shadows; renderer.shadowMap.type = T.PCFSoftShadowMap;
-    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15;
-    const scene = new T.Scene(); scene.background = new T.Color(0x050608); scene.fog = new T.Fog(0x050608, 55, 130);
+    renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
+    const scene = new T.Scene(); scene.background = new T.Color(0xdfe7f1); scene.fog = new T.Fog(0xdfe7f1, 75, 170);
     const camera = new T.PerspectiveCamera(GR.fov - 2, 16 / 9, 0.1, 300);
     const H = 6;                                    // ceiling height
-    scene.add(new T.HemisphereLight(0xb8c2d6, 0x0a0b0e, LOW ? 0.75 : 0.42));
-    const sun = new T.DirectionalLight(0xfff1e0, 0.55); sun.position.set(8, 40, 14); sun.castShadow = true; sun.shadow.bias = -0.0004;
+    scene.add(new T.HemisphereLight(0xffffff, 0xa8b0bd, LOW ? 1.1 : 0.85));
+    const sun = new T.DirectionalLight(0xfff6ea, 0.7); sun.position.set(8, 40, 14); sun.castShadow = true; sun.shadow.bias = -0.0004;
     sun.shadow.mapSize.set(Math.min(GR.smap * 2, 4096), Math.min(GR.smap * 2, 4096)); Object.assign(sun.shadow.camera, { left:-46, right:46, top:36, bottom:-36, near:1, far:90 }); scene.add(sun);
 
     root.innerHTML = `<div class="tc-hud">
       <div class="tc-tl"><b>GAMEVAULT<span>™</span> TRAINING CENTER</b><span id="tcArea">Lobby</span></div>
-      <div class="tc-tr"><span id="tcScore">🎯 Practice 0 / 0</span><button class="tc-btn ghost" onclick="openGfx()" title="Graphics &amp; device settings">⚙️</button><button class="tc-btn ghost" onclick="Game3D.tcHelp()" title="Controls">?</button><button class="tc-btn" onclick="Game3D.quit()">Leave</button></div>
+      <div class="tcs" id="tcSide"></div>
+      <div class="tc-tr"><span id="tcScore">🎯 Practice 0 / 0</span><button class="tc-btn ghost tcs-top" id="tcGuideTop" onclick="tcsToggle()" title="Plans, guide, host controls and roles (G)">📘 Guide</button><button class="tc-btn ghost" onclick="openGfx()" title="Graphics &amp; device settings">⚙️</button><button class="tc-btn ghost" onclick="Game3D.tcHelp()" title="Controls">?</button><button class="tc-btn" onclick="Game3D.quit()">Leave</button></div>
       <div class="tc-cross" id="tcCross"></div>
       <div class="tc-prompt" id="tcPrompt" hidden></div>
       <div class="tc-hint" id="tcHint"></div>
@@ -8438,7 +8770,7 @@ const Game3D = (() => {
       <div class="tc-help" id="tcHelp" hidden><b>Controls</b>
         <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</div><div><kbd>Shift</kbd> run · <kbd>Space</kbd> jump</div>
         <div><b>Click</b> to lock the mouse and look around · <kbd>Esc</kbd> frees it</div><div>Or hold a mouse button and drag · <b>Wheel</b> zooms</div>
-        <div><kbd>E</kbd> talk / interact · <kbd>Enter</kbd> chat · <kbd>Tab</kbd> training panel</div></div>
+        <div><kbd>E</kbd> talk / interact · <kbd>Enter</kbd> chat · <kbd>Tab</kbd> training panel · <kbd>G</kbd> guide, plans, host controls &amp; roles</div></div>
       <form class="tc-chat" id="tcChat" hidden><input id="tcChatIn" maxlength="300" placeholder="Say something… (Enter to send, Esc to close)" autocomplete="off"></form>
       <div class="tc-tags" id="tcTags"></div>
       <div class="tc-touch" id="tcTouch">
@@ -8449,6 +8781,7 @@ const Game3D = (() => {
           <button class="tc-tb" id="tcRun">🏃</button>
           <button class="tc-tb" id="tcTalk">💬</button>
           <button class="tc-tb" id="tcPanelBtn">📋</button>
+          <button class="tc-tb" id="tcGuideBtn">📘</button>
         </div>
       </div>
     </div>`;
@@ -8459,18 +8792,19 @@ const Game3D = (() => {
     const sm = (c, o) => new T.MeshStandardMaterial(Object.assign({ color:c, roughness:0.7, metalness:0.05 }, o || {}));
     function canvasTex(w, h, draw, rx = 1, ry = 1) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return t; }
     const floorTex = canvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = '#17191e'; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 1800; i++) { const v = 20 + Math.random() * 12 | 0; g.fillStyle = `rgba(${v},${v + 1},${v + 4},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
-      g.strokeStyle = '#0c0d10'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
+      g.fillStyle = '#eceef2'; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 1400; i++) { const v = 205 + Math.random() * 40 | 0; g.fillStyle = `rgba(${v},${v + 2},${v + 6},.35)`; g.fillRect(Math.random() * w, Math.random() * h, 3, 2); }
+      for (let i = 0; i < 6; i++) { g.strokeStyle = 'rgba(160,168,184,.18)'; g.lineWidth = 1.5; g.beginPath(); let x = Math.random() * w, y = Math.random() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (Math.random() - 0.5) * 90; y += (Math.random() - 0.5) * 90; g.lineTo(x, y); } g.stroke(); }
+      g.strokeStyle = '#c3c8d2'; g.lineWidth = 3; g.strokeRect(0, 0, w, h);
     }, 21, 16);
-    const floorM = sm(0xffffff, { map:floorTex, roughness:0.55, metalness:0.12 });
-    const carpetTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#1b1e25'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.025)'; for (let i = 0; i < w; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); } }, 8, 8);
+    const floorM = sm(0xffffff, { map:floorTex, roughness:0.35, metalness:0.05 });
+    const carpetTex = canvasTex(128, 128, (g, w, h) => { g.fillStyle = '#1e2a4a'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(255,255,255,.05)'; for (let i = 0; i < w; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); } }, 8, 8);
     const carpetM = sm(0xffffff, { map:carpetTex, roughness:0.95 });
-    const wallM = sm(0x1e2128, { roughness:0.85 }), wainM = sm(0x0d0e12, { roughness:0.5, metalness:0.15 });
+    const wallM = sm(0xf5f5f6, { roughness:0.9 }), wainM = sm(0xdfe3ea, { roughness:0.55, metalness:0.05 });
     const goldM = sm(0xc9a227, { metalness:0.85, roughness:0.3 }), blackM = sm(0x08090b, { roughness:0.35, metalness:0.3 });
-    const woodM = sm(0x2b1d14, { roughness:0.55 }), seatM = sm(0x14161b, { roughness:0.6 }), seatAccM = sm(0x2d2350, { roughness:0.7 });
+    const woodM = sm(0x8b5e3c, { roughness:0.55 }), seatM = sm(0x1f2937, { roughness:0.6 }), seatAccM = sm(0x5b21b6, { roughness:0.7 }), whiteM = sm(0xffffff, { roughness:0.4 }), lightWood = sm(0xd6b48a, { roughness:0.6 });
     const glassM = new T.MeshStandardMaterial({ color:0x9fb4c8, roughness:0.05, metalness:0.9, transparent:true, opacity:0.22, depthWrite:false });
-    const panelM = new T.MeshBasicMaterial({ color:0xfff1d6 });
+    const panelM = new T.MeshBasicMaterial({ color:0xffffff });
 
     /* ── building helpers ── */
     const walls = [];   // AABBs: { x1, x2, z1, z2, h, cam, room? }
@@ -8507,15 +8841,16 @@ const Game3D = (() => {
 
     /* ── shell: floor, ceiling with light panels, outer walls, windows ── */
     const floor = new T.Mesh(new T.PlaneGeometry(84, 64), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
-    const ceil = new T.Mesh(new T.PlaneGeometry(84, 64), sm(0x0b0c10, { roughness:0.9 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
+    const ceil = new T.Mesh(new T.PlaneGeometry(84, 64), sm(0xf8fafc, { roughness:0.95 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
     for (let x = -36; x <= 36; x += LOW ? 16 : 8) for (let z = -26; z <= 26; z += LOW ? 16 : 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
     wall(-42, -32, 42, -32); wall(-42, 32, 42, 32); wall(-42, -32, -42, 32); wall(42, -32, 42, 32);
     // a violet accent line along the top of every outer wall
     for (const [w, d, x, z] of [[84, 0.06, 0, -31.76], [84, 0.06, 0, 31.76], [0.06, 64, -41.76, 0], [0.06, 64, 41.76, 0]]) { const l = new T.Mesh(box(w, 0.05, d), new T.MeshBasicMaterial({ color:0x6d28d9 })); l.position.set(x, H - 0.3, z); scene.add(l); }
     // windows: dark city glass with black mullions
     const winTex = canvasTex(256, 128, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#05070d'); gr.addColorStop(1, '#0d1424'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
-      for (let i = 0; i < 60; i++) { g.fillStyle = Math.random() < 0.7 ? 'rgba(255,214,140,.55)' : 'rgba(140,180,255,.5)'; g.fillRect(Math.random() * w, h * 0.45 + Math.random() * h * 0.55, 2, 2); }
+      const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, '#7db7ef'); gr.addColorStop(1, '#d8ecfb'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 18; i++) { const bw = 10 + Math.random() * 18, bh = 20 + Math.random() * 60, bx = Math.random() * w; g.fillStyle = ['#94a3b8', '#a5b4c8', '#cbd5e1', '#8091a8'][i % 4]; g.fillRect(bx, h - bh, bw, bh); g.fillStyle = 'rgba(255,255,255,.5)'; for (let y = h - bh + 4; y < h - 3; y += 7) for (let x = bx + 2; x < bx + bw - 3; x += 5) g.fillRect(x, y, 2, 3); }
+      g.fillStyle = 'rgba(255,255,255,.8)'; for (let i = 0; i < 3; i++) { const cx = Math.random() * w, cy = 15 + Math.random() * 30; g.beginPath(); g.ellipse(cx, cy, 22, 7, 0, 0, Math.PI * 2); g.fill(); }
     });
     for (let x = -34; x <= 34; x += 10) {
       if (Math.abs(x) < 8) continue;
@@ -8550,12 +8885,28 @@ const Game3D = (() => {
       for (let i = 0, nL = LOW ? 4 : 9; i < nL; i++) { const a = i / nL * Math.PI * 2, l = mesh(new T.SphereGeometry(0.22 * s, LOW ? 6 : 10, LOW ? 5 : 8), leafM, x + Math.cos(a) * 0.18 * s, (0.95 + (i % 3) * 0.22) * s, z + Math.sin(a) * 0.18 * s); l.scale.set(0.7, 1.4, 0.7); scene.add(l); }
       solid(x - 0.42 * s, x + 0.42 * s, z - 0.42 * s, z + 0.42 * s, 1.2);
     }
-    for (const [x, z] of [[-15, 30.5], [15, 30.5], [-15, 14.5], [15, 14.5], [-40.5, 30.5], [40.5, 30.5], [21.5, -30.5], [-16.5, -30.5], [16.5, 16.5]]) plant(x, z);
+    for (const [x, z] of [[-15, 30.5], [15, 30.5], [-40.5, 30.5], [40.5, 30.5], [21.5, -30.5], [16.5, 16.5], [-16.5, 16.5]]) plant(x, z);
+    // lobby: rug, welcome kiosk, wall of fame, trophy case, water cooler, more seating
+    const rug = new T.Mesh(new T.PlaneGeometry(9, 7), sm(0x1e2a4a, { roughness:0.95 })); rug.rotation.x = -Math.PI / 2; rug.position.set(11.5, 0.012, 22); scene.add(rug);
+    addBox(0.5, 1.2, 0.5, whiteM, 5.5, 0.6, 27.5); const kiosk = label('👋 WELCOME\nPress G for the guide', 5.5, 1.75, 27.24, 1.6, 0.9, '#f5f5f4', 'rgba(30,27,75,.98)', Math.PI, '#a78bfa'); addBox(1.7, 1, 0.08, blackM, 5.5, 1.75, 27.3, false); solid(5.2, 5.8, 27.2, 27.8, 1.5);
+    label('🏆 WALL OF FAME', -41.75, 4.4, 23, 6, 0.8, '#c9a227', 'rgba(8,9,12,.97)', Math.PI / 2, '#c9a227');
+    const passed = (S.training || []).filter(r => r.status === 'passed').slice(-6).map(r => r.user);
+    for (let i = 0; i < 6; i++) { const z = 18.5 + i * 1.8; addBox(0.08, 1.3, 1.4, goldM, -41.85, 2.6, z, false); label(passed[i] ? `⭐\n${passed[i]}` : '⭐\nyou next?', -41.76, 2.6, z, 1.2, 1.1, '#f5f5f4', 'rgba(15,23,42,1)', Math.PI / 2, '#c9a227'); }
+    addBox(3.2, 0.9, 0.9, woodM, -24, 0.45, 30.9); const tc = new T.Mesh(box(3.1, 1.4, 0.8), glassM); tc.position.set(-24, 1.6, 30.9); scene.add(tc); solid(-25.7, -22.3, 30.3, 31.6, 2.3);
+    for (let i = 0; i < 4; i++) { const x = -25.1 + i * 0.75; scene.add(mesh(new T.CylinderGeometry(0.16, 0.08, 0.3, 14), goldM, x, 1.25, 30.9), mesh(new T.CylinderGeometry(0.03, 0.03, 0.18, 8), goldM, x, 1.02, 30.9), mesh(box(0.22, 0.06, 0.22), blackM, x, 0.93, 30.9)); }
+    addBox(0.5, 1.1, 0.5, whiteM, 19.5, 0.55, 31); scene.add(mesh(new T.CylinderGeometry(0.2, 0.2, 0.5, 14), sm(0x7dd3fc, { transparent:true, opacity:0.75, roughness:0.1 }), 19.5, 1.35, 31)); solid(19.2, 19.8, 30.7, 31.3, 1.6);
+    for (const [x, z] of [[-22, 19], [-22, 25], [22, 27]]) { addBox(2.6, 0.45, 0.9, seatAccM, x, 0.32, z); addBox(2.6, 0.7, 0.22, seatAccM, x, 0.7, z + (z > 26 ? 0.4 : -0.4)); solid(x - 1.3, x + 1.3, z - 0.5, z + 0.5, 1); }
 
     /* ── briefing hall: partition wall with a screen, stage, podium, chairs ── */
     const carpet = new T.Mesh(new T.PlaneGeometry(26, 21), carpetM); carpet.rotation.x = -Math.PI / 2; carpet.position.set(0, 0.01, -1); carpet.receiveShadow = true; scene.add(carpet);
     for (const [w, d, x, z] of [[26, 0.06, 0, 9.5], [0.06, 21, -13, -1], [0.06, 21, 13, -1]]) { const l = new T.Mesh(new T.PlaneGeometry(w, d || 0.06), new T.MeshBasicMaterial({ color:0xc9a227 })); l.rotation.x = -Math.PI / 2; l.position.set(x, 0.015, z); scene.add(l); }
-    wall(-13, -11.5, 13, -11.5);
+    wall(-18, -11.5, 13.6, -11.5);                                                   // back wall (the Classroom is behind it)
+    wall(-13.6, -11.5, -13.6, -0.5); wall(-13.6, 3.5, -13.6, 9.5); wall(13.6, -11.5, 13.6, -0.5); wall(13.6, 3.5, 13.6, 9.5);   // full side walls with side doors
+    wall(-13.6, 9.5, -4.5, 9.5); wall(4.5, 9.5, 13.6, 9.5);                          // front wall with a wide entrance
+    for (const sx of [-13.6, 13.6]) { addBox(0.4, H - 3.2, 4, wallM, sx, 3.2 + (H - 3.2) / 2, 1.5, false); addBox(0.46, 0.08, 4, goldM, sx, 3.2, 1.5, false); }
+    addBox(9, H - 3.4, 0.4, wallM, 0, 3.4 + (H - 3.4) / 2, 9.5, false); addBox(9, 0.08, 0.46, goldM, 0, 3.4, 9.5, false);
+    label('BRIEFING HALL', 0, 4.65, 9.75, 6, 0.9, '#f5f5f4', 'rgba(8,9,12,.97)', 0, '#c9a227');
+    for (const sx of [-1, 1]) for (const z of [-8, -2.5, 6]) { const sc = new T.Mesh(new T.PlaneGeometry(0.9, 0.5), new T.MeshBasicMaterial({ color:0xfff7e6 })); sc.position.set(sx * 13.35, 3.6, z); sc.rotation.y = -sx * Math.PI / 2; scene.add(sc); addBox(0.12, 0.6, 1, goldM, sx * 13.4, 3.6, z, false); }   // wall lights
     addBox(18, 0.5, 4.5, blackM, 0, 0.25, -9); addBox(18, 0.04, 0.04, goldM, 0, 0.5, -6.75, false); solid(-9, 9, -11.3, -6.75, 0.5);
     addBox(1.1, 1.2, 0.7, blackM, 0, 1.1, -7.6); addBox(1.2, 0.06, 0.8, goldM, 0, 1.72, -7.6, false); solid(-0.6, 0.6, -8.0, -7.2, 1.8);
     const podLogo = new T.Mesh(new T.PlaneGeometry(0.55, 0.55), new T.MeshBasicMaterial({ map:logoTex, transparent:true })); podLogo.position.set(0, 1.15, -7.24); scene.add(podLogo);
@@ -8599,7 +8950,8 @@ const Game3D = (() => {
       g.fillStyle = '#94a3b8'; g.font = '500 22px Inter, system-ui'; g.fillText(new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' }), c.width - 120, 74);
       let y = 130;
       const sess = S.session;
-      if (sess) { g.fillStyle = '#c9a227'; g.font = '700 28px Inter, system-ui'; g.fillText(`● LIVE  ${sess.label} session #${sess.id} · host ${sess.host}${sess.section ? ' · ' + sess.sections[sess.section].label : ''}`.slice(0, 70), 44, y); y += 48; }
+      if (sess) { g.fillStyle = '#c9a227'; g.font = '700 28px Inter, system-ui'; g.fillText(`● LIVE  ${sess.label} session #${sess.id} · host ${sess.host}${sess.section ? ' · ' + sess.sections[sess.section].label : ''}`.slice(0, 70), 44, y); y += 40;
+        const PL = TC_PLANS[sess.type]; if (PL) { g.fillStyle = '#a78bfa'; g.font = '600 21px Inter, system-ui'; g.fillText(('Plan: ' + PL.steps.map(x => x[1]).join('  ›  ')).slice(0, 92), 44, y); y += 40; } }
       const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted').slice(0, sess ? 5 : 6);
       g.font = '600 27px Inter, system-ui';
       if (!list.length) { g.fillStyle = '#64748b'; g.fillText('No training waiting right now.', 44, y + 10); g.fillText('Ask Ava at reception to request one.', 44, y + 54); }
@@ -8608,14 +8960,60 @@ const Game3D = (() => {
         const line = `#${r.id}  ${TC_TYPES[r.type] || r.type}  ·  ${r.user}${r.status === 'accepted' ? `  ·  with ${r.trainer}  ·  Room ${r.room}` : '  ·  waiting'}`;
         g.fillText(line.length > 64 ? line.slice(0, 63) + '…' : line, 44, y + i * 44);
       });
-      g.fillStyle = '#475569'; g.font = '500 21px Inter, system-ui'; g.fillText('Trainers: /training host · /startsection · /graderesults  —  E at the stage for details', 44, c.height - 28);
+      g.fillStyle = '#475569'; g.font = '500 21px Inter, system-ui'; g.fillText('Press G for the guide: training plans, host controls and roles', 44, c.height - 28);
       board.tex.needsUpdate = true;
     }
     // pillars
     for (const [x, z] of [[-15, 12], [15, 12], [-15, -10], [15, -10], [-15, 1], [15, 1]]) {
-      scene.add(mesh(new T.CylinderGeometry(0.42, 0.42, H, 24), sm(0x16181d, { roughness:0.3, metalness:0.4 }), x, H / 2, z));
+      scene.add(mesh(new T.CylinderGeometry(0.42, 0.42, H, 24), sm(0xf1f5f9, { roughness:0.25, metalness:0.1 }), x, H / 2, z));
       scene.add(mesh(new T.CylinderGeometry(0.5, 0.5, 0.16, 24), goldM, x, 0.08, z), mesh(new T.CylinderGeometry(0.5, 0.5, 0.16, 24), goldM, x, H - 0.08, z));
       walls.push({ x1:x - 0.5, x2:x + 0.5, z1:z - 0.5, z2:z + 0.5, h:H, cam:true });
+    }
+
+    /* ── classroom (behind the Briefing Hall): rules quiz and situations ── */
+    wall(13.6, -32, 13.6, -24.5); wall(13.6, -20.5, 13.6, -11.5); addBox(0.4, H - 3.2, 4, wallM, 13.6, 3.2 + (H - 3.2) / 2, -22.5, false); addBox(0.46, 0.08, 4, goldM, 13.6, 3.2, -22.5, false);
+    label('CLASSROOM\nRules quiz · Situations', 13.85, 4.1, -22.5, 3.8, 1.2, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI / 2, '#7c3aed');
+    const clFloor = new T.Mesh(new T.PlaneGeometry(31.4, 20.2), sm(0xffffff, { map:canvasTex(256, 256, (g, w, h) => { g.fillStyle = '#d9c3a0'; g.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 32) { g.fillStyle = `rgba(120,80,40,${0.05 + Math.random() * 0.06})`; g.fillRect(0, y, w, 2); for (let i = 0; i < 25; i++) { g.fillStyle = 'rgba(120,80,40,.08)'; g.fillRect(Math.random() * w, y + 6 + Math.random() * 20, 20 + Math.random() * 40, 1); } } }, 8, 6), roughness:0.6 }));
+    clFloor.rotation.x = -Math.PI / 2; clFloor.position.set(-2.2, 0.011, -21.75); clFloor.receiveShadow = true; scene.add(clFloor);
+    addBox(12, 3.2, 0.12, whiteM, -2, 3.1, -31.72, false); addBox(12.3, 0.14, 0.3, sm(0x9ca3af, { metalness:0.5 }), -2, 1.45, -31.65, false);
+    label('📝 RULES QUIZ & SITUATIONS\nRead carefully · no looking things up · ask if stuck', -2, 3.3, -31.64, 11, 2.2, '#0f172a', 'rgba(255,255,255,1)', 0, '#7c3aed');
+    const quizTex = canvasTex(128, 80, (g, w, h) => { g.fillStyle = '#1e1b4b'; g.fillRect(0, 0, w, h); g.fillStyle = '#a78bfa'; g.fillRect(0, 0, w, 12); g.fillStyle = '#e2e8f0'; g.font = '700 10px Inter, sans-serif'; g.fillText('RULES QUIZ', 6, 9); for (let i = 0; i < 4; i++) { g.fillStyle = i === 1 ? '#4ade80' : '#475569'; g.fillRect(8, 20 + i * 14, 70 + (i % 2) * 30, 9); } });
+    const quizM = new T.MeshBasicMaterial({ map:quizTex }), monM = sm(0x111827, { roughness:0.4 });
+    const deskCols = [-15.2, -11.4, -7.6, -3.8, 0, 3.8, 7.6], deskRows = LOW ? [-26, -21] : [-26, -22.5, -19, -15.5];
+    for (const z of deskRows) for (const x of deskCols) {
+      addBox(1.6, 0.08, 0.85, lightWood, x, 0.76, z); addBox(0.08, 0.72, 0.08, blackM, x - 0.7, 0.36, z - 0.35, false); addBox(0.08, 0.72, 0.08, blackM, x + 0.7, 0.36, z - 0.35, false); addBox(0.08, 0.72, 0.08, blackM, x - 0.7, 0.36, z + 0.35, false); addBox(0.08, 0.72, 0.08, blackM, x + 0.7, 0.36, z + 0.35, false);
+      addBox(0.75, 0.48, 0.05, monM, x, 1.16, z - 0.2, false); const scr = new T.Mesh(new T.PlaneGeometry(0.68, 0.42), quizM); scr.position.set(x, 1.16, z - 0.17); scene.add(scr); addBox(0.1, 0.18, 0.1, monM, x, 0.88, z - 0.22, false);
+      addBox(0.55, 0.05, 0.18, sm(0xe5e7eb), x, 0.82, z + 0.15, false);
+      addBox(0.6, 0.08, 0.55, seatM, x, 0.48, z + 0.85); addBox(0.6, 0.6, 0.08, seatAccM, x, 0.8, z + 1.12); addBox(0.06, 0.46, 0.06, blackM, x, 0.23, z + 0.85, false);
+      solid(x - 0.85, x + 0.85, z - 0.45, z + 0.45, 0.85);
+    }
+    addBox(3.2, 0.95, 1.2, lightWood, -2, 0.48, -29.4); addBox(3.3, 0.06, 1.3, whiteM, -2, 0.98, -29.4, false); addBox(0.6, 0.04, 0.42, sm(0x334155), -2.5, 1.03, -29.4, false); solid(-3.6, -0.4, -30, -28.8, 1.1);
+    for (const z of [-28, -23, -18]) { addBox(0.5, 2.4, 2.6, woodM, -17.45, 1.2, z); for (let r = 0; r < 4; r++) for (let k = 0; k < 6; k++) addBox(0.3, 0.42, 0.18, sm([0xdc2626, 0x2563eb, 0x16a34a, 0xf59e0b, 0x7c3aed][(r + k) % 5]), -17.3, 0.42 + r * 0.55, z - 1 + k * 0.38, false); solid(-17.8, -17.1, z - 1.3, z + 1.3, 2.4); }
+    plant(10.5, -30.5); plant(10.5, -13.2); plant(-16.4, -13.2);
+    if (!LOW) { const cl = new T.PointLight(0xffffff, 0.9, 28, 1.6); cl.position.set(-2, H - 0.5, -21.5); scene.add(cl); }
+    for (const x of [-12, -2, 8]) for (const z of [-27, -19]) { const lp = new T.Mesh(new T.PlaneGeometry(3.2, 0.6), panelM); lp.rotation.x = Math.PI / 2; lp.position.set(x, H - 0.03, z); scene.add(lp); }
+    // each interview room has its own setup for its kind of training
+    function roomTheme(k, zc) {
+      const chair = (x, z, ry) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); const add = (w, h, d, m, px, py, pz) => { const q = mesh(box(w, h, d), m, px, py, pz); q.castShadow = !LOW; g.add(q); }; add(0.62, 0.1, 0.6, seatM, 0, 0.5, 0); add(0.62, 0.7, 0.1, seatAccM, 0, 0.88, -0.28); add(0.08, 0.45, 0.08, blackM, 0, 0.23, 0); add(0.5, 0.05, 0.5, blackM, 0, 0.03, 0); };
+      if (k === 0) {   // TRIAL ROOM: one-on-one interview table, whiteboard, rules posters
+        addBox(3.2, 0.08, 1.6, lightWood, 33, 0.78, zc); for (const [dx, dz] of [[-1.5, -0.7], [1.5, -0.7], [-1.5, 0.7], [1.5, 0.7]]) addBox(0.1, 0.74, 0.1, blackM, 33 + dx, 0.37, zc + dz, false); solid(31.3, 34.7, zc - 0.8, zc + 0.8, 0.9);
+        chair(30.9, zc, Math.PI / 2); chair(35.1, zc, -Math.PI / 2); addBox(0.4, 0.04, 0.3, whiteM, 33, 0.83, zc - 0.3, false);
+        addBox(0.1, 2.6, 6, whiteM, 41.7, 2.4, zc, false); label('🎓 TRIAL INTERVIEW\nBe calm · be fair · ask before you ban', 41.62, 2.4, zc, 5.6, 2.2, '#0f172a', 'rgba(255,255,255,1)', -Math.PI / 2, '#c9a227');
+        for (const [z, t] of [[zc - 5.2, '⚠️ WARN\nfirst'], [zc + 5.2, '🔇 MUTE\nif it continues']]) label(t, 41.62, 2.6, z, 1.8, 1.4, '#f5f5f4', 'rgba(30,27,75,.98)', -Math.PI / 2, '#a78bfa');
+      } else if (k === 1) {   // RIDE ALONG ROOM: dispatch desk with live-chat monitors and a map
+        addBox(1.4, 0.95, 9, sm(0x334155, { roughness:0.5 }), 40, 0.48, zc); addBox(1.5, 0.06, 9.1, whiteM, 40, 0.98, zc, false); solid(39.2, 41.8, zc - 4.6, zc + 4.6, 1.1);
+        const chatTex = canvasTex(256, 160, (g, w, h) => { g.fillStyle = '#0b1220'; g.fillRect(0, 0, w, h); g.fillStyle = '#22d3ee'; g.font = '700 13px Inter, sans-serif'; g.fillText('LIVE CHAT', 10, 18); const L = ['gg nice game', 'anyone want to trade?', 'BUY CHEAP COINS!!!', 'lol that was close', 'what is ur school', 'how do I beat the boss']; L.forEach((l, i) => { g.fillStyle = /COINS|school/.test(l) ? '#f87171' : '#cbd5e1'; g.font = '12px Inter, sans-serif'; g.fillText('• ' + l, 10, 40 + i * 20); }); });
+        for (const dz of [-2.6, 0, 2.6]) { addBox(0.08, 1.1, 1.9, monM, 40.3, 1.65, zc + dz, false); const sc = new T.Mesh(new T.PlaneGeometry(1.8, 1.0), new T.MeshBasicMaterial({ map:chatTex })); sc.position.set(40.24, 1.65, zc + dz); sc.rotation.y = -Math.PI / 2; scene.add(sc); }
+        chair(38.4, zc - 1.3, Math.PI / 2 + Math.PI); chair(38.4, zc + 1.3, Math.PI / 2 + Math.PI);
+        label('🚓 RIDE ALONG\nWatch · call it out · take the wheel', 41.75, 3.8, zc, 6, 1.2, '#f5f5f4', 'rgba(8,9,12,.98)', -Math.PI / 2, '#22d3ee');
+        addBox(2.6, 0.08, 1.4, lightWood, 30, 0.75, zc); addBox(0.12, 0.72, 0.12, blackM, 30, 0.36, zc, false); solid(28.7, 31.3, zc - 0.7, zc + 0.7, 0.85); chair(30, zc - 1.3, 0); chair(30, zc + 1.3, Math.PI);
+      } else {   // BOARDROOM: long table, eight chairs, case-review screen, flags
+        addBox(7.6, 0.1, 2.4, woodM, 33, 0.8, zc); addBox(7.2, 0.72, 1.6, blackM, 33, 0.38, zc); solid(29.2, 36.8, zc - 1.2, zc + 1.2, 0.9);
+        for (const dx of [-2.7, -0.9, 0.9, 2.7]) { chair(33 + dx, zc - 1.75, 0); chair(33 + dx, zc + 1.75, Math.PI); }
+        chair(37.6, zc, -Math.PI / 2);
+        addBox(0.12, 2.6, 5.4, blackM, 41.75, 2.6, zc, false); label('🛡️ CASE REVIEW\nAppeals · staff situations · leadership', 41.66, 2.6, zc, 5.2, 2.4, '#f5f5f4', 'rgba(2,6,23,1)', -Math.PI / 2, '#c9a227');
+        for (const dz of [-3.8, 3.8]) { scene.add(mesh(new T.CylinderGeometry(0.04, 0.04, 2.8, 8), goldM, 41, 1.4, zc + dz)); const fl = mesh(box(0.03, 0.9, 1.3), sm(dz < 0 ? 0x6d28d9 : 0xc9a227), 41, 2.3, zc + dz + 0.68); scene.add(fl); }
+      }
     }
 
     /* ── interview rooms (east): full walls, sliding glass doors ── */
@@ -8629,11 +9027,8 @@ const Game3D = (() => {
       const frame = addBox(0.1, 2.95, 0.08, blackM, RX, 1.5, zc + doorW / 2 - 0.04, false); frame.userData.slide = true;
       const gate = { x1:RX - 0.3, x2:RX + 0.3, z1:zc - doorW / 2, z2:zc + doorW / 2, room:name, h:3, cam:true };
       walls.push(gate);
-      const rc = new T.Mesh(new T.PlaneGeometry(17.6, 13.6), sm(0x1a1c22, { roughness:0.9 })); rc.rotation.x = -Math.PI / 2; rc.position.set(33, 0.011, zc); rc.receiveShadow = true; scene.add(rc);
-      addBox(3.2, 0.08, 1.6, woodM, 33, 0.78, zc); addBox(0.1, 0.74, 0.1, blackM, 31.5, 0.37, zc - 0.7); addBox(0.1, 0.74, 0.1, blackM, 34.5, 0.37, zc - 0.7); addBox(0.1, 0.74, 0.1, blackM, 31.5, 0.37, zc + 0.7); addBox(0.1, 0.74, 0.1, blackM, 34.5, 0.37, zc + 0.7);
-      solid(31.3, 34.7, zc - 0.8, zc + 0.8, 0.9);
-      for (const sx of [-1, 1]) { addBox(0.7, 0.1, 0.7, seatM, 33 + sx * 2.3, 0.5, zc); addBox(0.1, 0.65, 0.7, seatM, 33 + sx * 2.65, 0.85, zc); }
-      addBox(0.4, 0.04, 0.3, sm(0xf8fafc, { roughness:0.4 }), 33, 0.83, zc - 0.3, false);
+      const rc = new T.Mesh(new T.PlaneGeometry(17.6, 13.6), sm(0xcbb89a, { roughness:0.7 })); rc.rotation.x = -Math.PI / 2; rc.position.set(33, 0.011, zc); rc.receiveShadow = true; scene.add(rc);
+      roomTheme(k, zc);
       plant(41, z1 + 1.2, 0.8);
       const sign = label(`INTERVIEW ROOM ${name}`, RX - 0.22, 3.6, zc, 4.6, 0.9, '#f5f5f4', 'rgba(8,9,12,.98)', -Math.PI / 2);
       roomBits[name] = { door, frame, gate, sign, zc, open:0 };
@@ -8645,7 +9040,7 @@ const Game3D = (() => {
       for (const [name, b] of Object.entries(roomBits)) {
         const r = (S.training || []).find(x => x.status === 'accepted' && x.room === name);
         const allOn = (S.session && S.session.type === 'all') || (S.sessions || []).some(x => x.type === 'all');
-        const title = allOn ? { A:'🎓 TRIAL ROOM', B:'🚓 RIDE ALONG ROOM', C:'🛡️ ADMIN ROOM' }[name] : `INTERVIEW ROOM ${name}`;
+        const title = { A:'🎓 TRIAL ROOM · A', B:'🚓 RIDE ALONG ROOM · B', C:'🛡️ BOARDROOM · C' }[name];
         const txt = `${title}\n${r ? `In use · ${r.trainer} & ${r.user}` : 'Available'}`;
         if (b.last !== txt) { b.last = txt; b.sign.set(txt); }
       }
@@ -8653,7 +9048,7 @@ const Game3D = (() => {
 
     /* ── practice yard (west): court floor + black railing ── */
     const PX1 = -40, PX2 = -18, PZ1 = -28, PZ2 = 14;
-    const courtTex = canvasTex(512, 1024, (g, w, h) => { g.fillStyle = '#0f1713'; g.fillRect(0, 0, w, h); g.strokeStyle = 'rgba(74,222,128,.28)'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); g.beginPath(); g.moveTo(24, h / 2); g.lineTo(w - 24, h / 2); g.stroke(); g.beginPath(); g.arc(w / 2, h / 2, 90, 0, Math.PI * 2); g.stroke(); });
+    const courtTex = canvasTex(512, 1024, (g, w, h) => { g.fillStyle = '#2f7d52'; g.fillRect(0, 0, w, h); for (let i = 0; i < 2000; i++) { g.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,.05)'; g.fillRect(Math.random() * w, Math.random() * h, 3, 3); } g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 6; g.strokeRect(24, 24, w - 48, h - 48); g.beginPath(); g.moveTo(24, h / 2); g.lineTo(w - 24, h / 2); g.stroke(); g.beginPath(); g.arc(w / 2, h / 2, 90, 0, Math.PI * 2); g.stroke(); });
     const court = new T.Mesh(new T.PlaneGeometry(PX2 - PX1, PZ2 - PZ1), sm(0xffffff, { map:courtTex, roughness:0.8 })); court.rotation.x = -Math.PI / 2; court.position.set((PX1 + PX2) / 2, 0.012, (PZ1 + PZ2) / 2); court.receiveShadow = true; scene.add(court);
     function rail(x1, z1, x2, z2) {
       const len = Math.hypot(x2 - x1, z2 - z1), cx = (x1 + x2) / 2, cz = (z1 + z2) / 2, ang = Math.atan2(x2 - x1, z2 - z1);
@@ -8662,8 +9057,18 @@ const Game3D = (() => {
       const n = Math.max(2, Math.round(len / (LOW ? 5 : 2))); for (let i = 0; i <= n; i++) scene.add(mesh(box(0.07, 1.05, 0.07), blackM, x1 + (x2 - x1) * i / n, 0.52, z1 + (z2 - z1) * i / n));
       walls.push({ x1:Math.min(x1, x2) - 0.15, x2:Math.max(x1, x2) + 0.15, z1:Math.min(z1, z2) - 0.15, z2:Math.max(z1, z2) + 0.15, h:1.1 });
     }
-    rail(PX2, PZ1, PX2, -9.3); rail(PX2, -4.7, PX2, PZ2); rail(PX1, PZ2, PX2, PZ2); rail(PX1, PZ1, PX2, PZ1);
-    label('PRACTICE YARD\nWalk up to a player · press E', PX2 + 0.05, 2.6, -7, 5, 1.5, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI / 2, '#4ade80');
+    wall(-18, -32, -18, -9.3); wall(-18, -4.7, -18, 14); addBox(0.4, H - 3.2, 4.6, wallM, -18, 3.2 + (H - 3.2) / 2, -7, false);
+    wall(-42, 14, -30.5, 14); wall(-26.5, 14, -18, 14); addBox(4, H - 3.2, 0.4, wallM, -28.5, 3.2 + (H - 3.2) / 2, 14, false);
+    label('PRACTICE YARD', -28.5, 4.6, 14.25, 5, 0.9, '#f5f5f4', 'rgba(8,9,12,.97)', 0, '#4ade80');
+    label('PRACTICE YARD\nWalk up to a player · press E', -17.7, 2.6, -11.5, 5, 1.5, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI / 2, '#4ade80');
+    rail(PX1 + 0.6, PZ1, PX2 - 0.6, PZ1);
+    // bleachers, scoreboard, benches and cones
+    for (let r = 0; r < 3; r++) { const hh = 0.5 + (2 - r) * 0.45, x = -41.5 + r * 0.95; addBox(0.95, hh, 16, r % 2 ? sm(0x6d28d9) : sm(0x334155), x, hh / 2, -7, true); addBox(0.97, 0.06, 16.02, whiteM, x, hh, -7, false); }
+    solid(-42, -39.1, -15, 1, 1.4);
+    const yardBoard = label('🎯 PRACTICE\nYour score: 0 / 0', -30, 4.2, -31.74, 8, 2.2, '#f5f5f4', 'rgba(5,18,10,.98)', 0, '#4ade80');
+    addBox(8.4, 2.6, 0.12, blackM, -30, 4.2, -31.85, false);
+    for (const [x, z] of [[-20, -26], [-20, -18], [-20, 10], [-38, 10], [-38, -26]]) { scene.add(mesh(new T.ConeGeometry(0.28, 0.7, 14), sm(0xf97316), x, 0.35, z)); scene.add(mesh(box(0.7, 0.05, 0.7), sm(0xf97316), x, 0.03, z)); }
+    for (const z of [-24, 8]) { addBox(3, 0.12, 0.7, lightWood, -19.4, 0.5, z); addBox(0.12, 0.5, 0.6, blackM, -20.7, 0.25, z, false); addBox(0.12, 0.5, 0.6, blackM, -18.1, 0.25, z, false); solid(-20.9, -17.9, z - 0.4, z + 0.4, 0.6); }
 
     /* ── lights ── */
     for (const [x, z, c, i, d] of [[0, 22, 0xffe7c2, 0.9, 30], [0, -2, 0xf4f1ff, 1.0, 32], [-29, -7, 0xe6fff0, 0.85, 30]]) { const p = new T.PointLight(c, i, d, 2); p.position.set(x, H - 0.4, z); scene.add(p); }
@@ -8696,9 +9101,7 @@ const Game3D = (() => {
       return { name, title, h, x, z, face, baseFace:face, t:Math.random() * 6 };
     }
     const ava = npc('Ava', { skin:0xc68642, hair:0x1c1917, hairStyle:'long' }, 'trainer', -12.9, 22, Math.PI / 2, 'Reception');
-    const rex = npc('Coach Rex', { skin:0xe8b48a, hair:0x3b2417, hairStyle:'short' }, 'trainer', 0, -8.4, 0, 'Instructor');
-    rex.h.g.position.y = 0.5;
-    const staffNPC = [ava, rex];
+    const staffNPC = [ava];
 
     // practice bots
     const markTex = (t, col) => canvasTex(64, 64, (g) => { g.fillStyle = col; g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fill(); g.fillStyle = '#0b0c0f'; g.font = '900 40px Inter, system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 32, 35); });
@@ -8741,7 +9144,8 @@ const Game3D = (() => {
     function areaName() {
       if (pl.x > RX) { const r = Object.entries(roomBits).find(([, b]) => Math.abs(pl.z - b.zc) < 7); return r ? (roomBits[r[0]].last ? roomBits[r[0]].last.split('\n')[0].replace(/^\S+ /, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : `Interview Room ${r[0]}`) : 'Interview rooms'; }
       if (pl.x < PX2 && pl.z > PZ1 && pl.z < PZ2) return 'Practice Yard';
-      if (pl.z < 10 && Math.abs(pl.x) < 14) return 'Briefing Hall';
+      if (pl.z < -11.5 && pl.x > -18 && pl.x < 13.6) return 'Classroom';
+      if (pl.z < 9.5 && Math.abs(pl.x) < 13.6) return 'Briefing Hall';
       return 'Lobby';
     }
 
@@ -8825,6 +9229,7 @@ const Game3D = (() => {
       const b = picking; if (!b) return; closeDlg();
       practice.total++; const ok = choice === b.kase.right; if (ok) practice.right++;
       toast(`${ok ? '✅ Correct.' : '❌ Not quite.'} ${b.kase.why}`, 5200);
+      yardBoard.set(`🎯 PRACTICE\nYour score: ${practice.right} / ${practice.total}`);
       const sc = el('tcScore'); sc.textContent = `🎯 Practice ${practice.right} / ${practice.total}`; sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
       if (S.session && !S.session.isHost && S.session.section === 'practice') act('trainingPractice', practice);
       b.done = true; b.mark.material = markDone; setTimeout(() => newCase(b), 5000);
@@ -8838,42 +9243,18 @@ const Game3D = (() => {
       if (t && !mine.length) btns.push({ t:`Request ${TC_TYPES[t]}`, f:() => chatCmd('/training request ' + t) });
       if (mine.length && mine[0].status === 'open') btns.push({ t:'Cancel my request', ghost:true, f:() => chatCmd('/training cancel ' + mine[0].id) });
       if (S.session) btns.push({ t:'Open training panel', f:() => openTrPanel(S.session.isHost && S.session.status === 'grading') });
+      btns.push({ t:'📘 Guide, plans & roles', f:() => tcsToggle(true) });
       btns.push({ t:'Close', ghost:true });
-      showDlg('👋 Ava · Reception', `Welcome to the GameVault™ Training Center, <b>${esc(S.user || 'guest')}</b>!<br>The <b>Briefing Hall</b> is straight ahead, the <b>Practice Yard</b> is on the left and the <b>Interview Rooms</b> are on the right.${status}`, btns);
-    }
-    function talkRex() {
-      const s = S.session, btns = [];
-      let body = 'Training has five sections: <b>Introduction</b>, <b>Rules quiz</b>, <b>Practice yard</b>, <b>Situations</b> and the <b>Interview</b>. Your host grades everything at the end.';
-      if (s) { body = `<b>${esc(s.label)} session #${s.id}</b> is live, hosted by <b>${esc(s.host)}</b>.<br>Now: <b>${s.section ? esc(s.sections[s.section].label) : 'between sections'}</b>${s.done.length ? ` · done: ${s.done.map(k => s.sections[k].icon).join(' ')}` : ''}`; btns.push({ t:s.isHost ? '🎛️ Host controls' : '📋 My training panel', f:() => openTrPanel(false) }); if (s.canGrade) btns.push({ t:'🎓 Grade results', f:() => tpGradeOpen() }); }
-      else if ((S.sessions || []).length && isStaff()) { const x = S.sessions[0]; body += `<br><br><b>${esc((TR_INFO[x.type] || {}).label || 'Training')} #${x.id}</b> is live with <b>${esc(x.host)}</b>. Want to join as a trainee or help out as Co-host, Ranker, Interviewer, Grader, Mentor…?`; btns.push({ t:'🎭 Join / pick a role', f:() => { closeDlg(); openRolePicker(x.id); } }); }
-      else if (lvlOf(myRank()) >= 1.5) btns.push({ t:'🎓 Host ALL training', f:() => chatCmd('/training host all') }, { t:'🎙️ Host a Trial', f:() => chatCmd('/training host trial') }, { t:'🚓 Host a Ride Along', f:() => chatCmd('/training host ridealong') });
-      if (isStaff() || lvlOf(myRank()) >= 0.3) btns.push({ t:'📘 Trainer guides', f:() => readGuide() });
-      btns.push({ t:'Close', ghost:true });
-      showDlg('🎤 Coach Rex · Instructor', body, btns);
+      showDlg('👋 Ava · Reception', `Welcome to the GameVault™ Training Center, <b>${esc(S.user || 'guest')}</b>!<br>The <b>Briefing Hall</b> is straight ahead with the <b>Classroom</b> behind it, the <b>Practice Yard</b> is on the left and the <b>Trial, Ride Along and Admin rooms</b> are on the right.${status}`, btns);
     }
     function readBoard() {
       const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted');
       showDlg('📋 Training board', list.length ? list.map(r => `<div class="tc-row">#${r.id} ${TC_TYPES[r.type]} · <b>${esc(r.user)}</b> · ${r.status === 'accepted' ? `with ${esc(r.trainer)}, Room ${r.room}` : 'waiting'}</div>`).join('') : 'Nobody is waiting for training right now.', [isStaff() ? { t:'Open Training in the mod panel', f:() => { Game3D.quit(); openMod('training'); } } : null, { t:'Close', ghost:true }].filter(Boolean));
     }
-    function readGuide(page = 'start') {
-      const R0 = S.sessRoles || {}, sec = (S.session && S.session.section) || 'intro';
-      const pages = {
-        start:['📘 Trainer guide', `How a session works:<ol class="tc-ol"><li>Host from the mod panel → 🎓 Training, from Coach Rex, or type <b>/training host all</b>.</li><li>Trainees join with <b>/training join</b>. Staff can join with a helper role.</li><li>Run the sections in order: 👋 Intro → 📝 Rules quiz → 🎯 Practice yard → 🧭 Situations → 🎤 Interview.</li><li>Grade everyone. <b>Pass</b> gives the new rank on the site and on Discord.</li></ol>Your session panel (📋 button, or Tab) has <b>Run</b>, <b>People</b>, <b>Guide</b> and <b>Notes</b> tabs, plus one-tap chat presets.`],
-        sections:['📘 Section guides', ['intro', 'quiz', 'practice', 'situations', 'interview', 'results'].map(k => { const g = TP_GUIDE[k]; return `<div class="tc-row"><b>${{ intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview', results:'🎓 Results' }[k]}</b>${k === sec && S.session ? ' <em>(now)</em>' : ''}<br><small>${esc(g.goal)} ${g.steps.map(esc).join(' ')}</small></div>`; }).join('')],
-        interview:['🎤 Interview questions', TP_GUIDE.interview.questions.map(q => `<div class="tc-row">• ${esc(q)}</div>`).join('') + '<small>Ask 3 to 5. Look for calm, fair and honest answers.</small>'],
-        roles:['🎭 Session roles', Object.values(R0).map(r => `<div class="tc-row">${r.icon} <b>${esc(r.label)}</b> · <small>${esc(r.does)}</small></div>`).join('') + '<small>Join with a role from Coach Rex or type <b>/training join &lt;role&gt;</b>.</small>'],
-        controls:['🎛️ Host controls', ['<b>/training lock</b> · <b>/training unlock</b>: stop or allow new trainees', '<b>/training roles close</b> · <b>open</b>: stop or allow staff picking roles', '<b>/training kick &lt;name&gt;</b>: remove someone', '<b>/training announce &lt;msg&gt;</b>: banner for everyone (host + co-host)', '<b>/startsection</b> · <b>/endsection</b> · <b>/graderesults</b> · <b>/cancel training</b>', 'Only the host or the 🎖️ Ranker can grade.'].map(x => `<div class="tc-row">${x}</div>`).join('')],
-        presets:['💬 Chat presets', `${S.session && (S.session.isHost || S.session.myRole) ? '<small>Tap one to send it to chat.</small>' : '<small>You can send these when you host.</small>'}` + [...(TP_PRESETS[sec] || []), ...TP_PRESETS.any].map(q => S.session && (S.session.isHost || S.session.myRole) ? `<button class="tp-chip tc-chip" onclick="tpPreset(${esc(JSON.stringify(q))})">${esc(q)}</button>` : `<div class="tc-row">“${esc(q)}”</div>`).join('')],
-      };
-      const [title, body] = pages[page] || pages.start;
-      const tab = (k, t) => ({ t:(k === page ? '• ' : '') + t, ghost:k !== page, f:() => readGuide(k) });
-      showDlg(title, `<div class="tc-guide">${body}</div>`, [tab('start', 'How it works'), tab('sections', 'Sections'), tab('interview', 'Questions'), tab('roles', 'Roles'), tab('controls', 'Controls'), tab('presets', 'Presets'), { t:'Close', ghost:true }]);
-    }
     const spots = [
-      { x:11.4, z:-5.2, r:2.9, label:'Read the trainer guides', f:readGuide },
-      { x:-11.4, z:-5.2, r:2.9, label:'Read the trainer guides', f:readGuide },
+      { x:11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
+      { x:-11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
       { x:-12.9, z:22, r:4, label:'Talk to Ava', f:talkAva },
-      { x:0, z:-6.3, r:2.6, label:'Talk to Coach Rex', f:talkRex },
       { x:0, z:-5.8, r:4.8, label:'Read the training board', f:readBoard, low:true },
     ];
     function nearBot() { let best = null, bd = 2.6; for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < bd) { bd = d; best = b; } } return best; }
@@ -8939,6 +9320,7 @@ const Game3D = (() => {
       tap('tcJump', () => { if (pl.ground) { pl.vy = 5.4; pl.ground = false; } });
       tap('tcRun', () => { runT.on = !runT.on; el('tcRun').classList.toggle('on', runT.on); });
       tap('tcTalk', () => openChatBox());
+      tap('tcGuideBtn', () => tcsToggle());
       tap('tcPanelBtn', () => { if (S.session) { TP.open ? closeTrPanel() : openTrPanel(false); } else talkAva(); });
       // two-finger pinch zooms the camera
       let pinch = null;
@@ -8962,6 +9344,7 @@ const Game3D = (() => {
       if (picking || dialog) return true;
       if (e.code === 'Enter') { e.preventDefault(); openChatBox(); return true; }
       if (e.code === 'KeyE' || e.code === 'KeyF') { interact(); return true; }
+      if (e.code === 'KeyG') { tcsToggle(); return true; }
       if (e.code === 'Tab') { e.preventDefault(); if (S.session) { TP.open ? closeTrPanel() : openTrPanel(false); } else toast('You\'re not in a training session. Talk to Ava at reception.'); return true; }
       if (e.code === 'Space') { e.preventDefault(); if (pl.ground) { pl.vy = 5.4; pl.ground = false; } return true; }
       return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code);
@@ -9047,7 +9430,7 @@ const Game3D = (() => {
       if (el('tcHint').textContent !== hint) el('tcHint').textContent = hint;
       const an = areaName() + ` · ${{ host:'Host', trainer:'Trainer', trainee:'Trainee' }[heroLook.role] || 'Owner'}`;
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
-      boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); refreshLooks(); }
+      boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); refreshLooks(); renderTcSide(); }
       posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
       tagT += dt; if (tagT > (LOW ? 0.066 : 0.033)) { tagT = 0; drawTags(); }
       // adaptive resolution: if the device can't keep up, render fewer pixels
@@ -9060,7 +9443,7 @@ const Game3D = (() => {
     }
     gcMount(root, { onOpen:() => { for (const k in keys) keys[k] = false; } });
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
-      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava, rex }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
+      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, npc:{ ava }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     G.teleport = (x, y, z) => { pl.x = x + 1.2; pl.z = z; pl.vy = 0; };
     G.applyGfx = () => { const n = gfxResolved(); Object.assign(GR, { adaptive:n.adaptive, pr:n.pr }); maxPR = pixR = n.adaptive ? maxPR : n.pr; renderer.setPixelRatio(pixR); camera.fov = n.fov - 2; camera.updateProjectionMatrix(); onResize(); };
     setWhere('🎓 Training Center');
@@ -9295,6 +9678,101 @@ function guideHTML(sec) {
 function presetsHTML(sec) {
   const list = [...(TP_PRESETS[sec] || []), ...TP_PRESETS.any];
   return `<div class="tp-lab">💬 Chat presets <small style="text-transform:none;letter-spacing:0;color:#94a3b8">tap to send</small></div><div class="tp-chips">${list.map(q => `<button class="tp-chip" onclick="tpPreset(${esc(JSON.stringify(q))})">${esc(q.length > 70 ? q.slice(0, 68) + '…' : q)}</button>`).join('')}</div>`;
+}
+/* ── Training Center side panel: plans for each training type, the guide, host controls and role picking ── */
+const TC_PLANS = {
+  trial:{ title:'🎓 Trial', sub:'Helper → Trial Moderator', time:'about 30 min', room:'Room A · Trial Room', who:'Host, plus an optional Co-host and Interviewer', map:{ intro:0, quiz:1, practice:2, situations:3, interview:4 },
+    steps:[['👋', 'Welcome', '3 min', 'Introduce yourself and any co-hosts. Explain what a Trial Moderator does: watch chat, warn and mute, and ask a senior before banning.'],
+      ['📝', 'Rules quiz', '5 min', 'Start the quiz. 6 of 8 or better is a pass. No looking up answers.'],
+      ['🎯', 'Practice yard', '8 min', 'Everyone does 5+ cases. Watch for over-punishing. 70% or more is good.'],
+      ['🧭', 'Situations', '5 min', 'Open Situations, then go over any wrong answers together.'],
+      ['🎤', 'Interview', '5–10 min each', 'In the Trial Room (A). Ask the three questions below.'],
+      ['🏁', 'Results', '5 min', 'Grade fairly. Always write kind feedback for "Not yet".']],
+    pass:['Rules quiz 75%+', 'Practice yard 70%+', 'Calm, honest interview', 'Knows to ask a senior before banning'],
+    ask:['Why do you want to be a Trial Moderator?', 'Someone sends the same message five times. What do you do?', 'A friend asks you to unmute them early. What do you say?'] },
+  ridealong:{ title:'🚓 Ride Along', sub:'Trial Moderator → Moderator', time:'about 40 min', room:'Room B · Ride Along Room', who:'Host (Moderator+) with one trainee, or a small group', map:{ intro:0, practice:3, situations:3, interview:4 },
+    steps:[['🧭', 'Briefing', '5 min', 'Meet in the Ride Along Room (B). Go over the tools: warn, mute, kick, reports and the log.'],
+      ['👀', 'Shadow', '10 min', 'The trainee watches live chat with you. Say out loud why you would or wouldn\'t act.'],
+      ['🚓', 'Take the wheel', '10 min', 'The trainee handles real calls. They tell you before acting; you approve or correct.'],
+      ['🎯', 'Hard cases', '5 min', 'Practice yard, aiming for the HARD players: scams, fake staff, threats.'],
+      ['🎤', 'Debrief', '5 min', 'Talk through what went well and what to improve, using the questions below.'],
+      ['🏁', 'Results', '5 min', 'Pass if they made good calls and logged them. Write feedback either way.']],
+    pass:['Handles 3+ live calls correctly', 'Logs every action with a reason', 'Stays calm with upset players', 'Asks when unsure'],
+    ask:['Tell me about a call you weren\'t sure about. What did you do?', 'When would you ban instead of mute?', 'How do you calm down a player who is arguing with you?'] },
+  admin:{ title:'🛡️ Admin Training', sub:'Head Moderator → Administrator', time:'about 45 min', room:'Room C · Boardroom', who:'Host (Administrator+) and a second admin on the panel', map:{ intro:0, quiz:1, situations:4, interview:5 },
+    steps:[['👋', 'Leadership intro', '5 min', 'In the Boardroom (C). What an Admin does: leads staff, reviews punishments, handles appeals and reports.'],
+      ['📝', 'Policy quiz', '5 min', 'The rules quiz, hard mode: expect 7 of 8.'],
+      ['🗂️', 'Case review', '10 min', 'Review a staff member\'s recent punishments together. Which were fair? Which were too harsh?'],
+      ['⚖️', 'Mock appeal', '10 min', 'You play a banned player who appeals. The trainee runs the appeal fairly and explains the decision.'],
+      ['🧭', 'Staff situations', '5 min', 'Situations about staff abuse, favouritism and leaks. Discuss every answer.'],
+      ['🎤', 'Panel interview', '10 min', 'Two admins ask the leadership questions below, then grade together.']],
+    pass:['Fair, consistent judgement', 'Explains decisions clearly', 'Runs the appeal without bias', 'Supports and follows up with staff'],
+    ask:['A moderator you like is abusing their powers. What do you do?', 'How do you decide whether to accept an appeal?', 'How would you help a new moderator who keeps making mistakes?'] },
+  all:{ title:'🏫 Training day', sub:'Trial, Ride Along and Admin at once', time:'about 60 min', room:'Briefing Hall, Classroom and Rooms A · B · C', who:'Host, one Co-host per room and a Ranker', map:{ intro:0, quiz:1, situations:1, practice:2, interview:4 },
+    steps:[['👋', 'Opening', '5 min', 'Everyone in the Briefing Hall. Welcome everyone, explain the day and introduce the co-hosts.'],
+      ['📝', 'Classroom', '10 min', 'All trainees take the rules quiz and situations in the Classroom at the back.'],
+      ['🎯', 'Practice yard', '10 min', 'Everyone does 5+ cases. Ride Along and Admin trainees aim for the hard players.'],
+      ['🚪', 'Group rooms', '20 min', 'Trial → Room A, Ride Along → Room B, Admin → Room C. Each co-host follows that group\'s own plan.'],
+      ['🎤', 'Interviews', '10 min', 'Interviewers take trainees one at a time in their group\'s room.'],
+      ['🏁', 'Results', '5 min', 'The Ranker grades everyone. Announce who passed in the Briefing Hall.']],
+    pass:['Use each group\'s own plan (tap Trial, Ride Along or Admin above)'], ask:['Use the questions from each group\'s plan'] },
+};
+const TCS = { open:!(typeof matchMedia === 'function' && matchMedia('(max-width:760px)').matches), tab:'plan', plan:null, last:'' };
+function tcsToggle(on) { TCS.open = on === undefined ? !TCS.open : !!on; TCS.last = ''; renderTcSide(); }
+function tcsTab(t) { TCS.tab = t; TCS.last = ''; renderTcSide(); }
+async function tcsCmd(t) { const r = await act('chat', { text:t }); if (r.err) toast('⚠️', r.err, 'warn'); else if (r.reply) toast(r.replyKind === 'bad' ? '⚠️' : '✅', r.reply.split('\n')[0], r.replyKind === 'bad' ? 'warn' : undefined); if (r.client) handleClient(r.client); TCS.last = ''; setTimeout(renderTcSide, 300); }
+async function tcsDo(f) { await f; TCS.last = ''; renderTcSide(); }
+function renderTcSide(force) {
+  const box = $('tcSide'); if (!box) return;
+  box.classList.toggle('open', TCS.open); const btn = $('tcGuideTop'); if (btn) btn.classList.toggle('on', TCS.open);
+  if (!TCS.open) return;
+  if (!force && box.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;   // don't redraw while typing
+  const s = S.session, lvl = myLvl(), live = S.sessions || [], myT = { helper:'trial', trialmod:'ridealong', headmod:'admin' }[S.me && S.me.rank];
+  const pk = TCS.plan || (s && TC_PLANS[s.type] ? s.type : live[0] && TC_PLANS[live[0].type] ? live[0].type : myT || 'trial'), P = TC_PLANS[pk];
+  const SEC = { intro:'👋 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview', results:'🎓 Results' };
+  const canSend = s && (s.isHost || s.myRole);
+  let inner = '';
+  if (TCS.tab === 'plan') {
+    const cur = s && s.type === pk && s.section && P.map[s.section] !== undefined ? P.map[s.section] : -1;
+    inner = `<div class="tcs-types">${Object.entries(TC_PLANS).map(([k, p]) => `<button class="${k === pk ? 'on' : ''}" onclick="TCS.plan='${k}';tcsTab('plan')">${p.title}</button>`).join('')}</div>
+      <div class="tcs-card"><b>${P.title}</b><small>${esc(P.sub)}</small><div class="tcs-meta"><span>⏱️ ${P.time}</span><span>📍 ${esc(P.room)}</span></div><div class="tcs-meta"><span>👥 ${esc(P.who)}</span></div></div>
+      <div class="tp-lab">The plan</div><div class="tcs-steps">${P.steps.map(([ic, t, tm, d], i) => `<div class="tcs-step ${i === cur ? 'on' : i < cur ? 'done' : ''}"><span class="tcs-n">${i < cur ? '✓' : i + 1}</span><div><b>${ic} ${esc(t)}</b> <em>${tm}</em><p>${esc(d)}</p></div></div>`).join('')}</div>
+      <div class="tp-lab">To pass</div><ul class="tcs-ul">${P.pass.map(x => `<li>✅ ${esc(x)}</li>`).join('')}</ul>
+      <div class="tp-lab">Interview questions</div><ul class="tcs-ul">${P.ask.map(x => `<li>💬 ${esc(x)}</li>`).join('')}</ul>`;
+  } else if (TCS.tab === 'guide') {
+    const sec = (s && s.section) || 'intro';
+    inner = `<div class="tp-lab">How a session works</div><ol class="tcs-ol"><li>Host from the <b>🎛️ Host</b> tab here, the mod panel, or <b>/training host all</b>.</li><li>Trainees join with <b>/training join</b>. Staff pick a helper role in the <b>🎭 Roles</b> tab.</li><li>Run the sections in order: 👋 Intro → 📝 Quiz → 🎯 Practice → 🧭 Situations → 🎤 Interview.</li><li>Grade everyone. <b>Pass</b> gives the new rank on the site and on Discord.</li></ol>
+      <div class="tp-lab">Where things are</div><ul class="tcs-ul"><li>🏛️ <b>Briefing Hall</b>, straight ahead: openings, announcements, the live board</li><li>📝 <b>Classroom</b>, behind the hall: quiz and situations</li><li>🎯 <b>Practice Yard</b>, on the left: practice players</li><li>🚪 <b>Rooms A · B · C</b>, on the right: Trial, Ride Along and Admin</li></ul>
+      <div class="tp-lab">Section guides</div>${Object.keys(SEC).map(k => { const g = TP_GUIDE[k]; return g ? `<details class="tp-guide" ${k === sec ? 'open' : ''}><summary>${SEC[k]}${s && k === s.section ? ' · now' : ''}</summary><div><b>Goal:</b> ${esc(g.goal)}<ol>${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div></details>` : ''; }).join('')}
+      <div class="tp-lab">💬 Chat presets ${canSend ? '<small style="text-transform:none;letter-spacing:0;color:#94a3b8">tap to send</small>' : ''}</div><div class="tp-chips">${[...(TP_PRESETS[sec] || []), ...TP_PRESETS.any].map(q => canSend ? `<button class="tp-chip" onclick="tpPreset(${esc(JSON.stringify(q))})">${esc(q)}</button>` : `<span class="tp-chip" style="cursor:default">${esc(q)}</span>`).join('')}</div>`;
+  } else if (TCS.tab === 'host') {
+    if (s && (s.isHost || s.myRole)) {
+      const R0 = (s.sroles || {})[s.myRole], can = s.isHost ? ['sections', 'announce', 'grade', 'ctl'] : (ROLE_CAN[s.myRole] || []);
+      const secOK = k => can.includes('sections') || (k === 'interview' && can.includes('interview')) || (k === 'practice' && can.includes('practiceSec'));
+      inner = `<div class="tp-info">${s.emoji} <b>${esc(s.label)} #${s.id}</b> · ${s.isHost ? 'you\'re hosting' : R0 ? `you're the ${R0.icon} ${esc(R0.label)}` : ''} · ${s.trainees.length} trainee${s.trainees.length === 1 ? '' : 's'}${s.joinOpen ? '' : ' · 🔒 closed'}</div>
+        <div class="tp-lab">Sections</div><div class="tp-secs">${Object.keys(s.sections).map(k => { const L = s.sections[k], on = s.section === k, done = s.done.includes(k);
+          return `<div class="tp-sec ${on ? 'on' : ''} ${done ? 'done' : ''}"><span class="tp-si">${L.icon}</span><span>${esc(L.label)}</span>${done && !on ? '<em>✔ done</em>' : ''}${secOK(k) ? (on ? `<button class="tp-btn red" onclick="tcsDo(tpSec('${k}', false))">End</button>` : `<button class="tp-btn ${done ? 'ghost' : ''}" onclick="tcsDo(tpSec('${k}', true))">${done ? 'Again' : 'Start'}</button>`) : ''}</div>`; }).join('')}</div>
+        ${can.includes('ctl') ? `<div class="tp-lab">Host controls</div><div class="tp-ctl"><button class="tp-tog2 ${s.joinOpen ? 'on' : ''}" onclick="tcsDo(tpCtl('join',{on:${!s.joinOpen}}))">${s.joinOpen ? '🔓 Joining open' : '🔒 Joining closed'}</button><button class="tp-tog2 ${s.rolesOpen ? 'on' : ''}" onclick="tcsDo(tpCtl('roles',{on:${!s.rolesOpen}}))">${s.rolesOpen ? '🎭 Roles open' : '🎭 Roles closed'}</button></div>` : ''}
+        ${can.includes('announce') ? `<div class="tp-lab">📣 Announce</div><form class="tp-annf" onsubmit="event.preventDefault();const i=$('tcsAnn');if(i.value.trim()){tcsDo(tpCtl('announce',{text:i.value}));i.value=''}"><input id="tcsAnn" maxlength="200" placeholder="e.g. Everyone to the Classroom please"><button class="tp-btn">Send</button></form>` : ''}
+        <div class="tp-lab">People</div><div class="tp-person">👑 <b>${esc(s.host)}</b><small>Host</small></div>${s.roles.map(r => { const d = (s.sroles || {})[r.role] || {}; return `<div class="tp-person">${d.icon || '•'} <b>${esc(r.name)}</b><small>${esc(d.label || r.role)}</small>${s.isHost ? `<button class="tp-x sm" title="Remove" onclick="tcsDo(tpCtl('kick',{name:${esc(JSON.stringify(r.name))}}))">✕</button>` : ''}</div>`; }).join('')}
+        ${s.trainees.map(t => `<div class="tp-person">🎓 <b>${esc(t.name)}</b><small>${t.result ? (t.result === 'pass' ? '🎉 passed' : '📝 not yet') : `quiz ${t.quiz ?? '–'}% · yard ${t.practice ?? '–'}%`}</small>${s.isHost ? `<button class="tp-x sm" title="Remove" onclick="tcsDo(tpCtl('kick',{name:${esc(JSON.stringify(t.name))}}))">✕</button>` : ''}</div>`).join('') || '<div class="tp-empty">No trainees yet. They type <b>/training join</b>.</div>'}
+        <div class="tp-row">${can.includes('grade') || s.canGrade ? '<button class="tp-btn big" onclick="tpGradeOpen()">🎓 Grade</button>' : ''}<button class="tp-btn ghost" onclick="openTrPanel(false)">📋 Full panel</button><button class="tp-btn red" onclick="tcsDo(tpCancel())">${s.isHost ? '🚫 Cancel' : 'Leave'}</button></div>`;
+    } else if (s) inner = `<div class="tp-info">🎓 You're a trainee in <b>${esc(s.label)} #${s.id}</b> with ${esc(s.host)}. Host controls are for the host and staff roles.</div><div class="tp-row"><button class="tp-btn big" onclick="openTrPanel(false)">📋 My training panel</button></div>`;
+    else {
+      const host = (t, ic, lab, need) => `<button class="tcs-host ${lvl >= need ? '' : 'off'}" ${lvl >= need ? `onclick="tcsCmd('/training host ${t}')"` : 'disabled'}><span>${ic}</span><div><b>Host ${lab}</b><small>${lvl >= need ? `${TC_PLANS[t].time} · ${esc(TC_PLANS[t].room)}` : `Needs ${(RANK_ORDER.map(q => RANKS[q]).find(q => q.lvl >= need) || {}).label}+`}</small></div></button>`;
+      inner = `<div class="tp-lab">Start a session</div>${host('all', '🏫', 'a full training day', 1.5)}${host('trial', '🎓', 'a Trial', 1.5)}${host('ridealong', '🚓', 'a Ride Along', 1.5)}${host('admin', '🛡️', 'Admin Training', 3)}
+        <small style="color:#94a3b8">You'll get the white host uniform and the session controls appear right here.</small>
+        ${live.length ? `<div class="tp-lab">Live now</div>${live.map(x => `<div class="tp-person">${(TR_INFO[x.type] || {}).emoji || '🎓'} <b>${esc((TR_INFO[x.type] || {}).label || x.type)} #${x.id}</b><small>host ${esc(x.host)}</small></div>`).join('')}<button class="tp-btn" onclick="tcsTab('roles')">🎭 Join with a role</button>` : ''}`;
+    }
+  } else {
+    if (s) { const R0 = (s.sroles || {})[s.myRole]; inner = `<div class="tp-info">You're in <b>${esc(s.label)} #${s.id}</b> as ${s.isHost ? '👑 <b>Host</b>' : R0 ? `${R0.icon} <b>${esc(R0.label)}</b>` : '🎓 <b>Trainee</b>'}.</div><div class="tp-row"><button class="tp-btn red big" onclick="tcsDo(tpCancel())">${s.isHost ? '🚫 Cancel session' : 'Leave session'}</button></div>`; }
+    else if (live.length) inner = live.map(x => rolePickerHTML(x).replace(/<div class="tp-row"><button class="tp-btn ghost big" onclick="TPX\.pick=null[^]*?<\/div>\s*$/, '')).join('');
+    else inner = `<div class="tp-empty">No live training right now. When someone hosts, pick your role here: Trainee, Co-host, Ranker, Interviewer, Grader, Mentor and more.</div>${myT ? `<button class="tp-btn big" onclick="tcsCmd('/training request ${myT}')">🙋 Request ${TC_PLANS[myT].title}</button>` : ''}`;
+  }
+  const html = `<div class="tp-h"><div class="tp-ic">📘</div><div><b>Training guide</b><small>${s ? `${s.emoji} ${esc(s.label)} #${s.id} · ${s.section ? esc(s.sections[s.section].label) : 'between sections'}` : live.length ? `${live.length} live session${live.length > 1 ? 's' : ''}` : 'No session running'}</small></div><button class="tp-x" title="Hide (G)" onclick="tcsToggle(false)">✕</button></div>
+    <div class="tp-b"><div class="tp-tabs">${[['plan', '📋 Plans'], ['guide', '📘 Guide'], ['host', '🎛️ Host'], ['roles', '🎭 Roles']].map(([k, l]) => `<button class="${TCS.tab === k ? 'on' : ''}" onclick="tcsTab('${k}')">${l}</button>`).join('')}</div>${inner}</div>`;
+  if (html === TCS.last) return; TCS.last = html;
+  const sc = box.querySelector('.tp-b') ? box.querySelector('.tp-b').scrollTop : 0; box.innerHTML = html; const nb = box.querySelector('.tp-b'); if (nb) nb.scrollTop = sc;
 }
 function renderTrPanel() {
   let box = $('trPanel'), pill = $('trPill');
