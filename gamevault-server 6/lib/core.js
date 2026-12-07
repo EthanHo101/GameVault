@@ -574,7 +574,7 @@
     }
     TR_ALIAS.admin = 'admin';   // "admin" stays Admin Training
     const trElig = (t, acct) => { if (!acct) return false; if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
-    const trNeedText = t => t.mgmt ? (t.prev ? `${MT_LABEL[t.prev]}s` : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
+    const trNeedText = t => t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
     const trToLabel = t => t.mgmt ? t.toLabel : RANKS[t.to].label;
     const aToLabel = t => { const l = trToLabel(t); return (/^[AEIOU]/.test(l) ? 'an ' : 'a ') + l; };
     const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Management Wing`;
