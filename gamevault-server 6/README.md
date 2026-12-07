@@ -86,4 +86,4 @@ Passwords and the bot token are set in Render → Environment. Never put them in
 
 ---
 
-© 2026 GameVault™. GameVault™, the GameVault logo and the GameVault games are trademarks of GameVault. All rights reserved.
+© 2025–2026 GameVault™. GameVault™, the GameVault logo and the GameVault games are trademarks of GameVault. All rights reserved.
