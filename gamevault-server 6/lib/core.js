@@ -607,7 +607,7 @@
     function linkCode(db, discordId, discordTag) {
       const t = now(); db.linkCodes = Object.fromEntries(Object.entries(db.linkCodes || {}).filter(([, v]) => v.exp > t));
       let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.linkCodes[code]);
-      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000 };
+      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 30 * 60000 };
       const linked = Object.values(db.accounts).find(a => a.discordId === String(discordId));
       return { code, linkedTo:linked ? linked.name : null };
     }
@@ -930,8 +930,8 @@
       const t = now(); db.verifyCodes = Object.fromEntries(Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t));
       for (const [c, v] of Object.entries(db.verifyCodes)) if (v.discordId === String(discordId)) delete db.verifyCodes[c];
       let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.verifyCodes[code]);
-      db.verifyCodes[code] = { name:a.name, discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000, tries:0 };
-      notify(db, a.name, '🔐', `Discord verification code: ${code} · Someone (${String(discordTag || 'a Discord user').slice(0, 40)}) wants to link this account. Only type the code in Discord if it was you. It expires in 10 minutes.`);
+      db.verifyCodes[code] = { name:a.name, discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 30 * 60000, tries:0 };
+      notify(db, a.name, '🔐', `Discord verification code: ${code} · Someone (${String(discordTag || 'a Discord user').slice(0, 40)}) wants to link this account. Only type the code in Discord if it was you. It expires in 30 minutes.`);
       return OK('Code sent.', { name:a.name });
     }
     function verifyFinish(db, discordId, code) {
