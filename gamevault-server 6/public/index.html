@@ -1179,6 +1179,11 @@
   .tc-toast.on { opacity:1; }
   .tc-ann { position:absolute; left:50%; top:118px; transform:translate(-50%,-10px); max-width:min(640px,70vw); padding:12px 20px; border-radius:16px; text-align:center; font-weight:700; font-size:17px; line-height:1.35; color:#fff; background:linear-gradient(135deg,rgba(109,40,217,.96),rgba(37,99,235,.96)); box-shadow:0 14px 40px rgba(0,0,0,.35); opacity:0; pointer-events:none; transition:opacity .25s, transform .25s; }
   .tc-ann.on { opacity:1; transform:translate(-50%,0); }
+  .tcs-find { width:100%; box-sizing:border-box; margin:4px 0 8px; padding:8px 10px; border-radius:10px; border:1px solid rgba(167,139,250,.35); background:rgba(15,23,42,.7); color:#e2e8f0; font:inherit; }
+  .tcs-qa { padding:7px 0; border-bottom:1px solid rgba(148,163,184,.15); } .tcs-qa b { color:#f1f5f9; }
+  .tcs-ans { color:#94a3b8; font-size:12.5px; margin-top:2px; } .tcs-ans.ok { color:#4ade80; font-weight:700; }
+  .tcs-why { color:#c4b5fd; font-size:12px; margin-top:3px; } .tcs-say { color:#fde68a; font-style:italic; margin:2px 0; }
+  #tcSide code { background:rgba(167,139,250,.15); padding:1px 5px; border-radius:5px; font-size:12px; }
   .tc-ann small { display:block; font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#e9d5ff; margin-bottom:3px; }
   .tc-feed { position:absolute; right:16px; bottom:72px; width:min(320px,40vw); display:flex; flex-direction:column; gap:4px; opacity:0; transition:opacity .4s; pointer-events:none; }
   .tc-feed.on { opacity:1; }
@@ -2352,22 +2357,22 @@
     const SEC_ALIAS = { intro:'intro', introduction:'intro', quiz:'quiz', rules:'quiz', rulesquiz:'quiz', practice:'practice', practiceyard:'practice', yard:'practice', situations:'situations', situation:'situations', scenarios:'situations', interview:'interview' };
     // [question, [choices], index of the right answer]
     const TR_QUIZ = [
-      ['Someone posts the same message 6 times in a row. What do you do first?', ['Ban them', 'Mute them for a few minutes', 'Ignore it', 'Kick them'], 1],
-      ['A player asks for your password "to verify" you. What is it?', ['A normal staff check', 'A scam: never share it, report them', 'Fine if they are an Admin', 'A bug'], 1],
-      ['Who can give someone the Moderator rank?', ['Any staff member', 'Trial Moderators', 'Admins and above', 'Helpers'], 2],
-      ['A friend breaks the rules. You should…', ['Let it slide', 'Treat them like anyone else', 'Ban them harder', 'Ask them to leave quietly'], 1],
-      ['What should a warning include?', ['Nothing, just warn', 'A short, clear reason', 'A joke', 'Their password'], 1],
-      ['Someone is upset and arguing with you. Best move?', ['Argue back', 'Stay calm, explain the rule, involve a senior if needed', 'Mute them right away', 'Leave the server'], 1],
-      ['Where do you report a serious problem (threats, scams)?', ['Public chat', 'To a Head Moderator / Admin', 'Nowhere', 'On social media'], 1],
-      ['Before punishing someone you should…', ['Check what really happened', 'Punish fast, ask later', 'Ask the player to punish themselves', 'Flip a coin'], 0],
+      ['Someone posts the same message 6 times in a row. What do you do first?', ['Ban them', 'Mute them for a few minutes', 'Ignore it', 'Kick them'], 1, 'A short mute stops the spam without being harsher than needed. Ban only if they keep going after mutes.'],
+      ['A player asks for your password "to verify" you. What is it?', ['A normal staff check', 'A scam: never share it, report them', 'Fine if they are an Admin', 'A bug'], 1, "Real staff never ask for passwords. It's always a scam: don't share it and report them."],
+      ['Who can give someone the Moderator rank?', ['Any staff member', 'Trial Moderators', 'Admins and above', 'Helpers'], 2, "Ranks are given by Admins and above (Superadmins up to Admin). Lower staff can't promote."],
+      ['A friend breaks the rules. You should…', ['Let it slide', 'Treat them like anyone else', 'Ban them harder', 'Ask them to leave quietly'], 1, "Rules are the same for everyone. Favouring friends breaks players' trust in staff."],
+      ['What should a warning include?', ['Nothing, just warn', 'A short, clear reason', 'A joke', 'Their password'], 1, 'A clear reason tells the player what to stop doing and makes the log useful for other staff.'],
+      ['Someone is upset and arguing with you. Best move?', ['Argue back', 'Stay calm, explain the rule, involve a senior if needed', 'Mute them right away', 'Leave the server'], 1, 'Calm staff calm players down. Explain the rule, and pass it up if it keeps going.'],
+      ['Where do you report a serious problem (threats, scams)?', ['Public chat', 'To a Head Moderator / Admin', 'Nowhere', 'On social media'], 1, "Serious problems go to a Head Moderator or Admin, not public chat, so they're handled properly and privately."],
+      ['Before punishing someone you should…', ['Check what really happened', 'Punish fast, ask later', 'Ask the player to punish themselves', 'Flip a coin'], 0, 'Check the chat and the log first. Punishing the wrong person is worse than acting a minute later.'],
     ];
     const TR_SITUATIONS = [
-      ['Two players are insulting each other in chat. One says the other started it.', ['Warn both and ask them to stop', 'Ban the one who complained', 'Do nothing', 'Mute everyone in chat'], 0],
-      ['A new player keeps asking how to start a game. Others are getting annoyed.', ['Mute the new player', 'Help them politely and point them to /help', 'Kick them', 'Tell them to leave'], 1],
-      ['Someone says "I\'m staff, give me Admin" but has no staff role.', ['Give them Admin', 'Ignore it but stay alert', 'Tell them staff never ask for ranks, report it to a Head Moderator', 'Ban everyone'], 2],
-      ['A player posts a link to a "free coins" site.', ['Click it to check', 'Delete it, warn them, tell players not to click', 'Share it', 'Ignore it'], 1],
-      ['You made a mistake and muted the wrong person.', ['Hide it', 'Unmute them, apologise and note it', 'Blame another mod', 'Mute them longer'], 1],
-      ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2],
+      ['Two players are insulting each other in chat. One says the other started it.', ['Warn both and ask them to stop', 'Ban the one who complained', 'Do nothing', 'Mute everyone in chat'], 0, "Both broke the rule, so both get the same warning. Don't take sides without proof."],
+      ['A new player keeps asking how to start a game. Others are getting annoyed.', ['Mute the new player', 'Help them politely and point them to /help', 'Kick them', 'Tell them to leave'], 1, "Being new isn't against the rules. Helping them stops the annoyance and keeps a new player."],
+      ['Someone says "I\'m staff, give me Admin" but has no staff role.', ['Give them Admin', 'Ignore it but stay alert', 'Tell them staff never ask for ranks, report it to a Head Moderator', 'Ban everyone'], 2, "Staff never ask for ranks in chat. It's a social-engineering attempt: refuse and report it."],
+      ['A player posts a link to a "free coins" site.', ['Click it to check', 'Delete it, warn them, tell players not to click', 'Share it', 'Ignore it'], 1, 'Never click it. Remove the link, warn the poster and warn players so nobody gets scammed.'],
+      ['You made a mistake and muted the wrong person.', ['Hide it', 'Unmute them, apologise and note it', 'Blame another mod', 'Mute them longer'], 1, 'Owning a mistake keeps trust. Undo it, apologise and note it so others know what happened.'],
+      ['A player threatens to hurt someone.', ['Laugh it off', 'Warn them', 'Ban and report to a Head Moderator / Admin right away', 'Mute for 1 minute'], 2, 'Threats are the most serious rule break: ban and report right away so seniors can follow up.'],
     ];
     const sessList = db => db.sessions || (db.sessions = {});
     // session roles people can choose (on top of trainee). need: site level, or 'host' = must be able to host this training
@@ -2963,7 +2968,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        perkList:PERKS, me, myRank:w.rank, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
+        perkList:PERKS, me, myRank:w.rank, trBank:(w.lvl >= 1.5 || (w.acct && (s0 => !!(s0 && sRole(s0, w.acct.name)))(liveSessionOf(db, w.acct.name)))) ? { quiz:TR_QUIZ, situations:TR_SITUATIONS } : null, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
@@ -8319,7 +8324,7 @@ const Game3D = (() => {
   }
 
   return {
-    launch, quit, roamHelp:() => G && G.help && G.help(), tcPick:k => G && G.tc && G.tc.decide(k), tc:() => G && G.tc, tcHelp:() => G && G.tc && G.tc.help && G.tc.help(),
+    launch, quit, cases:TC_CASES, appeals:TC_APPEALS, roamHelp:() => G && G.help && G.help(), tcPick:k => G && G.tc && G.tc.decide(k), tc:() => G && G.tc, tcHelp:() => G && G.tc && G.tc.help && G.tc.help(),
     begin:c => G && G.api.begin(c), resume:() => G && G.api.resume(), respawn:() => G && G.api.respawn(),
     pause:() => G && G.api.pause(), view:() => G && G.api.view(), shop:(k, a) => G && G.api.shop(k, a), closeShop:() => G && G.api.toggleShop(false),
     act:(w, a) => G && G.api.act(w, a), inv:o => G && G.api.toggleInv(o), map:o => G && G.api.map && G.api.map(o),
@@ -8523,6 +8528,67 @@ Object.assign(TP_PRESETS, {
   ending:    ['That\'s the end of today\'s training. Thank you all! 🎉', 'Results come as a notification in a few minutes.', 'Group photo in the lobby for everyone who passed! 📸', 'If you didn\'t pass, read your feedback and try again soon. You\'ve got this!', 'You can leave the Training Center now. See you next time!'],
 });
 const TP_PCAT = { any:'💬 General', welcome:'👋 Welcome', rules:'📏 Rules', moving:'🧭 Move people', time:'⏱️ Time', breaks:'☕ Breaks', intro:'🎬 Introduction', quiz:'📝 Rules quiz', practice:'🎯 Practice yard', situations:'🧭 Situations', interview:'🎤 Interview', trial:'🎓 Helper Training (Trial)', ridealong:'🚓 Trial Mod Training (Ride Along)', admin:'🛡️ Head Mod Training', behaviour:'⚠️ Behaviour', tech:'🛠️ Tech help', praise:'👏 Praise', results:'🏁 Results', ending:'🎉 Ending' };
+
+/* ── the full guide: everything in the Training Center, every training, role and command, every question with its answer, every practice message and preset with the reason ── */
+const TP_WHEN = {
+  any:'Any time: general housekeeping during a session.', welcome:'As people arrive, before the session starts.', rules:'At the start, or when people forget how to behave.',
+  moving:'When you change rooms or sections, so nobody gets lost.', time:'To keep a section on schedule, a few minutes before it ends.', breaks:'For longer sessions (45+ min) so people can rest.',
+  intro:'During 👋 Introduction: explain what will happen and calm nerves.', quiz:'During 📝 Rules quiz: open it, keep it fair, close it.', practice:'During 🎯 Practice yard: send people to the yard and explain what to do.',
+  situations:'During 🧭 Situations: open them and remind people there\'s no trick.', interview:'During 🎤 Interview: call people in and set expectations.', results:'After grading: tell people results are coming.',
+  trial:'In Helper Training (Trial): remind them what Trial Moderators can and can\'t do.', ridealong:'In Trial Mod Training (Ride Along): set up the shadow-then-drive format.', admin:'In Head Mod Training: focus on fairness and leadership.',
+  behaviour:'When someone breaks the training rules: first warning, final warning, then thank them for stopping.', tech:'When someone has lag, can\'t find the panel or is stuck.',
+  praise:'Whenever someone does well. Praise in public, correct in private.', ending:'At the very end: thank people and explain what happens next.' };
+const TCG_PLACES = [
+  ['👋', 'Lobby', 'Where you arrive. Reception with Ava (E: ask her about training), the welcome kiosk (E: opens this guide), the 🏆 Wall of Fame with the last 6 people who passed, the trophy case (E: your practice scores) and seats.'],
+  ['🏛️', 'Briefing Hall', 'Straight ahead. Seats, a stage and the live training board, which shows real requests waiting and in progress (E at the board: full list). The two podiums at the front open this guide (E).'],
+  ['📝', 'Classroom', 'Behind the hall. Every desk gives a practice question (E). The whiteboard shows when the quiz or situations are open. During a live quiz, trainees are sent to their panel instead.'],
+  ['🎯', 'Practice Yard', 'On the left. Practice players say real rule-break messages: walk up, press E and pick warn, mute, ban or no action. Your score and streak go on the leaderboard everyone sees. The practice station (E) has easy/medium/hard modes, the 60-second challenge and a reset.'],
+  ['🚪', 'Rooms A · B · C', 'On the right. A = Helper Training (Trial), B = Trial Mod Training (Ride Along) and Mod Training, C = Head Mod Training. The glass doors only open for that room\'s trainer and trainee. E at the table: interview cards, the plan, and Pass / Not yet for the trainer. Room B\'s monitors show the live community chat; Room C\'s screen shows real training numbers and the staff log.'],
+  ['🏢', 'Management Wing lobby', 'Through the east door. The directory board shows every wing room\'s status live; E there lets you jump to any room\'s door.'],
+  ['👔', 'Rooms D–R', 'One room per management promotion, plus K = Helper Tryout, Q = Admin Training, R = Superadmin Training. The sign over the door says LIVE, In use, how many are waiting, or Available. The board inside shows the plan. E at the table: host, join or request that training, the interview cards and the full plan.'],
+  ['⚖️', 'Room S · Appeals Court', 'Practice ban appeals: read the punishment, the player\'s words and the facts, then Uphold, Reduce or Overturn. You\'re told if it was fair and why.'],
+  ['☕', 'Staff Lounge', 'End of the wing corridor. The noticeboard shows who\'s in the center, live sessions and recent promotions (E: full training board).'] ];
+const TCG_CONTROLS = [['W A S D', 'move'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'talk / use what\'s in front of you (the prompt at the bottom says what)'], ['Enter', 'chat (shows as a speech bubble in the center)'], ['Tab', 'your training panel (quiz, situations, grades)'], ['G', 'this side panel: plans, guide, presets, host controls, roles'], ['Mouse', 'click to look around, Esc frees the mouse, wheel zooms'],
+  ['🎯 Practice', 'your practice score and streak (top right)'], ['📘 Guide', 'opens this panel'], ['⚙️', 'graphics settings: set Low if it lags'], ['?', 'controls help'], ['Leave', 'back to the site'], ['📱 Phone', 'joystick to move, E, ⤒ jump, 🏃 run, 💬 chat, 📋 panel, 📘 guide']];
+const TCG_CMDS = [['/tc', 'Go to the Training Center.'], ['/training', 'Shows every training and command.'], ['/training request', 'Asks for the training for your rank (or add a type: helper, trial, ridealong, headmod, admin, superadmin, coowner, or a management rank).'],
+  ['/training join [#id]', 'Joins a live session as a trainee. Any rank can: if it isn\'t your rank\'s training it\'s a practice run and your rank doesn\'t change.'], ['/training join <role> [#id]', 'Joins a live session as a staff role (co-host, grader, mentor…).'],
+  ['/training host <type|all|#id>', 'Starts a group session for a training, a full training day, or runs one person\'s request 1-on-1.'], ['/training list', 'Lists open and in-progress requests.'], ['/training accept <#id>', 'Takes a request: you become the trainer and get a room.'],
+  ['/training deny <#id> [reason]', 'Turns a request down with a reason.'], ['/startsection <name>', 'Opens a section: intro, quiz, practice, situations, interview.'], ['/endsection', 'Closes the current section.'], ['/graderesults', 'Opens the grade panel: Pass or Not yet for every trainee.'],
+  ['/pass <name>', 'Passes a 1-on-1 trainee: they get the new rank on the site and on Discord.'], ['/fail <name> [feedback]', 'Not yet, with feedback on what to work on.'], ['/training lock · unlock', 'Closes or opens joining for your session.'], ['/training roles open|closed', 'Opens or closes role picking.'],
+  ['/training kick <name>', 'Removes someone from your session.'], ['/training announce <text>', 'Sends an announcement to your session.'], ['/cancel training', 'Trainees: leave the session. Host: end it (open requests go back to waiting).']];
+function tcsGuideFull(s) {
+  const G = (id, title, body, open) => `<details class="tp-guide tcs-gd" ${open ? 'open' : ''}><summary>${title}</summary><div>${body}</div></details>`;
+  const li = a => `<ul class="tcs-ul">${a.join('')}</ul>`;
+  const rk = n => n === 'host' ? 'whoever can host it' : (RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= n) || RANKS.owner).label + '+';
+  const roles = Object.entries(S.sessRoles || {}).map(([k, r]) => `<li class="tcs-gi">${r.icon} <b>${esc(r.label)}</b>: ${esc(r.does)}. <small>(${esc(rk(r.need))})</small></li>`);
+  const trs = Object.entries(TR_INFO).filter(([k, t]) => !t.all).map(([k, t]) => { const P = TC_PLANS[k] || {}; return `<li class="tcs-gi">${t.emoji} <b>${esc(t.label)}</b>: ${esc(t.mgmt ? (t.prev ? (TR_MT.find(d => d[0] === t.prev) || [, t.prev])[1] : 'Moderator+') + ' → ' + t.to : RANKS[t.from].label + ' → ' + RANKS[t.to].label)}${t.optional ? ' (optional)' : ''} · run by ${esc(t.hostName || '')} · ${esc(P.room || '')} · ${esc(P.time || '')}</li>`; });
+  const bank = S.trBank, ABC = 'ABCD';
+  const qa = (list, name) => !bank ? `<div class="tp-info">🔒 The answer key is for Head Moderators+ and session staff, so trainees can't copy it.</div>` :
+    list.map(([q, ch, right, why], i) => `<div class="tcs-gi tcs-qa"><b>${i + 1}. ${esc(q)}</b>${ch.map((c, j) => `<div class="tcs-ans ${j === right ? 'ok' : ''}">${j === right ? '✅' : '▫️'} ${ABC[j]}. ${esc(c)}</div>`).join('')}${why ? `<div class="tcs-why">💡 ${esc(why)}</div>` : ''}</div>`).join('');
+  const ACT = { warn:'⚠️ Warn', mute:'🔇 Mute', ban:'🚫 Ban', none:'👍 No action' }, LV = { easy:'🟢 Easy', medium:'🟡 Medium', hard:'🔴 Hard' };
+  const cases = ['easy', 'medium', 'hard'].map(l => `<div class="tp-lab">${LV[l]}</div>` + Game3D.cases.filter(c => c.lvl === l).map(c => `<div class="tcs-gi tcs-qa"><div class="tcs-say">“${esc(c.say)}”</div><div class="tcs-ans ok">✅ ${ACT[c.right]}</div><div class="tcs-why">💡 ${esc(c.why)}</div></div>`).join('')).join('');
+  const RUL = { uphold:'🔒 Uphold', reduce:'⬇️ Reduce', overturn:'🔓 Overturn' };
+  const appeals = Game3D.appeals.map(c => `<div class="tcs-gi tcs-qa"><b>${esc(c.who)}</b> · ${esc(c.pun)}<div class="tcs-say">“${esc(c.says)}”</div><div><small>Facts: ${esc(c.facts)}</small></div><div class="tcs-ans ok">✅ ${RUL[c.right]}</div><div class="tcs-why">💡 ${esc(c.why)}</div></div>`).join('');
+  const presets = Object.keys(TP_PCAT).filter(k => TP_PRESETS[k]).map(k => `<div class="tcs-gi"><div class="tp-lab" style="margin-top:8px">${TP_PCAT[k]}</div><div class="tcs-why">🕒 ${esc(TP_WHEN[k] || '')}</div><ul class="tcs-ul">${TP_PRESETS[k].map(m => `<li>${esc(m)}</li>`).join('')}</ul></div>`).join('');
+  const secs = Object.keys(SEC_LABEL).map(k => { const g = TP_GUIDE[k]; return g ? `<li class="tcs-gi">${SEC_LABEL[k]}: ${esc(g.goal)}</li>` : ''; });
+  return `<input class="tcs-find" id="tcsFind" placeholder="🔍 Search the guide…" oninput="tcsFind(this.value)">
+    ${G('places', '🗺️ Every place and what it does', li(TCG_PLACES.map(([ic, n, d]) => `<li class="tcs-gi">${ic} <b>${n}</b>: ${esc(d)}</li>`)))}
+    ${G('controls', '🎮 Controls and buttons', li(TCG_CONTROLS.map(([k, d]) => `<li class="tcs-gi"><b>${esc(k)}</b>: ${esc(d)}</li>`)))}
+    ${G('trainings', `🎓 Every training (${trs.length})`, '<div class="tcs-why">Each training is named after the rank that takes it. Pass it to get the next rank.</div>' + li(trs))}
+    ${G('roles', `🎭 Every session role (${roles.length + 1})`, li([`<li class="tcs-gi">🎓 <b>Trainee</b>: takes the training. Any rank: if it isn't the training for your rank it's a practice run and your rank stays the same.</li>`, ...roles]))}
+    ${G('sections', '📚 The sections', li(secs))}
+    ${G('commands', `⌨️ Every command (${TCG_CMDS.length})`, li(TCG_CMDS.map(([c, d]) => `<li class="tcs-gi"><code>${esc(c)}</code>: ${esc(d)}</li>`)))}
+    ${G('quiz', `📝 Rules quiz: questions and answers${bank ? ` (${bank.quiz.length})` : ''}`, qa(bank ? bank.quiz : [], 'quiz'))}
+    ${G('situations', `🧭 Situations: questions and answers${bank ? ` (${bank.situations.length})` : ''}`, qa(bank ? bank.situations : [], 'situations'))}
+    ${G('cases', `🎯 Practice yard: every message, the right call and why (${Game3D.cases.length})`, cases)}
+    ${G('appeals', `⚖️ Appeals Court: every case and the fair ruling (${Game3D.appeals.length})`, appeals)}
+    ${G('presets', `📣 Every preset and when to send it (${Object.values(TP_PRESETS).reduce((n, a) => n + a.length, 0)})`, presets)}`;
+}
+function tcsFind(v) {
+  TCS.q = v; const q = String(v || '').toLowerCase().trim();
+  document.querySelectorAll('#tcSide .tcs-gi').forEach(e => { e.style.display = !q || e.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+  document.querySelectorAll('#tcSide details.tcs-gd').forEach(d => { const any = !q || [...d.querySelectorAll('.tcs-gi')].some(e => e.style.display !== 'none'); d.style.display = any ? '' : 'none'; if (q) d.open = any; });
+}
 const TP_GUIDE = {
   intro:     { goal:'Set expectations and make trainees comfortable.', steps:['Greet everyone and introduce yourself and any co-hosts.', 'Explain the sections: quiz, practice, situations, interview.', 'Say how passing works and that feedback is always given.', 'Check everyone can see the training panel.'] },
   quiz:      { goal:'Check they know the rules.', steps:['Start the Rules quiz and tell trainees it\'s open.', 'Watch the scores fill in on your panel.', 'End it when everyone is done (or after ~5 minutes).', '6/8 or better is a solid pass.'] },
@@ -8787,7 +8853,8 @@ function renderTcSide(force) {
     inner = `<div class="tp-lab">How a session works</div><ol class="tcs-ol"><li>Host from the <b>🎛️ Host</b> tab here, the mod panel, or <b>/training host all</b>.</li><li>Trainees join with <b>/training join</b>. Staff pick a helper role in the <b>🎭 Roles</b> tab.</li><li>Run the sections in order: 👋 Intro → 📝 Quiz → 🎯 Practice → 🧭 Situations → 🎤 Interview.</li><li>Grade everyone. <b>Pass</b> gives the new rank on the site and on Discord.</li></ol>
       <div class="tp-lab">Where things are</div><ul class="tcs-ul"><li>🏛️ <b>Briefing Hall</b>, straight ahead: openings, announcements, the live board</li><li>📝 <b>Classroom</b>, behind the hall: quiz and situations</li><li>🎯 <b>Practice Yard</b>, on the left: practice players</li><li>🚪 <b>Rooms A · B · C</b>, on the right: Helper Training (Trial), Trial Mod Training (Ride Along), Mod Training and Head Mod Training</li><li>🏢 <b>Management Wing</b>, through the east door: Rooms D–R for every management promotion, the Helper Tryout, Admin Training and Superadmin Training, ⚖️ the Appeals Court (S) and ☕ the Staff Lounge</li></ul>
       <div class="tp-lab">Section guides</div>${Object.keys(SEC).map(k => { const g = TP_GUIDE[k]; return g ? `<details class="tp-guide" ${k === sec ? 'open' : ''}><summary>${SEC[k]}${s && k === s.section ? ' · now' : ''}</summary><div><b>Goal:</b> ${esc(g.goal)}<ol>${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div></details>` : ''; }).join('')}
-      <div class="tp-row"><button class="tp-btn" onclick="tcsTab('presets')">📣 Open presets</button></div>`;
+      <div class="tp-row"><button class="tp-btn" onclick="tcsTab('presets')">📣 Open presets</button></div>
+      <div class="tp-lab">📖 Full guide: everything, with answers</div>${tcsGuideFull(s)}`;
   } else if (TCS.tab === 'presets') {
     const sec = (s && s.section) || (s ? 'intro' : 'welcome'), order = [sec, ...Object.keys(TP_PCAT).filter(k => k !== sec)];
     inner = `<div class="tp-info">📣 Tap a preset to announce it to <b>everyone in the Training Center</b>. It shows as a banner and a speech bubble over you, and stays out of community chat.${canSend ? '' : '<br><small>You can send these when you host or have a session role (or are a Trial Moderator+).</small>'}</div>
@@ -8821,7 +8888,8 @@ function renderTcSide(force) {
   const html = `<div class="tp-h"><div class="tp-ic">📘</div><div><b>Training guide</b><small>${s ? `${s.emoji} ${esc(s.label)} #${s.id} · ${s.section ? esc(s.sections[s.section].label) : 'between sections'}` : live.length ? `${live.length} live session${live.length > 1 ? 's' : ''}` : 'No session running'}</small></div><button class="tp-x" title="Hide (G)" onclick="tcsToggle(false)">✕</button></div>
     <div class="tp-b"><div class="tp-tabs">${[['plan', '📋 Plans'], ['guide', '📘 Guide'], ['presets', '📣 Presets'], ['host', '🎛️ Host'], ['roles', '🎭 Roles']].map(([k, l]) => `<button class="${TCS.tab === k ? 'on' : ''}" onclick="tcsTab('${k}')">${l}</button>`).join('')}</div>${inner}</div>`;
   if (html === TCS.last) return; TCS.last = html;
-  const sc = box.querySelector('.tp-b') ? box.querySelector('.tp-b').scrollTop : 0; box.innerHTML = html; const nb = box.querySelector('.tp-b'); if (nb) nb.scrollTop = sc;
+  const sc = box.querySelector('.tp-b') ? box.querySelector('.tp-b').scrollTop : 0, hadF = document.activeElement && document.activeElement.id === 'tcsFind'; box.innerHTML = html; const nb = box.querySelector('.tp-b'); if (nb) nb.scrollTop = sc;
+  const fi = document.getElementById('tcsFind'); if (fi && TCS.q) { fi.value = TCS.q; tcsFind(TCS.q); } if (fi && hadF) fi.focus();
 }
 function renderTrPanel() {
   let box = $('trPanel'), pill = $('trPill');
