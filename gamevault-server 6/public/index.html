@@ -1944,7 +1944,7 @@
         case 'kick': return name ? fromRes(M.kick(db, w, name)) : R('Usage: /kick <name>', 'warn');
         case 'link': return name ? fromRes(ops.linkDiscord(db, { name:w.name }, { code:name })) : R('Type /link in Discord to get a 6-digit code, then type /link <code> here.' + (w.acct && w.acct.discordTag ? ` (Linked now: ${w.acct.discordTag})` : ''), 'info');
         case 'unlink': return fromRes(ops.unlinkDiscord(db, { name:w.name }));
-        case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name)));
+        case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && (!!liveSessionOf(db, w.acct.name) || Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name))));
           return okIn ? { ok:true, client:{ training:true } } : R('🔒 The Training Center is for Helpers+ and people with a training request (/training request trial).', 'bad'); }
         case 'pass': case 'fail': { if (!name) return R(`Usage: /${cmd} <name|#id>${cmd === 'fail' ? ' [feedback]' : ''}`, 'warn'); if (!w.acct) return R('Please sign in first.', 'bad'); return fromRes(trAct(db, trActor(db, w), cmd, name, tail)); }
         case 'training': {
@@ -2219,6 +2219,8 @@
     const trElig = (t, acct) => { if (!acct) return false; if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
     const trNeedText = t => t.mgmt ? (t.prev ? `${MT_LABEL[t.prev]}s` : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
     const trToLabel = t => t.mgmt ? t.toLabel : RANKS[t.to].label;
+    const aToLabel = t => { const l = trToLabel(t); return (/^[AEIOU]/.test(l) ? 'an ' : 'a ') + l; };
+    const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Management Wing`;
     function trPromote(t, acct) {
       if (!t.mgmt) { acct.rank = t.to; return; }
       const L = (acct.mgmt || []).filter(k => k !== t.prev || k === 'mt'); if (!L.includes(t.mgmt)) L.push(t.mgmt); if (!L.includes('mt')) L.push('mt'); acct.mgmt = L;
@@ -2272,9 +2274,9 @@
       if (action === 'accept') {
         const busy = new Set(Object.values(trList(db)).filter(x => x.status === 'accepted').map(x => x.room));
         r.status = 'accepted'; r.trainer = a.label; r.trainerName = a.name; r.trainerDiscord = a.discordId || null; r.acceptedAt = now(); r.room = TR_ROOM[r.type] || ['A', 'B', 'C'].find(x => !busy.has(x)) || 'A';
-        if (r.user) notify(db, r.user, t.emoji, `${a.label} accepted your ${t.label}! Meet them in Interview Room ${r.room} at the Training Center (/tc).`);
+        if (r.user) notify(db, r.user, t.emoji, `${a.label} accepted your ${t.label}! Meet them in ${roomName(r.room)} at the Training Center (/tc).`);
         log(db, { label:a.label }, '✅', `Accepted ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong> (Room ${r.room}).`, 'staff');
-        trEmit('accept', r, a); return OK(`✅ You're running ${who}'s ${t.label}. Meet in Interview Room ${r.room} (/tc). Then /pass ${who} or /fail ${who} [feedback].`, { icon:'✅', request:r });
+        trEmit('accept', r, a); return OK(`✅ You're running ${who}'s ${t.label}. Meet in ${roomName(r.room)} (/tc). Then /pass ${who} or /fail ${who} [feedback].`, { icon:'✅', request:r });
       }
       r.why = String(why || '').slice(0, 500); r.doneAt = now(); r.by = a.label;
       if (action === 'deny' || action === 'fail') {
@@ -2288,12 +2290,12 @@
       const acct = r.user && db.accounts[key(r.user)];
       if (acct && trElig(t, acct)) {
         trPromote(t, acct); r.sitePromoted = true;
-        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${trToLabel(t)}.`);
-        chatPush(db, { type:'system', text:`🎉 ${acct.name} passed their ${t.label} and is now ${trToLabel(t)}!` });
+        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${aToLabel(t)}.`);
+        chatPush(db, { type:'system', text:`🎉 ${acct.name} passed their ${t.label} and is now ${aToLabel(t)}!` });
       }
-      log(db, { label:a.label }, '🎉', `<strong>${esc(who)}</strong> passed ${esc(t.label)} #${r.id}${r.sitePromoted ? ` and is now ${trToLabel(t)}` : ''}.`, t.mgmt ? 'rank' : 'staff');
+      log(db, { label:a.label }, '🎉', `<strong>${esc(who)}</strong> passed ${esc(t.label)} #${r.id}${r.sitePromoted ? ` and is now ${aToLabel(t)}` : ''}.`, t.mgmt ? 'rank' : 'staff');
       trEmit('pass', r, a);
-      return OK(`🎉 ${who} passed! ${r.sitePromoted ? `They're now ${trToLabel(t)} on the site` : 'Site rank unchanged (no matching site account)'}${r.discordId ? ' and Discord is being updated.' : '.'}`, { icon:'🎉', request:r });
+      return OK(`🎉 ${who} passed! ${r.sitePromoted ? `They're now ${aToLabel(t)} on the site` : 'Site rank unchanged (no matching site account)'}${r.discordId ? ' and Discord is being updated.' : '.'}`, { icon:'🎉', request:r });
     }
     /* account linking: the bot makes a code, the player types /link <code> on the site */
     function linkCode(db, discordId, discordTag) {
@@ -2464,16 +2466,20 @@
       if (roleArg[0] === 'trainee') ref = roleArg[1];
       const live = Object.values(sessList(db)).filter(s => s.status === 'live');
       const myTypes = Object.keys(TR_TYPES).filter(k => trElig(TR_TYPES[k], w.acct)), myType = myTypes.find(k => ALL_ROOMS[k]) || null;
-      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => myTypes.includes(x.type)) || live.find(x => x.type === 'all' && myType) || null;
-      if (!s || s.status !== 'live') return E('No live training session to join right now.');
-      const ty = s.type === 'all' ? myType : s.type, t = TR_TYPES[ty];
+      const s = ref ? sessList(db)[String(ref).replace(/^#/, '')] : live.find(x => myTypes.includes(x.type)) || live.find(x => x.type === 'all' && myType) || (live.length === 1 ? live[0] : null);
+      if (!s || s.status !== 'live') return E(live.length > 1 ? `Several sessions are live: add the number, e.g. /training join #${live[0].id}` : 'No live training session to join right now.');
+      const ty = s.type === 'all' ? (myType || 'trial') : s.type, t = TR_TYPES[ty];
       if (key(s.hostName) === key(w.acct.name)) return E('You\'re the host of that session.');
-      if (!t) return E('There\'s no training for your rank in that session.');
-      if (!trElig(t, w.acct)) return E(`${t.label} sessions are for ${trNeedText(t)}.`);
+      if (!t) return E('There\'s no training in that session.');
       if (s.trainees[w.acct.name]) return OK('You\'re already in this session. Taking you to the Training Center…', { client:{ trPanel:true, training:true } });
       if (s.joinOpen === false) return E(`${s.hostName} has closed joining for this session.`);
       if (s.roles) for (const n of Object.keys(s.roles)) if (key(n) === key(w.acct.name)) delete s.roles[n];
       const other = liveSessionOf(db, w.acct.name); if (other && other !== s) return E('You\'re already in another session.');
+      if (!trElig(t, w.acct)) {   // any rank can be a trainee: if it isn't the training for your rank, it's a practice run and your rank doesn't change
+        s.trainees[w.acct.name] = { joinedAt:now(), req:null, type:ty, guest:true };
+        notify(db, s.hostName, '🙋', `${w.acct.name} joined your ${t.label} session as a trainee (practice run).`);
+        return OK(`${t.emoji} You joined ${s.hostName}'s ${t.label} session as a trainee. It isn't the training for your rank, so it's a practice run: passing won't change your rank. Taking you to the Training Center…`, { icon:t.emoji, client:{ trPanel:true, training:true } });
+      }
       let req = Object.values(trList(db)).find(r => r.type === ty && (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name));
       if (!req) { const c = trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:'Joined a live session' }); if (c.err) return c; req = c.request; }
       if (req.status === 'open') { const host = db.accounts[key(s.hostName)]; if (host) { const ar = trAct(db, trActor(db, who(db, { name:host.name })), 'accept', req.id); if (ar.err) return E(`${s.hostName} can't run your ${t.label}: ${ar.err}`); } }
@@ -2526,7 +2532,7 @@
         const tr = s.trainees[r.name]; if (!tr || tr.result) continue;
         const sc = sessScores(s, r.name), fb = String(r.feedback || '').slice(0, 400);
         const sum = `Quiz ${sc.quizN}, Situations ${sc.situationsN}, Practice ${sc.practiceN}`;
-        const res = trAct(db, a, r.result === 'pass' ? 'pass' : 'fail', tr.req, r.result === 'pass' ? '' : `${fb}${fb ? ' · ' : ''}${sum}`);
+        const res = tr.guest ? (notify(db, r.name, r.result === 'pass' ? '🎉' : '📝', r.result === 'pass' ? `You passed the ${sessT(s).label} practice run! (No rank change.)` : `Practice run feedback: ${fb || sum}`), {}) : trAct(db, a, r.result === 'pass' ? 'pass' : 'fail', tr.req, r.result === 'pass' ? '' : `${fb}${fb ? ' · ' : ''}${sum}`);
         tr.result = r.result === 'pass' ? 'pass' : 'fail'; tr.feedback = fb; out.push(`${r.name}: ${res.err ? res.err : tr.result === 'pass' ? 'passed 🎉' : 'not yet 📝'}`);
       }
       if (!out.length) return E('Pick Pass or Not yet for at least one trainee.');
@@ -7352,7 +7358,7 @@ const Game3D = (() => {
   /* (bots are defined further down with the Training Center) */
   function tcAllowed() {
     if (!S.me) return false;
-    if (lvlOf(myRank()) >= 0.3) return true;
+    if (lvlOf(myRank()) >= 0.3 || S.session) return true;
     return (S.training || []).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(S.me.name));
   }
   function tcRoomOK(room) {
@@ -7777,11 +7783,12 @@ const Game3D = (() => {
       showDlg('🏢 Management Wing directory', `<div class="tc-row">Pick a room to walk straight to its door.</div>${wingRooms.map(w => `<div class="tc-row"><b>${w.L}</b> · ${esc(w.short)} <small style="color:#94a3b8">${esc(wingStatus(w))}</small></div>`).join('')}`,
         [...wingRooms.map(w => ({ t:`${w.L} · ${w.short}`, ghost:true, f:() => goRoom(w.L) })), { t:'☕ Staff Lounge', ghost:true, f:() => goRoom('lounge') }, { t:'Close', ghost:true }]);
     }
+    const isHostMe = x => !!(S.me && x && key(x.host) === key(S.me.name));
     function wingDesk(L) {
       const w = wingRooms.find(x => x.L === L), k = w.k, P = TC_PLANS[k], t = TR_INFO[k], me = S.me;
       const live = (S.sessions || []).find(x => x.type === k), mineReq = (S.training || []).find(r => r.type === k && me && r.user && key(r.user) === key(me.name) && (r.status === 'open' || r.status === 'accepted'));
       const btns = [];
-      if (live && trEligC(k)) btns.push({ t:'🙋 Join the live session', f:() => tcsCmd(`/training join ${live.id}`) });
+      if (live && !isHostMe(live)) btns.push({ t:trEligC(k) ? '🙋 Join the live session' : '🙋 Join as a trainee (practice run)', f:() => tcsCmd(`/training join ${live.id}`) });
       else if (!live && trCanHostC(k)) btns.push({ t:'🎙️ Host this training', f:() => tcsCmd(`/training host ${k}`) });
       if (!mineReq && trEligC(k)) btns.push({ t:'📨 Request this training', ghost:!!live, f:() => tcsCmd(`/training request ${k}`) });
       btns.push({ t:'🗂️ Interview cards & results', ghost:true, f:() => roomDesk(L) }, { t:'📋 Full plan', ghost:true, f:() => { TCS.plan = k; TCS.tab = 'plan'; tcsToggle(true); } }, { t:'Close', ghost:true });
@@ -7846,6 +7853,8 @@ const Game3D = (() => {
       return (S.training || []).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === k); };
     const isHostName = n => { const k = key(n || ''); return !!((S.session && key(S.session.host) === k) || (S.sessions || []).some(x => key(x.host) === k)); };
     const roleOf = n => isHostName(n) ? 'host' : isTrainee(n) ? 'trainee' : 'trainer';
+    // what someone is doing in the center right now: Host, Trainee or their session role (empty if none)
+    const sessTag = n => { const k = key(n || ''); if (isHostName(n)) return 'Host'; if (isTrainee(n)) return 'Trainee'; const s = S.session, r = s && (s.roles || []).find(x => key(x.name) === k); return r && s.sroles && s.sroles[r.role] ? s.sroles[r.role].label : ''; };
     function tcLook(name, raw) {
       const av = isGVAccount(name) ? avatarOf(name) : Object.assign({}, AV_DEFAULT, raw || avatarOf(name, true)), role = roleOf(name);
       if (av.special) return { cfg:{ skin:hx(av.skin), shirt:hx(av.shirt), pants:hx(av.pants), boots:hx(av.boots), hair:hx(av.hairColor), cape:hx(av.cape), blocky:true, special:av.special }, role:av.special };
@@ -7969,7 +7978,7 @@ const Game3D = (() => {
       for (const gh of ghosts.values()) {
         if (Math.hypot(gh.x - pl.x, gh.z - pl.z) > 40) continue;
         const R = RANKS[gh.rank] || RANKS.member, said = recent.filter(m => key(m.user) === key(gh.name)).pop(), sl = saidL.get(key(gh.name)), say = sl && Date.now() - sl.at < 7000 && (!said || sl.at > said.at) ? sl.text : said && said.text;
-        tag(gh.x, 2.45, gh.z, gh.name, R.lvl ? R.color : '#fff', say, ({ host:'Host · ', trainee:'Trainee · ', trainer:'Trainer · ' }[gh.role] || '👑 ') + R.label + (S.accounts[key(gh.name)] && S.accounts[key(gh.name)].badge ? ' · ' + S.accounts[key(gh.name)].badge : ''));
+        tag(gh.x, 2.45, gh.z, gh.name, R.lvl ? R.color : '#fff', say, ((t2 => t2 ? t2 + ' · ' : '')(sessTag(gh.name))) + R.label + (S.accounts[key(gh.name)] && S.accounts[key(gh.name)].badge ? ' · ' + S.accounts[key(gh.name)].badge : ''));
       }
       const mine = recent.filter(m => S.me && key(m.user) === key(S.me.name)).pop();
       const myL = saidL.get(key(S.user || 'You')) || saidL.get(key('You')), myS = myL && Date.now() - myL.at < 7000 && (!mine || myL.at > mine.at) ? myL.text : mine && mine.text;
@@ -8285,7 +8294,7 @@ const Game3D = (() => {
       const hint = touchUI ? (picking ? 'Tap an answer' : 'Left stick to move · drag to look · pinch to zoom · E to talk') : picking ? 'Press 1–4 to choose' : locked() ? 'Mouse locked · Esc to free it · ? for controls' : 'Click to look around · WASD to move · Shift run · Space jump · ? for controls';
       if (el('tcHint').textContent !== hint) el('tcHint').textContent = hint;
       chalTick();
-      const an = areaName() + ` · ${{ host:'Host', trainer:'Trainer', trainee:'Trainee' }[heroLook.role] || 'Owner'}`;
+      const an = areaName() + ` · ${sessTag(S.user) || (RANKS[myRank()] || RANKS.member).label}`;
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
       boardT += dt; if (boardT > 2) { boardT = 0; drawBoard(); drawRoomSigns(); refreshLooks(); renderTcSide(); drawScreens(); if (practice.total && Math.random() < 0.25) shareScore(); }
       posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
@@ -8539,10 +8548,10 @@ function openRolePicker(id) { TPX.pick = id; TP.open = true; renderTrPanel(); }
 async function tpJoinRole(id, role) { const r = await act('chat', { text:`/training join ${role === 'trainee' ? '' : role + ' '}#${id}`.replace('  ', ' ') }); if (r.reply) toast(r.replyKind === 'bad' ? '⚠️' : '✅', r.reply.split('\n')[0], r.replyKind === 'bad' ? 'warn' : undefined); if (r.client) handleClient(r.client); if (r.replyKind !== 'bad') TPX.pick = null; renderTrPanel(); }
 function rolePickerHTML(x) {
   const R0 = S.sessRoles || {}, lvl = myLvl(), hostNeed = (TR_INFO[x.type] || { host:1.5 }).host;
-  const canTrainee = x.joinOpen && (x.type === 'all' ? ['trial', 'ridealong', 'headmod', 'admin'].some(trEligC) : trEligC(x.type));
+  const canTrainee = !!x.joinOpen, forMe = x.type === 'all' ? ['trial', 'ridealong', 'headmod', 'admin'].some(trEligC) : trEligC(x.type);
   const card = (k, icon, label, does, ok, why) => `<button class="tp-role ${ok ? '' : 'off'}" ${ok ? `onclick="tpJoinRole(${x.id}, '${k}')"` : 'disabled'}><span class="tp-role-i">${icon}</span><span><b>${label}</b><small>${ok ? does : why}</small></span></button>`;
   return `<div class="tp-lab">Pick your role · ${esc((TR_INFO[x.type] || {}).label || x.type)} #${x.id} · host ${esc(x.host)}</div>
-    ${card('trainee', '🎓', 'Trainee', 'Take the training and get promoted if you pass', canTrainee, !x.joinOpen ? 'Joining is closed' : 'Not for your rank')}
+    ${card('trainee', '🎓', 'Trainee', forMe ? 'Take the training and get promoted if you pass' : 'Any rank can join: a practice run, your rank won\'t change', canTrainee, 'Joining is closed')}
     ${Object.entries(R0).map(([k, r]) => { const need = r.need === 'host' ? hostNeed : r.need, taken = ['ranker', 'interviewer', 'practice'].includes(k) && (x.taken || []).includes(k);
       return card(k, r.icon, r.label, r.does, x.rolesOpen && lvl >= need && !taken, !x.rolesOpen ? 'Role choosing is closed' : taken ? 'Already taken' : `Needs ${(RANK_ORDER.map(q => RANKS[q]).find(q => q.lvl >= need) || {}).label}+`); }).join('')}
     <div class="tp-row"><button class="tp-btn ghost big" onclick="TPX.pick=null;TP.open=false;renderTrPanel()">Close</button></div>`;
