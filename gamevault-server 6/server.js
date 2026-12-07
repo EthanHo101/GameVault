@@ -105,13 +105,13 @@ function kick(name, why) {
   for (const c of conns) if (c.name && Core.key(c.name) === k) { send(c, { t:'kicked', why }); c.name = null; c.codeRole = null; }
 }
 wss.on('connection', (ws, req) => {
-  const c = { ws, name:null, codeRole:null, where:'', pos:null, bucket:30, last:Date.now(), alive:true };
+  const c = { ws, name:null, codeRole:null, where:'', pos:null, bucket:30, last:Date.now(), alive:true, sb:60, sl:Date.now() };
   conns.add(c);
   ws.on('pong', () => { c.alive = true; });
   ws.on('message', raw => {
     // rate limit: 30 messages burst, refills 6/s (position updates are cheap and excluded)
     let m; try { m = JSON.parse(raw); } catch (_) { return; }
-    if (m.t !== 'pos') { const t = Date.now(); c.bucket = Math.min(30, c.bucket + (t - c.last) / 1000 * 6); c.last = t; if (c.bucket < 1) return send(c, { t:'res', id:m.id, res:{ err:'Slow down a little.' } }); c.bucket--; }
+    if (m.t !== 'pos' && m.t !== 'sync') { const t = Date.now(); c.bucket = Math.min(30, c.bucket + (t - c.last) / 1000 * 6); c.last = t; if (c.bucket < 1) return send(c, { t:'res', id:m.id, res:{ err:'Slow down a little.' } }); c.bucket--; }
     if (m.t === 'hello') {
       const s = m.token && sessions[m.token];
       if (s && db.accounts[Core.key(s.name)]) c.name = db.accounts[Core.key(s.name)].name;
@@ -119,7 +119,16 @@ wss.on('connection', (ws, req) => {
       return pushAll();
     }
     if (m.t === 'where') { c.where = String(m.where || '').slice(0, 40); return pushAll(); }
-    if (m.t === 'pos') { if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now() }; return; }
+    // shared worlds: relay game events to everyone else in the same world (the world's host runs the monsters)
+    if (m.t === 'sync') {
+      if (!c.name || !c.pos || String(m.w || '') !== c.pos.w) return;
+      const t = Date.now(); c.sb = Math.min(60, c.sb + (t - c.sl) / 1000 * 30); c.sl = t; if (c.sb < 1) return; c.sb--;
+      const d = JSON.stringify(m.d === undefined ? null : m.d); if (d.length > 8000) return;
+      const out = JSON.stringify({ t:'sync', w:c.pos.w, from:c.name, d:m.d });
+      for (const o of conns) if (o !== c && o.name && o.pos && o.pos.w === c.pos.w && t - o.pos.at < 8000 && o.ws.readyState === 1) o.ws.send(out);
+      return;
+    }
+    if (m.t === 'pos') { if (c.name && m.w) { const fresh = !c.pos || c.pos.w !== String(m.w).slice(0, 40) || Date.now() - c.pos.at > 8000; c.since = fresh ? Date.now() : c.since; } if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now() }; return; }
     if (m.t !== 'op') return;
     const { id, op } = m, args = m.args || {};
     if (op === 'signout') { if (m.token) delete sessions[m.token]; c.name = null; c.codeRole = null; persist(); send(c, { t:'res', id, res:{ ok:true } }); return pushAll(); }
@@ -151,8 +160,10 @@ setInterval(() => {
   const worlds = new Map(), t = Date.now();
   for (const c of conns) if (c.pos && t - c.pos.at < 8000 && c.name) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
   for (const [w, list] of worlds) for (const c of list) {
+    const host = list.reduce((a, b) => ((a.since || 0) <= (b.since || 0) ? a : b));
     const others = list.filter(o => o !== c && Core.key(o.name) !== Core.key(c.name)).map(o => { const a = db.accounts[Core.key(o.name)]; return { n:a ? a.name : o.name, r:a ? a.rank : 'member', av:a && a.avatar, ...o.pos }; });
-    send(c, { t:'players', w, list:others });
+    const ha = db.accounts[Core.key(host.name)];
+    send(c, { t:'players', w, list:others, host:ha ? ha.name : host.name });
   }
 }, 100);
 /* heartbeat + refresh every 30s (mutes expiring, "x min ago") */
