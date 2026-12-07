@@ -2191,7 +2191,7 @@
     function linkCode(db, discordId, discordTag) {
       const t = now(); db.linkCodes = Object.fromEntries(Object.entries(db.linkCodes || {}).filter(([, v]) => v.exp > t));
       let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.linkCodes[code]);
-      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000 };
+      db.linkCodes[code] = { discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 30 * 60000 };
       const linked = Object.values(db.accounts).find(a => a.discordId === String(discordId));
       return { code, linkedTo:linked ? linked.name : null };
     }
@@ -2514,8 +2514,8 @@
       const t = now(); db.verifyCodes = Object.fromEntries(Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t));
       for (const [c, v] of Object.entries(db.verifyCodes)) if (v.discordId === String(discordId)) delete db.verifyCodes[c];
       let code; do { code = String(100000 + Math.floor(Math.random() * 900000)); } while (db.verifyCodes[code]);
-      db.verifyCodes[code] = { name:a.name, discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 10 * 60000, tries:0 };
-      notify(db, a.name, '🔐', `Discord verification code: ${code} · Someone (${String(discordTag || 'a Discord user').slice(0, 40)}) wants to link this account. Only type the code in Discord if it was you. It expires in 10 minutes.`);
+      db.verifyCodes[code] = { name:a.name, discordId:String(discordId), discordTag:String(discordTag || '').slice(0, 40), exp:t + 30 * 60000, tries:0 };
+      notify(db, a.name, '🔐', `Discord verification code: ${code} · Someone (${String(discordTag || 'a Discord user').slice(0, 40)}) wants to link this account. Only type the code in Discord if it was you. It expires in 30 minutes.`);
       return OK('Code sent.', { name:a.name });
     }
     function verifyFinish(db, discordId, code) {
@@ -4483,8 +4483,17 @@ const Game3D = (() => {
     parts.head.add(mesh(box(0.42, 0.42, 0.42), skin, 0, 0.02, 0));
     parts.head.add(mesh(box(0.44, 0.1, 0.44), fm(c.hair || 0x111827), 0, 0.2, 0));
     for (const sd of [-1, 1]) parts.head.add(mesh(box(0.05, 0.08, 0.02), dark, sd * 0.08, 0.05, 0.215));
-    const smile = new T.Mesh(new T.TorusGeometry(0.07, 0.012, 6, 14, Math.PI), dark); smile.rotation.z = Math.PI; smile.position.set(0, -0.04, 0.215); parts.head.add(smile);
     const th = GV_THEME[c.special] || GV_THEME.gv, hx3 = v => parseInt(v.slice(1), 16);
+    const smile = new T.Mesh(new T.TorusGeometry(0.07, 0.012, 6, 14, Math.PI), th.girl ? fm(hx3(th.lips)) : dark); smile.rotation.z = Math.PI; smile.position.set(0, -0.04, 0.215); parts.head.add(smile);
+    if (th.girl) {   // long hair down the back and over the shoulders, side bangs, blush, and a flared skirt with a gold hem
+      const hairM = fm(c.hair || 0x4a2c17);
+      parts.head.add(mesh(box(0.46, 0.66, 0.12), hairM, 0, -0.12, -0.21));
+      for (const sd of [-1, 1]) { parts.head.add(mesh(box(0.06, 0.5, 0.3), hairM, sd * 0.235, -0.06, -0.04)); parts.head.add(mesh(box(0.06, 0.06, 0.02), fm(hx3(th.blush)), sd * 0.14, -0.03, 0.214)); }
+      parts.head.add(mesh(box(0.3, 0.06, 0.04), hairM, -0.05, 0.14, 0.215));
+      const skirt = mesh(new T.CylinderGeometry(0.34, 0.47, 0.38, 8), fm(hx3(th.dark)), 0, 0.64, 0); skirt.rotation.y = Math.PI / 8;
+      const hem = mesh(new T.CylinderGeometry(0.475, 0.475, 0.04, 8), fm(hx3(th.trim), { metalness:0.6, roughness:0.3 }), 0, 0.47, 0); hem.rotation.y = Math.PI / 8;
+      g.add(skirt, hem);
+    }
     const gold = fm(hx3(th.crown), { metalness:0.85, roughness:0.25, flatShading:false });
     if (c.tcRole === 'casual') {
       // practice players / visitors: just hair
@@ -8406,8 +8415,8 @@ const GV_AVATARS = {
   gv:    { special:'gv',    skin:'#f2c94c', hair:'short', hairColor:'#111827', eyes:'#111827', shirt:'#7c3aed', pants:'#1e1b4b', boots:'#0b0b12', cape:'#4c1d95', hat:'crown' },
   // EthanH2905: cyan and black, diamond crown and shades
   ethan: { special:'ethan', skin:'#f2c94c', hair:'short', hairColor:'#3b2417', eyes:'#111827', shirt:'#0891b2', pants:'#111827', boots:'#0b0b12', cape:'#0f172a', hat:'crown' },
-  // ELLIS: royal blue and gold, gold crown with a blue gem, and shades
-  ellis: { special:'ellis', skin:'#f2c94c', hair:'short', hairColor:'#1c1917', eyes:'#111827', shirt:'#1d4ed8', pants:'#172554', boots:'#0b0b12', cape:'#1e3a8a', hat:'crown' },
+  // ELLIS: a girl in royal blue and gold: long hair, skirt, gold crown with a blue gem, and shades
+  ellis: { special:'ellis', skin:'#f2c94c', hair:'long', hairColor:'#4a2c17', eyes:'#111827', shirt:'#1d4ed8', pants:'#172554', boots:'#0b0b12', cape:'#1e3a8a', hat:'crown' },
 };
 const GV_THEME = {
   gv:    { shirt:'#7c3aed', dark:'#5b21b6', pants:'#1e1b4b', hair:'#111827', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#a78bfa', ring:'#fbbf24', bg1:'#2e1065', bg2:'#0e7490', shades:true, glint:'#c4b5fd' },
@@ -8416,7 +8425,7 @@ const GV_THEME = {
   trainee: { trim:'#8b5cf6', crown:'#cbd5e1', gem:'#8b5cf6', glint:'#c4b5fd', shades:false },
   casual:  { trim:'#64748b', crown:'#cbd5e1', gem:'#64748b', glint:'#e2e8f0', shades:false },
   ethan: { shirt:'#0891b2', dark:'#0f172a', pants:'#111827', hair:'#3b2417', trim:'#22d3ee', crown:'#e0f2fe', crownEdge:'#38bdf8', gem:'#22d3ee', ring:'#22d3ee', bg1:'#0f172a', bg2:'#0891b2', shades:true, glint:'#67e8f9' },
-  ellis: { shirt:'#1d4ed8', dark:'#1e3a8a', pants:'#172554', hair:'#1c1917', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#3b82f6', ring:'#fbbf24', bg1:'#172554', bg2:'#b45309', shades:true, glint:'#fde68a' },
+  ellis: { shirt:'#1d4ed8', dark:'#1e3a8a', pants:'#172554', hair:'#4a2c17', trim:'#fbbf24', crown:'#fbbf24', crownEdge:'#b45309', gem:'#3b82f6', ring:'#fbbf24', bg1:'#172554', bg2:'#b45309', shades:true, glint:'#fde68a', girl:true, blush:'#f472b6', lips:'#be185d' },
 };
 let gvSvgN = 0;
 function gvAvatarSVG(size, full, kind = 'gv') {
@@ -8426,14 +8435,18 @@ function gvAvatarSVG(size, full, kind = 'gv') {
     <rect x="19" y="12" width="26" height="7" rx="3" fill="${th.hair}"/>
     ${th.shades ? `<rect x="22" y="22" width="9" height="6" rx="1.5" fill="${K}"/><rect x="33" y="22" width="9" height="6" rx="1.5" fill="${K}"/><rect x="30" y="23.5" width="4" height="1.6" fill="${K}"/><rect x="23.5" y="23" width="3" height="1.4" fill="${th.glint}" opacity=".85"/><rect x="34.5" y="23" width="3" height="1.4" fill="${th.glint}" opacity=".85"/>`
       : `<rect x="25" y="23" width="4" height="6" rx="2" fill="${K}"/><rect x="35" y="23" width="4" height="6" rx="2" fill="${K}"/>`}
-    <path d="M26 31 Q32 36 38 31" stroke="${K}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    ${th.girl ? `<ellipse cx="23.5" cy="31" rx="2.3" ry="1.5" fill="${th.blush}" opacity=".55"/><ellipse cx="40.5" cy="31" rx="2.3" ry="1.5" fill="${th.blush}" opacity=".55"/>` : ''}
+    <path d="M26 31 Q32 36 38 31" stroke="${th.girl ? th.lips : K}" stroke-width="2" fill="none" stroke-linecap="round"/>
+    ${th.girl ? `<path d="M19 19 Q24 13 32 15 Q40 13 45 19 L45 15 Q32 7 19 15 Z" fill="${th.hair}"/>` : ''}`;
+  const locks = h => th.girl ? `<path d="M17 15 Q14 ${h * 0.6} 16 ${h} L24 ${h} L24 22 L19 22 Z" fill="${th.hair}"/><path d="M47 15 Q50 ${h * 0.6} 48 ${h} L40 ${h} L40 22 L45 22 Z" fill="${th.hair}"/>` : '';
+  const skirt = th.girl ? `<path d="M17 66 L47 66 L54 94 L10 94 Z" fill="${PD}"/><path d="M10 94 L54 94 L53.3 91 L10.7 91 Z" fill="${G}"/><path d="M24 66 L21 94 M32 66 L32 94 M40 66 L43 94" stroke="${P}" stroke-width="1.2" opacity=".6"/>` : '';
   const crown = `<path d="M21 13 L23 4 L27.5 9 L32 2 L36.5 9 L41 4 L43 13 Z" fill="${th.crown}" stroke="${GD}" stroke-width="1"/><circle cx="32" cy="8.5" r="1.6" fill="${th.gem}"/>`;
   const logo = (x, y, w) => `<image href="${GV_LOGO_URI}" x="${x}" y="${y}" width="${w}" height="${w}"/>`;
   if (!full) return `<svg class="av-svg" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
     <defs><linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${th.bg1}"/><stop offset="1" stop-color="${th.bg2}"/></linearGradient><clipPath id="${id}c"><circle cx="32" cy="32" r="32"/></clipPath></defs>
     <circle cx="32" cy="32" r="32" fill="url(#${id}b)"/><g clip-path="url(#${id}c)">
     <rect x="6" y="40" width="52" height="30" fill="${PD}"/><rect x="16" y="40" width="32" height="30" rx="3" fill="${P}"/>${logo(25, 44, 14)}
-    <rect x="28" y="36" width="8" height="5" fill="${S_}"/>${head}${crown}</g>
+    <rect x="28" y="36" width="8" height="5" fill="${S_}"/>${locks(54)}${head}${crown}</g>
     <circle cx="32" cy="32" r="31" fill="none" stroke="${th.ring}" stroke-width="2"/></svg>`;
   return `<svg class="av-svg" width="${size}" height="${size * 2.2}" viewBox="0 -6 64 146" aria-hidden="true">
     <path d="M14 40 L50 40 L57 124 L7 124 Z" fill="${PD}"/><path d="M7 124 L57 124 L56.5 119 L7.5 119 Z" fill="${G}"/>
@@ -8442,8 +8455,8 @@ function gvAvatarSVG(size, full, kind = 'gv') {
     <rect x="8" y="40" width="10" height="34" fill="${S_}"/><rect x="46" y="40" width="10" height="34" fill="${S_}"/>
     <rect x="8" y="40" width="10" height="13" fill="${P}"/><rect x="46" y="40" width="10" height="13" fill="${P}"/>
     <rect x="18" y="40" width="28" height="33" fill="${P}"/><rect x="18" y="40" width="28" height="33" fill="none" stroke="${PD}" stroke-width="1"/>
-    ${logo(23, 46, 18)}<rect x="18" y="68" width="28" height="4" fill="${K}"/><rect x="29.5" y="68" width="5" height="4" fill="${G}"/>
-    <rect x="28" y="37" width="8" height="4" fill="${S_}"/>${head}${crown}</svg>`;
+    ${logo(23, 46, 18)}<rect x="18" y="68" width="28" height="4" fill="${K}"/><rect x="29.5" y="68" width="5" height="4" fill="${G}"/>${skirt}
+    <rect x="28" y="37" width="8" height="4" fill="${S_}"/>${locks(62)}${head}${crown}</svg>`;
 }
 const AV_LABELS = { skin:'Skin', hair:'Hair style', hairColor:'Hair colour', eyes:'Eyes', shirt:'Tunic', pants:'Trousers', boots:'Boots', cape:'Cape', hat:'Headwear' };
 const AV_NAMES = { short:'Short', long:'Long', ponytail:'Ponytail', mohawk:'Mohawk', bald:'Bald', none:'None', hood:'Hood', crown:'Crown', wizard:'Wizard hat', cap:'Cap' };
@@ -8916,7 +8929,7 @@ function renderVerify() {
       <li>A <b>6-digit code</b> appears right here (and in your 🔔 notifications).</li>
       <li>In Discord, type <code>/verify username:${esc(me.name)} code:123456</code> with your code.</li>
     </ol>
-    <small style="color:var(--muted)">The code expires after 10 minutes, and 5 wrong tries cancels it. Staff will <b>never</b> ask for your password.</small>
+    <small style="color:var(--muted)">The code expires after 30 minutes, and 5 wrong tries cancels it. Staff will <b>never</b> ask for your password.</small>
     <details style="margin-top:12px"><summary style="cursor:pointer;font-size:13px">Got a code from <code>/link</code> in Discord instead?</summary>
       <div class="vf-row"><input class="input" id="vfLink" inputmode="numeric" maxlength="6" placeholder="6-digit /link code"><button class="btn-primary" onclick="linkFromSite()">Link</button></div></details>
     ${me.discordTag ? `<button class="btn-ghost btn-block" style="margin-top:14px" onclick="unlinkDiscordSite()">Unlink Discord</button>` : ''}
