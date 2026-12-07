@@ -624,6 +624,13 @@
         try { opt.onLink && opt.onLink(w.acct.name, c.discordId); } catch (_) {}
         return OK(`🔗 Linked to Discord ${c.discordTag}! Training passes now update both.`, { icon:'🔗' });
       },
+      // "That wasn't me": throw away any pending Discord verification codes for your account
+      verifyCancel(db, actor) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        let n = 0; for (const [c, v] of Object.entries(db.verifyCodes || {})) if (key(v.name) === key(w.acct.name)) { delete db.verifyCodes[c]; n++; }
+        if (n) log(db, w, '🛑', `<strong>${esc(w.acct.name)}</strong> cancelled a Discord verification request.`, 'staff');
+        return n ? OK('Cancelled. Nobody can use that code now.', { icon:'🛑' }) : E('There is no code waiting.');
+      },
       unlinkDiscord(db, actor) {
         const w = who(db, actor); if (!w.acct) return E(needAcct(w)); if (!w.acct.discordId) return E('Your account isn\'t linked.');
         delete w.acct.discordId; delete w.acct.discordTag; return OK('Unlinked from Discord.');
@@ -1006,10 +1013,11 @@
       extra = extra || {};
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
       const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
-                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0 } : null;
+                            avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
+                            discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
       for (const [k, a] of Object.entries(db.accounts)) {
-        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best };
+        const p = { name:a.name, rank:a.rank, mgmt:mgmtOf(a), badge:a.badge ? a.badge.text : null, onDuty:lvlOf(a.rank) >= 0.3 && !!a.onDuty, locked:!!a.locked, created:a.created, avatar:a.avatar, status:a.status === 'active' ? 'active' : 'banned', games:a.library.length, lastMsg:a.lastMsg || 0, best:a.best, verified:!!a.discordId };
         if (!staff && mgView && lvlOf(a.rank) >= 0.3) p.lastSeen = a.lastSeen || 0;
         if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
