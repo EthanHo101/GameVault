@@ -1102,6 +1102,46 @@ i => {
   const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, code); HOOKS.persist();
   return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
 });
+/* ── verification panel: a message with buttons in #verify, so nobody has to type commands ── */
+function verifyPanel() {
+  return {
+    embeds:[emb('🔐 Verify your GameVault account', 'Link your Discord to your account on the website so your **rank, training and duty status** stay in sync.\n\n' +
+      '**1.** Click **Start verification** and type your website username.\n' +
+      `**2.** Open ${SITE} and sign in. Your **6-digit code** pops up right away (it's also in the 🔔 bell, and under **your name → 🔗 Discord verification**).\n` +
+      '**3.** Come back here, click **Enter my code** and type it in.\n\n' +
+      '⏱️ Codes last 10 minutes, and 5 wrong tries cancels them.\n🛡️ Staff will **never** ask for your password. If you get a code you didn\'t ask for, click **That wasn\'t me** on the website.', BLUE)],
+    components:[new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('vf:start').setLabel('Start verification').setEmoji('🔐').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('vf:code').setLabel('Enter my code').setEmoji('🔢').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setLabel('Open GameVault').setStyle(ButtonStyle.Link).setURL(SITE))],
+  };
+}
+async function postVerifyPanel(g, force, here) {
+  const ch = here || chanByWord(g, 'verify') || chanByWord(g, 'verification'); if (!ch) return null;
+  if (!force) {
+    const recent = await ch.messages.fetch({ limit:25 }).catch(() => null);
+    const old = recent && recent.find(m => m.author.id === g.client.user.id && m.components.some(r => r.components.some(c => (c.customId || '').startsWith('vf:'))));
+    if (old) { await old.edit(verifyPanel()).catch(() => {}); return null; }   // keep the existing panel up to date
+  }
+  return ch.send(verifyPanel());
+}
+async function onVerify(i) {
+  if (!HOOKS) return reply(i, 'Verifying works when the bot runs on the GameVault website server. Ask an admin.');
+  if (i.isButton() && i.customId === 'vf:start') return i.showModal(modal('vf:m_start', 'Verify your GameVault account', [['username', 'Your website username', false, true, 'Exactly as it shows on the site']]));
+  if (i.isButton() && i.customId === 'vf:code') return i.showModal(modal('vf:m_code', 'Enter your verification code', [['code', '6-digit code from the website', false, true, '123456']]));
+  if (i.isModalSubmit() && i.customId === 'vf:m_start') {
+    const r = HOOKS.core.verifyStart(HOOKS.db, i.fields.getTextInputValue('username').trim(), i.user.id, i.user.username); HOOKS.persist();
+    if (r.err) return reply(i, '❌ ' + r.err);
+    return reply(i, { content:`🔐 Code sent to **${r.name}** on ${SITE}. Sign in there and it pops up (also in the 🔔 bell).\nThen click below and type it in. It works for 10 minutes.`,
+      components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('vf:code').setLabel('Enter my code').setEmoji('🔢').setStyle(ButtonStyle.Success), new ButtonBuilder().setLabel('Open GameVault').setStyle(ButtonStyle.Link).setURL(SITE))] });
+  }
+  if (i.isModalSubmit() && i.customId === 'vf:m_code') {
+    const r = HOOKS.core.verifyFinish(HOOKS.db, i.user.id, i.fields.getTextInputValue('code')); HOOKS.persist();
+    return reply(i, r.err ? '❌ ' + r.err : `${r.msg}\nYour duty status, training and rank now sync between Discord and the website.`);
+  }
+}
+cmd(LV.admin, new SlashCommandBuilder().setName('verifypanel').setDescription('Post the verification panel (in #verify, or this channel if there is none)'),
+async i => { const m = await postVerifyPanel(i.guild, true, chanByWord(i.guild, 'verify') || chanByWord(i.guild, 'verification') || i.channel); reply(i, m ? `Posted in ${m.channel}. ✅` : '❌ Couldn\'t post here. Check my permissions in that channel.'); });
 cmd(0, new SlashCommandBuilder().setName('link').setDescription('Link your Discord to your GameVault website account'),
 i => {
   if (!HOOKS) return reply(i, 'Linking works when the bot runs on the GameVault website server. Ask an admin.');
@@ -1226,6 +1266,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
     for (const id of Object.keys(DB.giveaways || {})) scheduleGiveaway(client, id);
     scheduleReminders(client);
     for (const g of client.guilds.cache.values()) postTrainingPanel(g, false).then(m => m && console.log('   🎓 Training panel posted in #' + m.channel.name)).catch(() => {});
+    for (const g of client.guilds.cache.values()) postVerifyPanel(g, false).then(m => m && console.log('   🔐 Verify panel posted in #' + m.channel.name)).catch(() => {});
     startKeepAlive();
     console.log(process.env.RENDER ? 'Running on Render.' : 'Leave this window open to keep the bot online. Press Ctrl + C to stop.');
   });
@@ -1239,6 +1280,7 @@ if (process.env.GV_CHECK) { const b = C.map(c => c.data.toJSON()); console.log(J
         return await c.run(i);
       }
       if ((i.isButton() || i.isModalSubmit()) && /^tr(_m|_dm)?:/.test(i.customId)) return await onTraining(i);
+      if ((i.isButton() || i.isModalSubmit()) && /^vf:/.test(i.customId)) return await onVerify(i);
       if (i.isModalSubmit()) return await onModal(i);
       if (i.isButton() && /^(claim|close):/.test(i.customId)) return await onStaffButton(i);
       if (i.isStringSelectMenu() && i.customId.startsWith('selfrole:')) return await onSelfRole(i);
