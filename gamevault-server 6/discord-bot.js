@@ -900,23 +900,27 @@ for (const [k, word, icon, prev, ml] of MGMT_TR) {
     host:k === 'dir' ? LV.co : exec ? LV.owner : LV.co, hostRole:k === 'dir' ? 'Co-Owner' : exec ? 'Owner' : 'Management Team', hostName:k === 'dir' ? 'Co-Owner+' : exec ? 'Owner' : 'higher manager or Co-Owner+',
     what:exec ? 'an executive panel (3+ people) with the Owners' : 'a management training with a higher manager' };
 }
+// Management Board training: management members and Superadmins get a seat on the board. Co-Owners+ run it, 5+ people.
+TRAINING.m_board = { label:'Management Board Training', emoji:'⚖️', board:true, exec:true, minPeople:5, from:'Management or Superadmin', to:'Management Board', host:LV.co, hostRole:'Co-Owner', hostName:'Co-Owner+', what:'a Board panel (5+ people) run by a Co-Owner+' };
+const trMinPeople = t => t ? (t.minPeople || (t.exec ? 3 : 0)) : 0;
 const RANK_TR = ['trial', 'ridealong', 'headmod', 'admin', 'superadmin'], TEAM_TR = ['t_support', 't_appeals', 't_events', 't_media'];
 const TR_RETAKE = 3 * 864e5, TR_EXPIRE = 7 * 864e5, TR_REMIND = 15 * 60e3;   // 3-day wait after "Not yet", requests close after 7 days, reminders 15 min before
 const hasRoleWord = (m, word) => { const r = roleByWord(m.guild, word); return !!(r && m.roles.cache.has(r.id)); };
 const mgmtTop = m => Math.max(0, ...MGMT_TR.filter(d => hasRoleWord(m, d[1])).map(d => d[4]));
 function trElig(m, t) {   // can this member take this training?
   if (!m) return false;
+  if (t.board) return levelOf(m) >= LV.helper && levelOf(m) < LV.co && !hasRoleWord(m, 'Management Board') && (mgmtTop(m) > 0 || levelOf(m) >= LV.super);
   if (t.team) return levelOf(m) >= t.needMin && !hasRoleWord(m, t.team);
   if (t.mgmt) { if (hasRoleWord(m, t.to)) return false; return t.prevWord ? hasRoleWord(m, t.prevWord) : levelOf(m) >= LV.mod && !mgmtTop(m); }
   return levelOf(m) === t.need;
 }
 const trCanHost = (m, t) => levelOf(m) >= t.host || (!!t.mgmt && !t.exec && mgmtTop(m) > t.ml);
-const trNeedText = t => t.team ? (t.needMin ? `**${rankName(t.needMin)}s and above** not already in the ${t.team}` : `anyone not already in the ${t.team}`) : t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
+const trNeedText = t => t.board ? '**management members and Superadmins** not already on the Management Board' : t.team ? (t.needMin ? `**${rankName(t.needMin)}s and above** not already in the ${t.team}` : `anyone not already in the ${t.team}`) : t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
 const myRankTraining = m => RANK_TR.find(k => levelOf(m) === TRAINING[k].need) || null;
 const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Training Wing`;
 async function trPromote(g, m, t) {   // gives the Discord role for passing t; returns an error text or ''
   const role = roleByWord(g, t.to); if (!role) return `No **${t.to}** role found.`;
-  if (t.team) { await m.roles.add(role).catch(() => {}); return ''; }
+  if (t.team || t.board) { await m.roles.add(role).catch(() => {}); return ''; }
   if (t.mgmt) {
     if (t.prevWord && t.prevWord !== 'Management Team') { const pr = roleByWord(g, t.prevWord); if (pr && m.roles.cache.has(pr.id)) await m.roles.remove(pr).catch(() => {}); }
     await m.roles.add(role).catch(() => {}); const mt = roleByWord(g, 'Management Team'); if (mt) await m.roles.add(mt).catch(() => {});
@@ -933,13 +937,13 @@ function trainingPanel() {
       '🙋 **Request my training** picks the one for your rank automatically. Or pick any training from the menus below.\n\n' +
       RANK_TR.map(k => { const t = TRAINING[k]; return `${t.emoji} **${t.label}**${t.aka ? ` (${t.aka})` : ''}${t.optional ? ' *(optional)*' : ''}: ${t.from}s → **${t.to}**`; }).join('\n') + '\n\n' +
       '🧩 **Team tryouts**: ' + TEAM_TR.map(k => `${TRAINING[k].emoji} ${TRAINING[k].team} (${TRAINING[k].from})`).join(' · ') + '\n\n' +
-      '👔 **Management trainings**: one for every management role. Executive ones (VP, SVP, Directive) need **3+ people**. President and Chairman are appointed, not trained.\n\n' +
+      '👔 **Management trainings**: one for every management role. Executive ones (VP, SVP, Directive) need **3+ people**. President and Chairman are appointed, not trained.\n⚖️ **Management Board Training**: management members and Superadmins → a seat on the Management Board. Run by Co-Owners+, needs **5+ people**.\n\n' +
       'Someone who runs that training will pick up your request and message you to set a time. You can also use `/request-training`.', BLUE)],
     components:[
       new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('tr:mine').setLabel('Request my training').setEmoji('🙋').setStyle(ButtonStyle.Primary)),
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pick').setPlaceholder('🎓 Rank trainings').addOptions(RANK_TR.map(opt))),
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickt').setPlaceholder('🧩 Team tryouts').addOptions(TEAM_TR.map(opt))),
-      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickm').setPlaceholder('👔 Management trainings').addOptions(MGMT_TR.filter(d => TRAINING['m_' + d[0]]).map(d => opt('m_' + d[0])))),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickm').setPlaceholder('👔 Management trainings').addOptions([...MGMT_TR.filter(d => TRAINING['m_' + d[0]]).map(d => opt('m_' + d[0])), opt('m_board')])),
     ],
   };
 }
@@ -988,8 +992,8 @@ async function onTraining(i) {
   let [act, a, b] = i.customId.split(':');
   if (act === 'tr_pm') {                                           // executive pass: the panel must have 3+ people
     const names = f('panel').split(/[,\n;]+|\s+and\s+/i).map(x => x.trim()).filter(Boolean);
-    if (names.length < 2) return reply(i, '👥 Executive trainings need **3+ people**: you, the trainee and at least **2 others** on the panel. Name them separated by commas.');
-    const r0 = (DB.training || {})[a]; if (r0) r0.panel = names.slice(0, 10);
+    const r0 = (DB.training || {})[a], needN = trMinPeople(r0 && TRAINING[r0.type]) - 2 || 1;
+    if (names.length < needN) return reply(i, `👥 This training needs **${needN + 2}+ people**: you, the trainee and at least **${needN} others** on the panel. Name them separated by commas.`); if (r0) r0.panel = names.slice(0, 10);
     act = 'tr'; b = a; a = 'pass';
   }
   if (act === 'tr' && a === 'open') return startTraining(i, b);
@@ -1051,7 +1055,7 @@ async function onTraining(i) {
   }
   if (a === 'pass' && t.exec && !i.isModalSubmit()) {
     if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
-    return i.showModal(modal(`tr_pm:${r.id}`, `${t.label}: 3+ people`.slice(0, 45), [['panel', 'Who else was on the panel? (2+ names)', true, true, 'e.g. Alex, Sam']]));
+    return i.showModal(modal(`tr_pm:${r.id}`, `${t.label}: ${trMinPeople(t)}+ people`.slice(0, 45), [['panel', `Who else was on the panel? (${trMinPeople(t) - 2}+ names)`, true, true, 'e.g. Alex, Sam, Jo']]));
   }
   if (a === 'pass') {
     if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
