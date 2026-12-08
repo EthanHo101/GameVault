@@ -1980,7 +1980,7 @@
           if (sub === 'panel') return { ok:true, client:{ trPanel:true } };
           if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
           const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
-          return R('🎓 Staff training: each training is named after the rank that takes it. Type /training request to ask for yours.\n• 🎓 Helper Training (Trial): Helpers → Trial Moderator (/training request trial)\n• 🚓 Trial Mod Training (Ride Along): Trial Moderators → Moderator (/training request ridealong)\n• 🧑‍⚖️ Mod Training: Moderators → Head Moderator (/training request headmod)\n• 🛡️ Head Mod Training (optional): Head Moderators → Admin (/training request admin)\n• ⭐ Admin Training (optional): Admins → Superadmin (/training request superadmin)\n• Team tryouts: 🛟 Support (Helpers+), ⚖️ Appeals (Moderators+), 🎉 Events and 📸 Media (anyone): /training request support · appeals · events · media\n• /training request <management role you want> (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir): management trainings, also named after the role that takes them (e.g. Deputy Community Manager Training makes you a Community Manager). Executive trainings need 3+ people in a session. President and Chairman are appointed, not trained.\n• /training join  join a live session\n• /tc  go to the Training Center\n• /training stats  top trainers this month\n• /training me  your training record and reports · /training rate <#id> <1-5>  rate your trainer\nTrainers: /training time <#id> <2h> (sets the start; reminders 15 min before) · /training step <#id> next (move the trainee along the plan) · /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+          return R('🎓 Staff training: each training is named after the rank that takes it. Type /training request to ask for yours.\n• 🎓 Helper Training (Trial): Helpers → Trial Moderator (/training request trial)\n• 🚓 Trial Mod Training (Ride Along): Trial Moderators → Moderator (/training request ridealong)\n• 🧑‍⚖️ Mod Training: Moderators → Head Moderator (/training request headmod)\n• 🛡️ Head Mod Training (optional): Head Moderators → Admin (/training request admin)\n• ⭐ Admin Training (optional): Admins → Superadmin (/training request superadmin)\n• Team tryouts: 🛟 Support (Helpers+), ⚖️ Appeals (Moderators+), 🎉 Events and 📸 Media (anyone): /training request support · appeals · events · media\n• /training request <management role you want> (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir): management trainings, also named after the role that takes them (e.g. Deputy Community Manager Training makes you a Community Manager). Executive trainings need 3+ people in a session. President and Chairman are appointed, not trained.\n• ⚖️ Management Board Training: management members and Superadmins → a seat on the Management Board (/training request board). Run by Co-Owners+ and needs 5+ people in a session.\n• /training join  join a live session\n• /tc  go to the Training Center\n• /training stats  top trainers this month\n• /training me  your training record and reports · /training rate <#id> <1-5>  rate your trainer\nTrainers: /training time <#id> <2h> (sets the start; reminders 15 min before) · /training step <#id> next (move the trainee along the plan) · /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
         }
         case 'startsection': case 'endsection': return name ? fromRes(sessSection(db, w, name, cmd === 'startsection')) : R(`Usage: /${cmd} <intro|quiz|practice|situations|interview>`, 'warn');
         case 'graderesults': { const s = w.acct && liveSessionOf(db, w.acct.name); if (!s || (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker')) return R('Only the host or the Ranker can grade.', 'bad'); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
@@ -2238,20 +2238,25 @@
         hostName:k === 'dir' ? 'Co-Owner+' : exec ? 'Owner' : 'higher manager or Co-Owner+', mgmtTr:true };
       for (const a of [k, 'm' + k, 'mgmt' + k, label.toLowerCase().replace(/[^a-z]/g, '')]) TR_ALIAS[a] = 'm_' + k;
     }
+    // Management Board training: for management members and Superadmins who aren't on the board yet. Run by Co-Owners+, needs 5+ people.
+    TR_TYPES.m_board = { label:'Management Board Training', emoji:'⚖️', board:true, exec:true, minPeople:5, need:null, to:null, toLabel:'Management Board member', host:4, hostD:8, dNeed:99, dTo:'Management Board', hostName:'Co-Owner+', mgmtTr:true };
+    for (const a of ['board', 'mboard', 'managementboard', 'bod', 'boardofdirectors', 'managementboardtraining', 'boardtraining']) TR_ALIAS[a] = 'm_board';
+    const trMinPeople = t => t ? (t.minPeople || (t.exec ? 3 : 0)) : 0;
     TR_ALIAS.admin = 'admin';   // "admin" stays Admin Training
-    const trElig = (t, acct) => { if (!acct) return false; if (t.team) return lvlOf(acct.rank) >= t.minLvl && !(acct.teams || []).includes(t.team); if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
-    const trNeedText = t => t.team ? (t.minLvl ? `${(RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= t.minLvl) || RANKS.owner).label}s and above who aren't in the ${t.team} yet` : `anyone who isn't in the ${t.team} yet`) : t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
-    const trToLabel = t => t.team ? `${t.team} member` : t.mgmt ? t.toLabel : RANKS[t.to].label;
+    const trElig = (t, acct) => { if (!acct) return false; if (t.board) return lvlOf(acct.rank) >= 0.3 && lvlOf(acct.rank) < 4 && !onBoard(acct) && (mgmtOf(acct).length > 0 || acct.rank === 'superadmin'); if (t.team) return lvlOf(acct.rank) >= t.minLvl && !(acct.teams || []).includes(t.team); if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
+    const trNeedText = t => t.board ? 'management members and Superadmins who aren\'t on the Management Board yet' : t.team ? (t.minLvl ? `${(RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= t.minLvl) || RANKS.owner).label}s and above who aren't in the ${t.team} yet` : `anyone who isn't in the ${t.team} yet`) : t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
+    const trToLabel = t => t.board ? t.toLabel : t.team ? `${t.team} member` : t.mgmt ? t.toLabel : RANKS[t.to].label;
     const aToLabel = t => { const l = trToLabel(t); return (/^[AEIOU]/.test(l) ? 'an ' : 'a ') + l; };
     const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Training Wing`;
     function trPromote(t, acct) {
+      if (t.board) { const S0 = boardSeats(seatDb), k0 = key(acct.name); if (!S0.includes(k0)) seatDb.boardSeats = [...S0, k0]; return; }
       if (t.team) { const T = acct.teams || (acct.teams = []); if (!T.includes(t.team)) T.push(t.team); return; }
       if (!t.mgmt) { acct.rank = t.to; return; }
       const L = (acct.mgmt || []).filter(k => k !== t.prev || k === 'mt'); if (!L.includes(t.mgmt)) L.push(t.mgmt); if (!L.includes('mt')) L.push('mt'); acct.mgmt = L;
     }
     const trList = db => db.training || (db.training = {});
     // rooms D–W in the Training Wing: one room per training (Interview Rooms A–C are for interviews and group sessions)
-    const TR_ROOM = { trial:'T', ridealong:'U', headmod:'V', admin:'W', m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', t_support:'K', m_vp:'L', m_svp:'M', t_appeals:'N', t_events:'O', m_dir:'P', superadmin:'Q', t_media:'R' };
+    const TR_ROOM = { trial:'T', ridealong:'U', headmod:'V', admin:'W', m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', t_support:'K', m_vp:'L', m_svp:'M', t_appeals:'N', t_events:'O', m_dir:'P', superadmin:'Q', t_media:'R', m_board:'X' };
     const dLvl = id => (id && opt.discordLevel ? opt.discordLevel(id) || 0 : 0);
     function trSchedule(db, w, ref, when) {
       const r = trFind(db, ref, 'accepted'); if (!r) return E(`No training in progress for “${ref}”. Accept it first.`);
@@ -2316,7 +2321,7 @@
     }
     // who: { name, discordId, discordTag }; opts.checked = the Discord bot already checked their Discord rank
     function trCreate(db, who, type, form, opts = {}) {
-      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir).');
+      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir), or board (Management Board).');
       const tk = Object.keys(TR_TYPES).find(k => TR_TYPES[k] === t);
       const acct = who.name ? db.accounts[key(who.name)] : null;
       if (!opts.checked) {
@@ -2336,7 +2341,7 @@
     // a: actor from trActor (or built by the bot). action: accept | deny | pass | fail | cancel
     function trAct(db, a, action, ref, why, card) {
       const want = { accept:'open', deny:'open', pass:'accepted', fail:'accepted', cancel:null }[action];
-      { const r0 = action === 'pass' && trFind(db, ref, 'accepted'), t0 = r0 && TR_TYPES[r0.type]; if (t0 && t0.exec && !a.fromSession) return E(`${t0.emoji} ${t0.label} needs 3+ people. Run it as a session with a panel: /training host ${r0.type}, then grade it there.`); }
+      { const r0 = action === 'pass' && trFind(db, ref, 'accepted'), t0 = r0 && TR_TYPES[r0.type]; if (t0 && t0.exec && !a.fromSession) return E(`${t0.emoji} ${t0.label} needs ${trMinPeople(t0)}+ people. Run it as a session with a panel: /training host ${r0.type === 'm_board' ? 'board' : r0.type}, then grade it there.`); }
       if (want === undefined) return E('Unknown training action.');
       const r = trFind(db, ref, want || null); if (!r) return E(`No ${want ? want + ' ' : ''}training request for “${ref}”.`);
       const t = TR_TYPES[r.type];
@@ -2531,7 +2536,7 @@
     const sessT = s => s.type === 'all' ? TR_ALL : TR_TYPES[s.type];
     function sessHost(db, w, type) {
       if (type === 'all') type = 'trial';
-      const t = TR_TYPES[type]; if (!t) return E('Training types: all, trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir).');
+      const t = TR_TYPES[type]; if (!t) return E('Training types: all, trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir), or board (Management Board).');
       if (!canHost(t, trActor(db, w))) return E(`Only ${t.hostName} can host ${t.label}s.`);
       return null;
     }
@@ -2647,7 +2652,7 @@
       if (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker') return E('Only the host or the Ranker can grade.');
       const a = Object.assign(trActor(db, w), { fromSession:true }), out = [];
       const people = 1 + Object.keys(s.roles || {}).length + Object.keys(s.trainees || {}).length;
-      if (sessT(s).exec && people < 3) return E(`${sessT(s).emoji} ${sessT(s).label} needs 3+ people in the session (it has ${people}). Ask others to join as panel members (/training join cohost, grader, appeals…).`);
+      if (people < trMinPeople(sessT(s))) return E(`${sessT(s).emoji} ${sessT(s).label} needs ${trMinPeople(sessT(s))}+ people in the session (it has ${people}). Ask others to join as panel members (/training join cohost, grader, appeals…).`);
       for (const r of (results || [])) {
         const tr = s.trainees[r.name]; if (!tr || tr.result) continue;
         const sc = sessScores(s, r.name), fb = String(r.feedback || '').slice(0, 400);
@@ -4396,7 +4401,7 @@ function viewTraining() {
       ${r.avail ? `<div class="mt-req-a">🕒 ${esc(r.avail)}</div>` : ''}
       ${actions ? `${r.status !== 'open' || can ? `<input class="mt-why" id="trWhy${r.id}" maxlength="400" placeholder="${r.status === 'open' ? 'Reason (only if you deny)' : 'Feedback (needed for Not yet)'}">` : ''}<div class="mt-acts">${actions}</div>` : ''}</div>`;
   };
-  const hostCard = ([k, t]) => `<div class="mt-type ${canHostT(k) ? '' : 'locked'} ${t.all ? 'all' : ''}"><div class="mt-type-ic">${t.emoji}</div><b>${t.label}</b><small>${t.all ? 'Every rank training at once · Room A Helper, B Trial Mod & Mod, C Head Mod' : `${trFT(t).map(esc).join(' → ')}${t.optional ? ' · optional' : ''}${t.exec ? ' · needs 3+ people' : ''}`}</small>
+  const hostCard = ([k, t]) => `<div class="mt-type ${canHostT(k) ? '' : 'locked'} ${t.all ? 'all' : ''}"><div class="mt-type-ic">${t.emoji}</div><b>${t.label}</b><small>${t.all ? 'Every rank training at once · Room A Helper, B Trial Mod & Mod, C Head Mod' : `${trFT(t).map(esc).join(' → ')}${t.optional ? ' · optional' : ''}${t.exec ? ` · needs ${t.minPeople || 3}+ people` : ''}`}</small>
       <small class="mt-wait">${open.filter(r => t.all || r.type === k).length} waiting</small>
       ${canHostT(k) ? `<button class="small-btn" ${sess ? 'disabled' : ''} onclick="mtHost('${k}')">🎙️ Host session</button>` : `<small class="mt-lock">🔒 ${t.hostName || (t.host >= 3 ? 'Superadmin+' : 'Head Moderator+')} hosts</small>`}</div>`;
   const hostCards = Object.entries(TR_INFO).filter(([, t]) => !t.mgmt).map(hostCard).join(''), mgmtCards = Object.entries(TR_INFO).filter(([, t]) => t.mgmt).map(hostCard).join('');
@@ -7475,7 +7480,7 @@ const Game3D = (() => {
       { q:'Which screenshot is best for a new game\'s announcement?', a:['A blurry loading screen', 'A clear, exciting shot of the game with the HUD tidy', 'A screenshot of chat'], r:1, why:'Show the game at its best.' },
     ],
   };
-  const WING = [['D', 'm_mt'], ['E', 'm_dcm'], ['F', 'm_cm'], ['G', 'm_dsm'], ['H', 'm_sm'], ['I', 'm_hos'], ['J', 'm_shos'], ['K', 't_support'], ['L', 'm_vp'], ['M', 'm_svp'], ['N', 't_appeals'], ['O', 't_events'], ['P', 'm_dir'], ['Q', 'superadmin'], ['R', 't_media'], ['S', 'appeals'], ['T', 'trial'], ['U', 'ridealong'], ['V', 'headmod'], ['W', 'admin']];
+  const WING = [['D', 'm_mt'], ['E', 'm_dcm'], ['F', 'm_cm'], ['G', 'm_dsm'], ['H', 'm_sm'], ['I', 'm_hos'], ['J', 'm_shos'], ['K', 't_support'], ['L', 'm_vp'], ['M', 'm_svp'], ['N', 't_appeals'], ['O', 't_events'], ['P', 'm_dir'], ['Q', 'superadmin'], ['R', 't_media'], ['S', 'appeals'], ['T', 'trial'], ['U', 'ridealong'], ['V', 'headmod'], ['W', 'admin'], ['X', 'm_board']];
   const WING_TYPE = Object.fromEntries(WING);
   const TC_ROOMS = { A:{ z:-21 }, B:{ z:-7 }, C:{ z:7 } };
   const TC_TYPES = new Proxy({}, { get:(o, k) => TR_INFO[k] ? `${TR_INFO[k].emoji} ${TR_INFO[k].label}` : String(k) });
@@ -7854,7 +7859,7 @@ const Game3D = (() => {
     addBox(0.3, H - 3, 3.8, wallM, RX, 3 + (H - 3) / 2, 23.5); addBox(0.36, 0.1, 4, goldM, RX, 3, 23.5, false);
 
     /* ── TRAINING WING (east): a room for every training and tryout, the Appeals Court and the Staff Lounge ── */
-    const WPR = 10, WX1 = 42, WRW = 10.5, WX2 = WX1 + WPR * WRW, WZ1 = 5, WZ2 = 41, CZ1 = 19, CZ2 = 27, LX = WX2 + 14, LO = LX - 140, PL = LOW ? { plain:true } : {};
+    const WPR = 11, WX1 = 42, WRW = 10.5, WX2 = WX1 + WPR * WRW, WZ1 = 5, WZ2 = 41, CZ1 = 19, CZ2 = 27, LX = WX2 + 14, LO = LX - 140, PL = LOW ? { plain:true } : {};
     const wingRooms = [], wingSpots = [];
     const wFloor = new T.Mesh(new T.PlaneGeometry(LX - WX1, WZ2 - WZ1), sm(0xeef0f4, { roughness:0.35 })); wFloor.rotation.x = -Math.PI / 2; wFloor.position.set((WX1 + LX) / 2, 0, (WZ1 + WZ2) / 2); wFloor.receiveShadow = true; scene.add(wFloor);
     const wCeil = new T.Mesh(new T.PlaneGeometry(LX - WX1, WZ2 - WZ1), sm(0xf8fafc, { roughness:0.95 })); wCeil.rotation.x = Math.PI / 2; wCeil.position.set((WX1 + LX) / 2, H, (WZ1 + WZ2) / 2); scene.add(wCeil);
@@ -7863,8 +7868,8 @@ const Game3D = (() => {
     wall(WX1, WZ1, LX, WZ1, PL); wall(WX1, WZ2, LX, WZ2, PL); wall(LX, WZ1, LX, WZ2, PL);
     for (let x = WX1 + 4; x < LX; x += 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, 23); scene.add(p); }
     const wChair = (x, z, ry, m = seatAccM) => { const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); for (const [w, h, d, mt, px, py, pz] of [[0.62, 0.1, 0.6, seatM, 0, 0.5, 0], [0.62, 0.7, 0.1, m, 0, 0.88, -0.28], [0.08, 0.45, 0.08, blackM, 0, 0.23, 0]]) g.add(mesh(box(w, h, d), mt, px, py, pz)); };
-    const WCOL = { D:0x94a3b8, E:0x14b8a6, F:0x2dd4bf, G:0xa855f7, H:0xc084fc, I:0xf87171, J:0xef4444, K:0x4ade80, L:0xfef08a, M:0xfde047, N:0xfcd34d, O:0xfacc15, P:0xfbbf24, Q:0xfbbf24, R:0xe879f9, S:0x60a5fa, T:0x38bdf8, U:0x3b82f6, V:0x6366f1, W:0x8b5cf6 };
-    const EXEC_T = ['m_vp', 'm_svp', 'm_dir', 'superadmin'];
+    const WCOL = { D:0x94a3b8, E:0x14b8a6, F:0x2dd4bf, G:0xa855f7, H:0xc084fc, I:0xf87171, J:0xef4444, K:0x4ade80, L:0xfef08a, M:0xfde047, N:0xfcd34d, O:0xfacc15, P:0xfbbf24, Q:0xfbbf24, R:0xe879f9, S:0x60a5fa, T:0x38bdf8, U:0x3b82f6, V:0x6366f1, W:0x8b5cf6, X:0xc9a227 };
+    const EXEC_T = ['m_vp', 'm_svp', 'm_dir', 'superadmin', 'm_board'];
     WING.forEach(([L, k], i) => {
       const south = i < WPR, col = i % WPR, x1 = WX1 + col * WRW, x2 = x1 + WRW, cx = x1 + WRW / 2, doorZ = south ? CZ1 : CZ2, backZ = south ? WZ1 : WZ2, dir = south ? 1 : -1, cz = (doorZ + backZ) / 2, face = south ? 0 : Math.PI;
       const hex = '#' + WCOL[L].toString(16).padStart(6, '0'), P = TC_PLANS[k], short = k === 'appeals' ? 'Appeals Court' : (TR_INFO[k] ? TR_INFO[k].label.replace(/ Promotion$/, '') : k);
@@ -7933,7 +7938,7 @@ const Game3D = (() => {
       for (const w of wingRooms) { const t = `ROOM ${w.L} · ${w.short.toUpperCase()}\n${wingStatus(w)}`; if (w.last !== t) { w.last = t; w.sign.set(t, /LIVE/.test(t) ? '#4ade80' : undefined); } }
       const g = dirTex.image.getContext('2d'); g.fillStyle = '#0b1220'; g.fillRect(0, 0, 1024, 600); g.fillStyle = '#c9a227'; g.fillRect(0, 590, 1024, 10);
       g.fillStyle = '#f5f5f4'; g.font = '700 38px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('🏢 TRAINING WING DIRECTORY', 512, 50); g.textAlign = 'left';
-      wingRooms.forEach((w, n) => { const x = n < WPR ? 30 : 530, y = 100 + (n % WPR) * 49, st = wingStatus(w); g.font = '700 24px Inter, sans-serif'; g.fillStyle = '#a78bfa'; g.fillText(w.L, x, y); g.fillStyle = '#e2e8f0'; g.font = `700 ${w.short.length > 26 ? 17 : 21}px Inter, sans-serif`; g.fillText(w.short.slice(0, 36), x + 34, y); g.font = '17px Inter, sans-serif'; g.fillStyle = /LIVE/.test(st) ? '#4ade80' : /waiting|In use/.test(st) ? '#fbbf24' : '#64748b'; g.fillText(st.slice(0, 38), x + 34, y + 20); });
+      wingRooms.forEach((w, n) => { const x = n < WPR ? 30 : 530, y = 96 + (n % WPR) * 45, st = wingStatus(w); g.font = '700 24px Inter, sans-serif'; g.fillStyle = '#a78bfa'; g.fillText(w.L, x, y); g.fillStyle = '#e2e8f0'; g.font = `700 ${w.short.length > 26 ? 17 : 21}px Inter, sans-serif`; g.fillText(w.short.slice(0, 36), x + 34, y); g.font = '17px Inter, sans-serif'; g.fillStyle = /LIVE/.test(st) ? '#4ade80' : /waiting|In use/.test(st) ? '#fbbf24' : '#64748b'; g.fillText(st.slice(0, 38), x + 34, y + 19); });
       dirTex.needsUpdate = true;
       if (liveScreens.lounge) { const P2 = (S.training || []).filter(r => r.status === 'passed').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 4).map(r => `🎉 ${r.user} · ${TR_INFO[r.type] ? TR_INFO[r.type].label : r.type}`);
         const t = ['📌 STAFF NOTICEBOARD', `👥 ${(NET.players || []).length + 1} in the Training Center · ${(S.sessions || []).length} live session${(S.sessions || []).length === 1 ? '' : 's'}`, ...((S.trTop || []).length ? [`🏅 Top trainers: ${S.trTop.slice(0, 3).map(([n, c]) => `${n} ${c}`).join(' · ')}`] : []), ...(S.daily && S.daily.top.length ? [`📅 Daily leader: ${S.daily.top[0][0]} ${S.daily.top[0][1]}/10`] : []), ...(P2.length ? P2.slice(0, 3) : ['No promotions yet. Yours could be first!'])].join('\n'); if (liveScreens.lounge.last !== t) { liveScreens.lounge.last = t; liveScreens.lounge.set(t); } }
@@ -7963,7 +7968,7 @@ const Game3D = (() => {
       showDlg(`${P.title} · Room ${L}`, `<div class="tc-row">${esc(P.sub)} · ${P.time} · run by ${esc(t.hostName || P.who)}</div>
         <div class="tc-row">Status: <b>${esc(wingStatus(w))}</b>${live ? ` · ${live.trainees} trainee${live.trainees === 1 ? '' : 's'} · section ${esc((SEC_LABEL[live.section] || live.section || '').toString())}` : ''}</div>
         ${mineReq ? `<div class="tc-row">📨 Your request #${mineReq.id} is <b>${mineReq.status === 'accepted' ? `with ${esc(mineReq.trainer)}` : 'waiting for a trainer'}</b>.</div>` : ''}
-        <div class="tc-row">${trCanHostC(k) ? '✅ You can host this training.' : trEligC(k) ? '✅ You can take this training.' : `🔒 For ${esc(trFT(t)[0])}; hosted by ${esc(t.hostName || '')}.`}</div>${t.exec ? '<div class="tc-row">👥 Executive training: needs 3+ people in the session (host, panel and trainee).</div>' : ''}`, btns);
+        <div class="tc-row">${trCanHostC(k) ? '✅ You can host this training.' : trEligC(k) ? '✅ You can take this training.' : `🔒 For ${esc(trFT(t)[0])}; hosted by ${esc(t.hostName || '')}.`}</div>${t.exec ? `<div class="tc-row">👥 ${t.board ? 'Board training' : 'Executive training'}: needs ${t.minPeople || 3}+ people in the session (host, panel and trainee).</div>` : ''}`, btns);
     }
     // Appeals Court: mock ban appeals for practice
     let appealsDone = { r:0, t:0 };
@@ -8950,7 +8955,7 @@ const TCG_PLACES = [
   ['🎯', 'Practice Yard', 'On the left. Practice players say real rule-break messages: walk up, press E and pick warn, mute, ban or no action. Your score and streak go on the leaderboard everyone sees. The practice station (E) has easy/medium/hard modes, the 📅 daily challenge (the same 10 cases for everyone, first try counts, with a leaderboard), the 60-second challenge and a reset.'],
   ['🚪', 'Interview Rooms A · B · C', 'On the right. Used for interviews and full training days (group sessions): A = the Helper Training group, B = Trial Mod & Mod Training, C = Head Mod Training. The glass doors only open for that room\'s trainer and trainee. E at the table: interview cards, the plan, and Pass / Not yet for the trainer. Room B\'s monitors show the live community chat; Room C\'s screen shows real training numbers and the staff log.'],
   ['🏢', 'Training Wing lobby', 'Through the east door. The directory board shows every wing room\'s status live; E there lets you jump to any room\'s door.'],
-  ['👔', 'Rooms D–W', 'One room for every training: T = Helper Training, U = Trial Mod Training, V = Mod Training, W = Head Mod Training, Q = Admin Training, D–P = the management trainings, and the team tryout rooms K = Support, N = Appeals, O = Events, R = Media. The sign over the door says LIVE, In use, how many are waiting, or Available. The board inside shows the plan. E at the table: host, join or request that training, the interview cards and the full plan.'],
+  ['👔', 'Rooms D–X', 'One room for every training: T = Helper Training, U = Trial Mod Training, V = Mod Training, W = Head Mod Training, Q = Admin Training, X = ⚖️ Management Board Training (5+ people), D–P = the management trainings, and the team tryout rooms K = Support, N = Appeals, O = Events, R = Media. The sign over the door says LIVE, In use, how many are waiting, or Available. The board inside shows the plan. E at the table: host, join or request that training, the interview cards and the full plan.'],
   ['⚖️', 'Room S · Appeals Court', 'Practice ban appeals: read the punishment, the player\'s words and the facts, then Uphold, Reduce or Overturn. You\'re told if it was fair and why.'],
   ['☕', 'Staff Lounge', 'End of the wing corridor. The noticeboard shows who\'s in the center, live sessions and recent promotions (E: full training board).'],
   ['🏘️', 'Community Wing', 'Through the west door (past the Wall of Fame). A directory just inside (E) walks you to any room.'],
@@ -8975,7 +8980,7 @@ function tcsGuideFull(s) {
   const li = a => `<ul class="tcs-ul">${a.join('')}</ul>`;
   const rk = n => n === 'host' ? 'whoever can host it' : (RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= n) || RANKS.owner).label + '+';
   const roles = Object.entries(S.sessRoles || {}).map(([k, r]) => `<li class="tcs-gi">${r.icon} <b>${esc(r.label)}</b>: ${esc(r.does)}. <small>(${esc(rk(r.need))})</small></li>`);
-  const trs = Object.entries(TR_INFO).filter(([k, t]) => !t.all).map(([k, t]) => { const P = TC_PLANS[k] || {}; return `<li class="tcs-gi">${t.emoji} <b>${esc(t.label)}</b>: ${esc(trFT(t).join(' → '))}${t.optional ? ' (optional)' : ''}${t.exec ? ' (3+ people)' : ''} · run by ${esc(t.hostName || '')} · ${esc(P.room || '')} · ${esc(P.time || '')}</li>`; });
+  const trs = Object.entries(TR_INFO).filter(([k, t]) => !t.all).map(([k, t]) => { const P = TC_PLANS[k] || {}; return `<li class="tcs-gi">${t.emoji} <b>${esc(t.label)}</b>: ${esc(trFT(t).join(' → '))}${t.optional ? ' (optional)' : ''}${t.exec ? ` (${t.minPeople || 3}+ people)` : ''} · run by ${esc(t.hostName || '')} · ${esc(P.room || '')} · ${esc(P.time || '')}</li>`; });
   const bank = S.trBank, ABC = 'ABCD';
   const qa = (list, name) => !bank ? `<div class="tp-info">🔒 The answer key is for Head Moderators+ and session staff, so trainees can't copy it.</div>` :
     list.map(([q, ch, right, why], i) => `<div class="tcs-gi tcs-qa"><b>${i + 1}. ${esc(q)}</b>${ch.map((c, j) => `<div class="tcs-ans ${j === right ? 'ok' : ''}">${j === right ? '✅' : '▫️'} ${ABC[j]}. ${esc(c)}</div>`).join('')}${why ? `<div class="tcs-why">💡 ${esc(why)}</div>` : ''}</div>`).join('');
@@ -9090,16 +9095,17 @@ const TR_MT = [['mt', 'Management Team', '👔', null, 1], ['dcm', 'Deputy Commu
 TR_INFO.headmod = { emoji:'🧑‍⚖️', label:'Mod Training', from:'mod', to:'headmod', host:2, hostName:'Admin+' };
 for (const [k, label, icon, prev, ml] of TR_MT) TR_INFO['m_' + k] = { emoji:icon, label:(prev ? `${(TR_MT.find(d => d[0] === prev) || [, prev])[1]} Training${k === 'dcm' ? ' (Community)' : k === 'dsm' ? ' (Staff)' : ''}` : 'Management Tryout'), to:label, prev, mgmt:k, mlvl:ml, exec:ml >= 8, host:k === 'dir' ? 4 : ml >= 8 ? 5 : 4, hostName:k === 'dir' ? 'Co-Owner+' : ml >= 8 ? 'Owners' : 'higher managers or Co-Owner+' };
 const MT_LVL = Object.fromEntries(TR_MT.map(d => [d[0], d[4]]));
+TR_INFO.m_board = { emoji:'⚖️', label:'Management Board Training', board:true, exec:true, minPeople:5, to:'Management Board', host:4, hostName:'Co-Owner+' };
 TR_INFO.superadmin = { emoji:'⭐', label:'Admin Training', from:'admin', to:'superadmin', host:4, hostName:'Co-Owner+', optional:true };
 const TR_TEAMS = [['t_support', '🛟', 'Support Team', 0.3, 1.5, 'Head Moderator+'], ['t_appeals', '⚖️', 'Appeals Team', 1, 2, 'Admin+'], ['t_events', '🎉', 'Events Team', 0, 1.5, 'Head Moderator+'], ['t_media', '📸', 'Media Team', 0, 1.5, 'Head Moderator+']];
 for (const [k, emoji, team, minLvl, host, hostName] of TR_TEAMS) TR_INFO[k] = { emoji, label:`${team} Tryout`, team, minLvl, host, hostName };
 // from → to text for any training (rank, management or team)
 const lvlLabel = n => (RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= n) || RANKS.owner).label;
-function trFT(t) { if (t.team) return [t.minLvl ? `${lvlLabel(t.minLvl)}+` : 'Anyone', t.team]; if (t.mgmt) return [t.prev ? (TR_MT.find(d => d[0] === t.prev) || [, t.prev])[1] : 'Moderator+', t.to]; return [RANKS[t.from].label, RANKS[t.to].label]; }
-const TC_ROOM_OF = { trial:'T', ridealong:'U', admin:'W', headmod:'V', m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', t_support:'K', m_vp:'L', m_svp:'M', t_appeals:'N', t_events:'O', m_dir:'P', superadmin:'Q', t_media:'R' };
+function trFT(t) { if (t.board) return ['Management or Superadmin', 'Management Board']; if (t.team) return [t.minLvl ? `${lvlLabel(t.minLvl)}+` : 'Anyone', t.team]; if (t.mgmt) return [t.prev ? (TR_MT.find(d => d[0] === t.prev) || [, t.prev])[1] : 'Moderator+', t.to]; return [RANKS[t.from].label, RANKS[t.to].label]; }
+const TC_ROOM_OF = { trial:'T', ridealong:'U', admin:'W', headmod:'V', m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', t_support:'K', m_vp:'L', m_svp:'M', t_appeals:'N', t_events:'O', m_dir:'P', superadmin:'Q', t_media:'R', m_board:'X' };
 function tcGo(L) { const t = typeof Game3D !== 'undefined' && Game3D.tc && Game3D.tc(); if (t && t.goRoom) t.goRoom(L); else toast('🏢', 'Open the Training Center first (/tc).'); }
 function trCanHostC(k) { const t = TR_INFO[k]; if (!t) return false; const lvl = myLvl(); if (lvl >= t.host) return true; if (!t.mgmt || t.exec) return false; return Math.max(0, ...((S.me && S.me.mgmt) || []).map(x => MT_LVL[x] || 0)) > t.mlvl; }
-function trEligC(k) { const t = TR_INFO[k], me = S.me; if (!t || !me || t.all) return false; if (t.team) return lvlOf(me.rank) >= t.minLvl && !(me.teams || []).includes(t.team); if (!t.mgmt) return me.rank === t.from; const L = me.mgmt || []; if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(me.rank) >= 1 && !L.length; }
+function trEligC(k) { const t = TR_INFO[k], me = S.me; if (!t || !me || t.all) return false; if (t.board) return lvlOf(me.rank) >= 0.3 && lvlOf(me.rank) < 4 && !S.board && ((me.mgmt || []).length > 0 || me.rank === 'superadmin'); if (t.team) return lvlOf(me.rank) >= t.minLvl && !(me.teams || []).includes(t.team); if (!t.mgmt) return me.rank === t.from; const L = me.mgmt || []; if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(me.rank) >= 1 && !L.length; }
 const myTrTypes = () => Object.keys(TR_INFO).filter(trEligC);
 const tcAgo = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; };
 const TC_STARS = n => '★'.repeat(n) + '☆'.repeat(5 - n);
@@ -9321,6 +9327,22 @@ function tcsMeHTML() {
       ['🎤', 'Interview', '7 min', 'Questions below.']],
       ['Good-quality work', 'Clear, friendly posts', 'Respects others\' work'],
       ['What kind of content would you make for GameVault?', 'Can you use a picture you found online in a post?', 'How do you make a post people want to read?']),
+    m_board:TP('m_board', 'Management or Superadmin → Management Board', 'about 60 min', [
+      ['👋', 'Welcome to the Board', '5 min', 'What the Management Board does: votes on ranks up to Superadmin, management roles and terminations, and keeps big decisions fair. Owners can act without a vote.'],
+      ['📜', 'How votes work', '10 min', 'Proposals, the majority rule (more than half of the board), never voting on yourself, and when to abstain.'],
+      ['🗳️', 'Mock vote', '15 min', 'The panel runs a practice vote: a promotion to Admin with mixed evidence. The trainee reads the case, asks questions and votes with a reason.'],
+      ['⚠️', 'Hard case', '10 min', 'A termination vote about a popular staff member. The trainee weighs the facts, not popularity, and explains their vote.'],
+      ['🤐', 'Confidentiality', '5 min', 'What stays inside the Board, what can be shared, and what to do about leaks.'],
+      ['🎤', 'Board panel', '15 min', 'Each panel member asks one question below. Needs 5+ people: the host, the trainee and at least 3 panel members.']],
+      ['Votes on facts, not friendships', 'Explains every vote clearly', 'Keeps Board matters private', 'Knows when to abstain', 'Respects the majority'],
+      ['Your friend is up for a promotion vote. What do you do?', 'The facts say no, but everyone likes them. How do you vote?', 'Someone outside the Board asks how a vote went. What do you say?', 'When should a Board member abstain?', 'You lost a vote you cared about. What now?']),
+  });
+  Object.assign(TC_GOOD, {
+    "Your friend is up for a promotion vote. What do you do?":"Say you're friends and abstain, or vote only on the evidence and explain it. Never push others to vote your way.",
+    "The facts say no, but everyone likes them. How do you vote?":"Vote on the facts. Being liked isn't the same as being ready; explain your reason kindly.",
+    "Someone outside the Board asks how a vote went. What do you say?":"Board votes are private. Say the result will be announced if and when it's official.",
+    "When should a Board member abstain?":"When they have a conflict of interest (a friend, a rival, themselves) or don't know the facts well enough.",
+    "You lost a vote you cared about. What now?":"Accept the majority, support the decision in public, and raise new facts later through a new proposal if needed.",
   });
   Object.assign(TC_GOOD, {
     "A player is angry that their game won't load. What do you say first?":"Stay calm and kind, say sorry for the trouble, then ask which game, which device and what they see.",
@@ -9345,7 +9367,7 @@ TP_PRESETS.interview.push(...["Next up for interview, please. Come to your room 
 // the full training day asks the questions of every rank training in it
 TC_PLANS.all.ask = [...new Set(['trial', 'ridealong', 'headmod', 'admin'].flatMap(k => (TC_PLANS[k] || {}).ask || []))];
 // a separate interview for every rank, in rank order, right after the general 🎤 Interview group
-const IV_ORDER = ['trial', 'ridealong', 'headmod', 'admin', 'superadmin', ...TR_TEAMS.map(d => d[0]), ...TR_MT.map(d => 'm_' + d[0]).filter(k => TR_INFO[k]), 'all'];
+const IV_ORDER = ['trial', 'ridealong', 'headmod', 'admin', 'superadmin', ...TR_TEAMS.map(d => d[0]), ...TR_MT.map(d => 'm_' + d[0]).filter(k => TR_INFO[k]), 'm_board', 'all'];
 const ivName = k => { const t = TR_INFO[k]; if (k === 'all') return 'Training day (Helper, Trial Mod, Mod & Head Mod)'; if (!t) return k; return trFT(t).join(' → '); };
 { const old = Object.entries(TP_PCAT); for (const [k] of old) delete TP_PCAT[k];
   for (const [k, v] of old) { TP_PCAT[k] = v; if (k === 'interview') for (const ik of IV_ORDER) if ((TC_PLANS[ik] || {}).ask) TP_PCAT['iv_' + ik] = `🎤 Interview · ${ivName(ik)}`; } }
@@ -9383,7 +9405,7 @@ function renderTcSide(force) {
   } else if (TCS.tab === 'guide') {
     const sec = (s && s.section) || 'intro';
     inner = `<div class="tp-lab">How a session works</div><ol class="tcs-ol"><li>Host from the <b>🎛️ Host</b> tab here, the mod panel, or <b>/training host all</b>.</li><li>Trainees join with <b>/training join</b>. Staff pick a helper role in the <b>🎭 Roles</b> tab.</li><li>Run the sections in order: 👋 Intro → 📝 Quiz → 🎯 Practice → 🧭 Situations → 🎤 Interview.</li><li>Grade everyone. <b>Pass</b> gives the new rank on the site and on Discord.</li></ol>
-      <div class="tp-lab">Where things are</div><ul class="tcs-ul"><li>🏛️ <b>Briefing Hall</b>, straight ahead: openings, announcements, the live board</li><li>📝 <b>Classroom</b>, behind the hall: quiz and situations</li><li>🎯 <b>Practice Yard</b>, on the left: practice players</li><li>🚪 <b>Interview Rooms A · B · C</b>, on the right: interviews and full training days</li><li>🏢 <b>Training Wing</b>, through the east door: a room for every training (T Helper, U Trial Mod, V Mod, W Head Mod, Q Admin, D–P management) and the team tryouts (K Support, N Appeals, O Events, R Media), ⚖️ the Appeals Court (S) and ☕ the Staff Lounge</li><li>🏘️ <b>Community Wing</b>, through the west door: 🛟⚖️🎉📸 team HQs, 📅 Daily Challenge Arena, 🏅 Hall of Fame, 📨 Request Desk, 📚 Guide Library and 🎙️ the Sessions Hall</li></ul>
+      <div class="tp-lab">Where things are</div><ul class="tcs-ul"><li>🏛️ <b>Briefing Hall</b>, straight ahead: openings, announcements, the live board</li><li>📝 <b>Classroom</b>, behind the hall: quiz and situations</li><li>🎯 <b>Practice Yard</b>, on the left: practice players</li><li>🚪 <b>Interview Rooms A · B · C</b>, on the right: interviews and full training days</li><li>🏢 <b>Training Wing</b>, through the east door: a room for every training (T Helper, U Trial Mod, V Mod, W Head Mod, Q Admin, D–P management, X Management Board) and the team tryouts (K Support, N Appeals, O Events, R Media), ⚖️ the Appeals Court (S) and ☕ the Staff Lounge</li><li>🏘️ <b>Community Wing</b>, through the west door: 🛟⚖️🎉📸 team HQs, 📅 Daily Challenge Arena, 🏅 Hall of Fame, 📨 Request Desk, 📚 Guide Library and 🎙️ the Sessions Hall</li></ul>
       <div class="tp-lab">Section guides</div>${Object.keys(SEC).map(k => { const g = TP_GUIDE[k]; return g ? `<details class="tp-guide" ${k === sec ? 'open' : ''}><summary>${SEC[k]}${s && k === s.section ? ' · now' : ''}</summary><div><b>Goal:</b> ${esc(g.goal)}<ol>${g.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div></details>` : ''; }).join('')}
       <div class="tp-row"><button class="tp-btn" onclick="tcsTab('presets')">📣 Open presets</button></div>
       <div class="tp-lab">📖 Full guide: everything, with answers</div>${tcsGuideFull(s)}`;
@@ -9409,7 +9431,7 @@ function renderTcSide(force) {
       const host = (t, ic, lab) => { const ok = t === 'all' ? lvl >= 1.5 : trCanHostC(t); return `<button class="tcs-host ${ok ? '' : 'off'}" ${ok ? `onclick="tcsCmd('/training host ${t}')"` : 'disabled'}><span>${ic}</span><div><b>Host ${lab}</b><small>${ok ? `${TC_PLANS[t].time} · ${esc(TC_PLANS[t].room)}` : `🔒 ${esc((TR_INFO[t] || {}).hostName || 'Head Moderator+')} only`}</small></div></button>`; };
       inner = `<div class="tp-lab">Start a session</div>${host('all', '🏫', 'a full training day', 1.5)}${host('trial', '🎓', 'Helper Training (Trial)', 1.5)}${host('ridealong', '🚓', 'Trial Mod Training (Ride Along)', 1.5)}${host('headmod', '🧑‍⚖️', 'Mod Training', 2)}${host('admin', '🛡️', 'Head Mod Training', 3)}${host('superadmin', '⭐', 'Admin Training', 4)}
         <div class="tp-lab">Team tryouts</div>${TR_TEAMS.map(([k, ic, team]) => host(k, ic, `${team} Tryout`, 0)).join('')}
-        <div class="tp-lab">Management trainings</div>${TR_MT.filter(([k]) => TR_INFO['m_' + k]).map(([k, label, icon]) => host('m_' + k, icon, TR_INFO['m_' + k].label + (TR_INFO['m_' + k].exec ? ' (3+ people)' : ''), 0)).join('')}
+        <div class="tp-lab">Management trainings</div>${TR_MT.filter(([k]) => TR_INFO['m_' + k]).map(([k, label, icon]) => host('m_' + k, icon, TR_INFO['m_' + k].label + (TR_INFO['m_' + k].exec ? ' (3+ people)' : ''), 0)).join('')}${host('m_board', '⚖️', 'Management Board Training (5+ people)', 0)}
         <small style="color:#94a3b8">You'll get the white host uniform and the session controls appear right here.</small>
         ${live.length ? `<div class="tp-lab">Live now</div>${live.map(x => `<div class="tp-person">${(TR_INFO[x.type] || {}).emoji || '🎓'} <b>${esc((TR_INFO[x.type] || {}).label || x.type)} #${x.id}</b><small>host ${esc(x.host)}</small></div>`).join('')}<button class="tp-btn" onclick="tcsTab('roles')">🎭 Join with a role</button>` : ''}`;
     }
