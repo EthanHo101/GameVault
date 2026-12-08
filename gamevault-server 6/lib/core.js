@@ -307,12 +307,15 @@
         case 'training': {
           const sub = (name || '').toLowerCase(), arg = parts[1], more = parts.slice(2).join(' ');
           if (!w.acct && sub) return R('Please sign in first.', 'bad');
-          if (sub === 'request') { const ty = arg && arg !== 'next' && arg !== 'mine' ? arg : TR_NEXT[w.acct.rank]; return ty ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:more })) : R('There\'s no rank training after yours. For management promotions use /training request <management rank>.', 'warn'); }
+          if (sub === 'request') { const ty = arg && arg !== 'next' && arg !== 'mine' ? arg : TR_NEXT[w.acct.rank]; return ty ? fromRes(trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, ty, { ready:more })) : R('There\'s no rank training for you right now. Try a team tryout (/training request support, appeals, events or media) or a management training (/training request <management role>).', 'warn'); }
           if (['accept', 'deny', 'cancel'].includes(sub)) return arg ? fromRes(trAct(db, trActor(db, w), sub, arg, more)) : R(`Usage: /training ${sub} <#id|name>${sub === 'deny' ? ' [reason]' : ''}`, 'warn');
           if (sub === 'host') return arg ? fromRes(sessCreate(db, w, arg)) : R('Usage: /training host <all|trial|ridealong|admin> (group session) or /training host <#request id> (1-on-1)', 'warn');
           if (sub === 'join') return fromRes(sessJoin(db, w, parts.slice(1).join(' ')));
           if (sub === 'time' || sub === 'schedule') return arg && more ? fromRes(trSchedule(db, w, arg, more)) : R('Usage: /training time <#id> <in how long, e.g. 30m, 2h, 1d>', 'warn');
           if (sub === 'stats') return R(trStatsText(db), 'info');
+          if (sub === 'step') return arg ? fromRes(trStep(db, w, arg, parts[2] || 'next')) : R('Usage: /training step <#id> <next|back|number>', 'warn');
+          if (sub === 'rate') return arg && parts[2] ? fromRes(trRate(db, w, arg, parts[2], parts.slice(3).join(' '))) : R('Usage: /training rate <#id> <1-5> [comment]', 'warn');
+          if (sub === 'me' || sub === 'history') { const m = trMine(db, w, (extra && extra.online) || []); return R(m.hist.length || m.open.length ? `🎓 Your training record\n${m.open.map(o => `⏳ #${o.id} ${TR_TYPES[o.type].label}: #${o.pos} of ${o.of} in line`).join('\n')}${m.open.length ? '\n' : ''}${m.hist.slice(0, 8).map(h => `${{ passed:'🎉', failed:'📝', denied:'❌', expired:'⌛', cancelled:'✖' }[h.status]} #${h.id} ${TR_TYPES[h.type] ? TR_TYPES[h.type].label : h.type} · ${h.status === 'failed' ? 'not yet' : h.status}${h.trainer ? ` · ${h.trainer}` : ''}${h.card ? ` · scorecard ${h.card.reduce((n, x) => n + x.s, 0)}/${h.card.length * 2}` : ''}${h.canRate ? ` · rate it: /training rate ${h.id} 5` : ''}`).join('\n')}`.replace(/\n+$/, '') : '🎓 No trainings yet. Type /training request to ask for yours.', 'info'); }
           if (sub === 'lock' || sub === 'unlock') return fromRes(ops.trainingCtl(db, { name:w.name }, { what:'join', on:sub === 'unlock' }));
           if (sub === 'roles') return fromRes(ops.trainingCtl(db, { name:w.name }, { what:'roles', on:arg ? /^(open|on)$/i.test(arg) : undefined }));
           if (sub === 'kick') return arg ? fromRes(ops.trainingCtl(db, { name:w.name }, { what:'kick', name:arg })) : R('Usage: /training kick <name>', 'warn');
@@ -320,7 +323,7 @@
           if (sub === 'panel') return { ok:true, client:{ trPanel:true } };
           if (sub === 'list') { const l = trView(db, w).filter(r => r.status === 'open' || r.status === 'accepted'); return R(l.length ? 'Training requests:\n' + l.map(r => `#${r.id} ${TR_TYPES[r.type].emoji} ${TR_TYPES[r.type].label} · ${r.user} · ${r.status}${r.trainer ? ` (trainer ${r.trainer}, Room ${r.room})` : ''}`).join('\n') : 'No open training requests.'); }
           const mine = w.acct ? trView(db, w).filter(r => r.user && key(r.user) === key(w.acct.name)).slice(0, 3) : [];
-          return R('🎓 Staff training: each training is named after the rank that takes it. Type /training request to ask for yours.\n• 🤝 Helper Tryout: Members → Helper (/training request helper)\n• 🎓 Helper Training (Trial): Helpers → Trial Moderator (/training request trial)\n• 🚓 Trial Mod Training (Ride Along): Trial Moderators → Moderator (/training request ridealong)\n• 🧑‍⚖️ Mod Training: Moderators → Head Moderator (/training request headmod)\n• 🛡️ Head Mod Training (optional): Head Moderators → Admin (/training request admin)\n• ⭐ Admin Training (optional): Admins → Superadmin (/training request superadmin)\n• 💎 Superadmin Training (optional): Superadmins → Co-Owner (/training request coowner)\n• /training request <management role you want> (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, pres, chair, dir): management trainings, also named after the role that takes them (e.g. Deputy Community Manager Training makes you a Community Manager)\n• /training join  join a live session\n• /tc  go to the Training Center\n• /training stats  top trainers this month\nTrainers: /training time <#id> <2h> (sets the start; reminders 15 min before) · /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
+          return R('🎓 Staff training: each training is named after the rank that takes it. Type /training request to ask for yours.\n• 🎓 Helper Training (Trial): Helpers → Trial Moderator (/training request trial)\n• 🚓 Trial Mod Training (Ride Along): Trial Moderators → Moderator (/training request ridealong)\n• 🧑‍⚖️ Mod Training: Moderators → Head Moderator (/training request headmod)\n• 🛡️ Head Mod Training (optional): Head Moderators → Admin (/training request admin)\n• ⭐ Admin Training (optional): Admins → Superadmin (/training request superadmin)\n• Team tryouts: 🛟 Support (Helpers+), ⚖️ Appeals (Moderators+), 🎉 Events and 📸 Media (anyone): /training request support · appeals · events · media\n• /training request <management role you want> (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir): management trainings, also named after the role that takes them (e.g. Deputy Community Manager Training makes you a Community Manager). Executive trainings need 3+ people in a session. President and Chairman are appointed, not trained.\n• /training join  join a live session\n• /tc  go to the Training Center\n• /training stats  top trainers this month\n• /training me  your training record and reports · /training rate <#id> <1-5>  rate your trainer\nTrainers: /training time <#id> <2h> (sets the start; reminders 15 min before) · /training step <#id> next (move the trainee along the plan) · /training host <type|#id> · /startsection · /endsection · /graderesults · /cancel training · /training list · /training accept <#id> · /training deny <#id> [reason] · /pass <name> · /fail <name> [feedback]' + (mine.length ? '\nYour requests: ' + mine.map(r => `#${r.id} ${TR_TYPES[r.type].label} (${r.status})`).join(', ') : ''));
         }
         case 'startsection': case 'endsection': return name ? fromRes(sessSection(db, w, name, cmd === 'startsection')) : R(`Usage: /${cmd} <intro|quiz|practice|situations|interview>`, 'warn');
         case 'graderesults': { const s = w.acct && liveSessionOf(db, w.acct.name); if (!s || (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker')) return R('Only the host or the Ranker can grade.', 'bad'); if (!Object.keys(s.trainees).length) return R('Nobody has joined your session yet.', 'warn'); s.status = 'grading'; s.section = null; return { ok:true, client:{ trPanel:'grade' } }; }
@@ -556,37 +559,42 @@
       ridealong: { label:'Trial Mod Training', emoji:'🚓', aka:'Ride Along', need:'trialmod', to:'mod',      host:1.5, hostD:5, dNeed:3, dTo:'Moderator',       hostName:'Head Moderator+' },
       admin:     { label:'Head Mod Training', emoji:'🛡️', need:'headmod',  to:'admin',    host:3, hostD:7, dNeed:5, dTo:'Admin',           hostName:'Superadmin+', optional:true },
       headmod:   { label:'Mod Training', emoji:'🧑‍⚖️', need:'mod',   to:'headmod',  host:2, hostD:6, dNeed:4, dTo:'Head Moderator',  hostName:'Admin+' },
-      helper:    { label:'Helper Tryout',   emoji:'🤝', need:'member', to:'helper',   host:1.5, hostD:5, dNeed:0, dTo:'Helper',        hostName:'Head Moderator+' },
       superadmin:{ label:'Admin Training', emoji:'⭐', need:'admin', to:'superadmin', host:4, hostD:8, dNeed:6, dTo:'Superadmin', hostName:'Co-Owner+', optional:true },
-      coowner:   { label:'Superadmin Training', emoji:'💎', need:'superadmin', to:'coowner', host:5, hostD:9, dNeed:7, dTo:'Co-Owner',   hostName:'Owner', optional:true },
+      // team (division) tryouts: join a staff team. minLvl = lowest site rank that can try out
+      t_support: { label:'Support Team Tryout', emoji:'🛟', team:'Support Team', minLvl:0.3, host:1.5, hostD:5, dNeed:2, dTo:'Support Team', hostName:'Head Moderator+' },
+      t_appeals: { label:'Appeals Team Tryout', emoji:'⚖️', team:'Appeals Team', minLvl:1,   host:2,   hostD:6, dNeed:4, dTo:'Appeals Team', hostName:'Admin+' },
+      t_events:  { label:'Events Team Tryout',  emoji:'🎉', team:'Events Team',  minLvl:0,   host:1.5, hostD:5, dNeed:0, dTo:'Events Team',  hostName:'Head Moderator+' },
+      t_media:   { label:'Media Team Tryout',   emoji:'📸', team:'Media Team',   minLvl:0,   host:1.5, hostD:5, dNeed:0, dTo:'Media Team',   hostName:'Head Moderator+' },
     };
-    const TR_ALIAS = { trial:'trial', ridealong:'ridealong', ride:'ridealong', ra:'ridealong', admin:'admin', admintraining:'admin', headmod:'headmod', headmoderator:'headmod', hm:'headmod', headmodtraining:'headmod', helper:'helper', tryout:'helper', helpertryout:'helper', helpertraining:'trial', trialmodtraining:'ridealong', trialtraining:'ridealong', modtraining:'headmod', superadmin:'superadmin', super:'superadmin', sa:'superadmin', coowner:'coowner', co:'coowner', superadmintraining:'coowner' };
+    const TR_ALIAS = { trial:'trial', ridealong:'ridealong', ride:'ridealong', ra:'ridealong', admin:'admin', admintraining:'admin', headmod:'headmod', headmoderator:'headmod', hm:'headmod', headmodtraining:'headmod', helpertraining:'trial', trialmodtraining:'ridealong', trialtraining:'ridealong', modtraining:'headmod', superadmin:'superadmin', super:'superadmin', sa:'superadmin', support:'t_support', supportteam:'t_support', appeals:'t_appeals', appealsteam:'t_appeals', events:'t_events', eventsteam:'t_events', media:'t_media', mediateam:'t_media', tsupport:'t_support', tappeals:'t_appeals', tevents:'t_events', tmedia:'t_media' };
     TR_ALIAS.headmodtraining = 'admin'; TR_ALIAS.admintraining = 'superadmin';
-    const TR_NEXT = { member:'helper', helper:'trial', trialmod:'ridealong', mod:'headmod', headmod:'admin', admin:'superadmin', superadmin:'coowner' };   // "/training request" with no type picks the one for your rank
+    const TR_NEXT = { helper:'trial', trialmod:'ridealong', mod:'headmod', headmod:'admin', admin:'superadmin' };   // "/training request" with no type picks the one for your rank
     // management promotions: one training per management rank. prev = the role you need first; exec ranks are run by Owners (Directive: Co-Owner+)
     const MT_DEF = [['mt', 'Management Team', '👔', null, 1], ['dcm', 'Deputy Community Manager', '🌐', 'mt', 2], ['cm', 'Community Manager', '🌐', 'dcm', 3], ['dsm', 'Deputy Staff Manager', '📋', 'mt', 4],
       ['sm', 'Staff Manager', '📋', 'dsm', 5], ['hos', 'Head of Staff', '🧭', 'sm', 6], ['shos', 'Senior Head of Staff', '🧭', 'hos', 7], ['vp', 'Vice President', '🕴️', 'shos', 8], ['svp', 'Senior Vice President', '🕴️', 'vp', 9],
       ['pres', 'President', '🕴️', 'svp', 10], ['chair', 'Chairman', '🕴️', 'pres', 11], ['dir', 'Directive', '🔱', 'chair', 12]];
     const MT_LABEL = Object.fromEntries(MT_DEF.map(d => [d[0], d[1]]));
     for (const [k, label, icon, prev, ml] of MT_DEF) {
+      if (k === 'pres' || k === 'chair') continue;   // President and Chairman are appointed, not trained
       const exec = ml >= 8;
       TR_TYPES['m_' + k] = { label:(prev ? `${MT_LABEL[prev]} Training${k === 'dcm' ? ' (Community)' : k === 'dsm' ? ' (Staff)' : ''}` : 'Management Tryout'), emoji:icon, mgmt:k, prev, mlvl:ml, exec, need:null, to:null, toLabel:label, host:k === 'dir' ? 4 : exec ? 5 : 4, hostD:k === 'dir' ? 8 : exec ? 9 : 8, dNeed:99, dTo:label,
         hostName:k === 'dir' ? 'Co-Owner+' : exec ? 'Owner' : 'higher manager or Co-Owner+', mgmtTr:true };
       for (const a of [k, 'm' + k, 'mgmt' + k, label.toLowerCase().replace(/[^a-z]/g, '')]) TR_ALIAS[a] = 'm_' + k;
     }
     TR_ALIAS.admin = 'admin';   // "admin" stays Admin Training
-    const trElig = (t, acct) => { if (!acct) return false; if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
-    const trNeedText = t => t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
-    const trToLabel = t => t.mgmt ? t.toLabel : RANKS[t.to].label;
+    const trElig = (t, acct) => { if (!acct) return false; if (t.team) return lvlOf(acct.rank) >= t.minLvl && !(acct.teams || []).includes(t.team); if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
+    const trNeedText = t => t.team ? (t.minLvl ? `${(RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= t.minLvl) || RANKS.owner).label}s and above who aren't in the ${t.team} yet` : `anyone who isn't in the ${t.team} yet`) : t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
+    const trToLabel = t => t.team ? `${t.team} member` : t.mgmt ? t.toLabel : RANKS[t.to].label;
     const aToLabel = t => { const l = trToLabel(t); return (/^[AEIOU]/.test(l) ? 'an ' : 'a ') + l; };
-    const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Management Wing`;
+    const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Training Wing`;
     function trPromote(t, acct) {
+      if (t.team) { const T = acct.teams || (acct.teams = []); if (!T.includes(t.team)) T.push(t.team); return; }
       if (!t.mgmt) { acct.rank = t.to; return; }
       const L = (acct.mgmt || []).filter(k => k !== t.prev || k === 'mt'); if (!L.includes(t.mgmt)) L.push(t.mgmt); if (!L.includes('mt')) L.push('mt'); acct.mgmt = L;
     }
     const trList = db => db.training || (db.training = {});
-    // rooms D–R in the Management Wing: one per training; Trial / Ride Along / Head Mod / Admin use Interview Rooms A–C
-    const TR_ROOM = { m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', helper:'K', m_vp:'L', m_svp:'M', m_pres:'N', m_chair:'O', m_dir:'P', superadmin:'Q', coowner:'R' };
+    // rooms D–W in the Training Wing: one room per training (Interview Rooms A–C are for interviews and group sessions)
+    const TR_ROOM = { trial:'T', ridealong:'U', headmod:'V', admin:'W', m_mt:'D', m_dcm:'E', m_cm:'F', m_dsm:'G', m_sm:'H', m_hos:'I', m_shos:'J', t_support:'K', m_vp:'L', m_svp:'M', t_appeals:'N', t_events:'O', m_dir:'P', superadmin:'Q', t_media:'R' };
     const dLvl = id => (id && opt.discordLevel ? opt.discordLevel(id) || 0 : 0);
     function trSchedule(db, w, ref, when) {
       const r = trFind(db, ref, 'accepted'); if (!r) return E(`No training in progress for “${ref}”. Accept it first.`);
@@ -602,15 +610,16 @@
       return OK(`📅 ${t.label} #${r.id} starts ${at}.${r.reminded ? '' : ` ${r.user || r.discordTag} and you get a reminder 15 minutes before.`}`, { icon:'📅', request:r });
     }
     function trStats(db, since) {
-      const by = {}, add = (n, k) => { if (!n) return; const x = by[key(n)] || (by[key(n)] = { name:n, passed:0, notyet:0, sessions:0 }); x[k]++; };
+      const by = {}, add = (n, k) => { if (!n) return; const x = by[key(n)] || (by[key(n)] = { name:n, passed:0, notyet:0, sessions:0, rs:0, rn:0 }); x[k]++; };
       for (const r of Object.values(trList(db))) if ((r.doneAt || 0) >= since && (r.status === 'passed' || r.status === 'failed')) add(r.trainerName || r.trainer || r.by, r.status === 'passed' ? 'passed' : 'notyet');
       for (const s of Object.values(db.sessions || {})) if ((s.endedAt || s.at || 0) >= since && s.status === 'done') add(s.hostName, 'sessions');
-      return Object.values(by).map(x => ({ ...x, total:x.passed + x.notyet + x.sessions })).sort((a, b) => b.total - a.total);
+      for (const r of Object.values(trList(db))) if (r.rating && (r.rating.at || 0) >= since && by[key(r.trainerName || r.trainer || '')]) { const x = by[key(r.trainerName || r.trainer)]; x.rs += r.rating.s; x.rn++; }
+      return Object.values(by).map(x => ({ ...x, total:x.passed + x.notyet + x.sessions, stars:x.rn ? Math.round(x.rs / x.rn * 10) / 10 : null })).sort((a, b) => b.total - a.total);
     }
     const monthStart = () => { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
     function trStatsText(db) {
       const L = trStats(db, monthStart()).slice(0, 10);
-      return '🏅 Top trainers this month\n' + (L.length ? L.map((x, i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${x.name}: ${x.total} (🎉 ${x.passed} passed · 📝 ${x.notyet} not yet · 🎙️ ${x.sessions} sessions)`).join('\n') : 'No trainings finished yet this month.');
+      return '🏅 Top trainers this month\n' + (L.length ? L.map((x, i) => `${['🥇', '🥈', '🥉'][i] || `${i + 1}.`} ${x.name}: ${x.total} (🎉 ${x.passed} passed · 📝 ${x.notyet} not yet · 🎙️ ${x.sessions} sessions)${x.stars ? ` · ⭐ ${x.stars} (${x.rn})` : ''}`).join('\n') : 'No trainings finished yet this month.');
     }
     // runs every 30 s on the server: 15-minute reminders and closing requests nobody picked up in 7 days
     function tick(db) {
@@ -624,7 +633,7 @@
         }
         if (r.status === 'accepted' && r.when && !r.reminded && t0 >= r.when - TR_REMIND && t0 < r.when + 30 * 60e3) {
           r.reminded = true; changed = true;
-          for (const n of [r.user, r.trainerName]) if (n) notify(db, n, '⏰', `${t.label} #${r.id} starts in about 15 minutes · ${'ABC'.includes(r.room) ? `Interview Room ${r.room}` : `Room ${r.room} in the Management Wing`} (/tc).`);
+          for (const n of [r.user, r.trainerName]) if (n) notify(db, n, '⏰', `${t.label} #${r.id} starts in about 15 minutes · ${'ABC'.includes(r.room) ? `Interview Room ${r.room}` : `Room ${r.room} in the Training Wing`} (/tc).`);
           trEmit('remind', r);
         }
       }
@@ -650,7 +659,7 @@
     }
     // who: { name, discordId, discordTag }; opts.checked = the Discord bot already checked their Discord rank
     function trCreate(db, who, type, form, opts = {}) {
-      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: helper, trial, ridealong, headmod, admin, superadmin, coowner, or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, pres, chair, dir).');
+      const t = TR_TYPES[TR_ALIAS[String(type || '').toLowerCase().replace(/[\s_-]/g, '')]]; if (!t) return E('Training types: trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir).');
       const tk = Object.keys(TR_TYPES).find(k => TR_TYPES[k] === t);
       const acct = who.name ? db.accounts[key(who.name)] : null;
       if (!opts.checked) {
@@ -668,8 +677,9 @@
       return OK(`${t.emoji} Your ${t.label} request #${r.id} was sent! ${/^[AEIOU]/.test(t.hostName) ? 'An' : 'A'} ${t.hostName} will pick it up.`, { icon:t.emoji, data:{ id:r.id }, request:r });
     }
     // a: actor from trActor (or built by the bot). action: accept | deny | pass | fail | cancel
-    function trAct(db, a, action, ref, why) {
+    function trAct(db, a, action, ref, why, card) {
       const want = { accept:'open', deny:'open', pass:'accepted', fail:'accepted', cancel:null }[action];
+      { const r0 = action === 'pass' && trFind(db, ref, 'accepted'), t0 = r0 && TR_TYPES[r0.type]; if (t0 && t0.exec && !a.fromSession) return E(`${t0.emoji} ${t0.label} needs 3+ people. Run it as a session with a panel: /training host ${r0.type}, then grade it there.`); }
       if (want === undefined) return E('Unknown training action.');
       const r = trFind(db, ref, want || null); if (!r) return E(`No ${want ? want + ' ' : ''}training request for “${ref}”.`);
       const t = TR_TYPES[r.type];
@@ -690,9 +700,11 @@
         trEmit('accept', r, a); return OK(`✅ You're running ${who}'s ${t.label}. Meet in ${roomName(r.room)} (/tc). Then /pass ${who} or /fail ${who} [feedback].`, { icon:'✅', request:r });
       }
       r.why = String(why || '').slice(0, 500); r.doneAt = now(); r.by = a.label;
+      if ((action === 'pass' || action === 'fail') && Array.isArray(card) && card.length) r.card = card.slice(0, 10).map(x => ({ c:String(x && x.c || '').slice(0, 90), s:Math.max(0, Math.min(2, Math.round(+(x && x.s) || 0))) })).filter(x => x.c);
+      const cardTxt = r.card && r.card.length ? ` Scorecard ${r.card.reduce((n, x) => n + x.s, 0)}/${r.card.length * 2}.` : '';
       if (action === 'deny' || action === 'fail') {
         r.status = action === 'deny' ? 'denied' : 'failed';
-        if (r.user) notify(db, r.user, action === 'deny' ? '❌' : '📝', action === 'deny' ? `Your ${t.label} request was denied${r.why ? `: ${r.why}` : '.'}` : `You didn't pass your ${t.label} this time${r.why ? `. Feedback: ${r.why}` : ''}. You can request again whenever you're ready.`);
+        if (r.user) notify(db, r.user, action === 'deny' ? '❌' : '📝', action === 'deny' ? `Your ${t.label} request was denied${r.why ? `: ${r.why}` : '.'}` : `You didn't pass your ${t.label} this time${r.why ? `. Feedback: ${r.why}` : ''}.${cardTxt} Your full report is in the Training Center (🎓 Me tab). You can request again in 3 days.`);
         log(db, { label:a.label }, action === 'deny' ? '❌' : '📝', `${action === 'deny' ? 'Denied' : 'Not passed:'} ${esc(t.label)} #${r.id} for <strong>${esc(who)}</strong>.`, 'staff');
         trEmit(action, r, a); return OK(action === 'deny' ? `❌ Denied ${who}'s ${t.label}.` : `📝 Marked ${who}'s ${t.label} as not passed. They got your feedback.`, { request:r });
       }
@@ -701,7 +713,7 @@
       const acct = r.user && db.accounts[key(r.user)];
       if (acct && trElig(t, acct)) {
         trPromote(t, acct); r.sitePromoted = true;
-        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${aToLabel(t)}.`);
+        notify(db, acct.name, '🎉', `You passed your ${t.label}! You're now ${aToLabel(t)}.${cardTxt} Rate your trainer in the Training Center (🎓 Me tab).`);
         chatPush(db, { type:'system', text:`🎉 ${acct.name} passed their ${t.label} and is now ${aToLabel(t)}!` });
       }
       log(db, { label:a.label }, '🎉', `<strong>${esc(who)}</strong> passed ${esc(t.label)} #${r.id}${r.sitePromoted ? ` and is now ${aToLabel(t)}` : ''}.`, t.mgmt ? 'rank' : 'staff');
@@ -744,12 +756,50 @@
         const w = who(db, actor); if (!w.acct) return E(needAcct(w));
         return trCreate(db, { name:w.acct.name, discordId:w.acct.discordId, discordTag:w.acct.discordTag }, type, { avail, ready, notes });
       },
-      trainingAct(db, actor, { action, id, why }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); return trAct(db, trActor(db, w), action, id, why); },
+      trainingAct(db, actor, { action, id, why, card }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); return trAct(db, trActor(db, w), action, id, why, card); },
+      trainingStep(db, actor, { id, to }) { const w = who(db, actor); if (!w.acct) return E(needAcct(w)); return trStep(db, w, id, to); },
+      trainingRate(db, actor, { id, stars, note }) { const w = who(db, actor); return trRate(db, w, id, stars, note); },
     });
+    // live progress through a 1-on-1: the trainer moves the step along, the trainee sees it
+    function trStep(db, w, ref, to) {
+      const r = trFind(db, ref, 'accepted'); if (!r) return E(`No training in progress for “${ref}”.`);
+      const t = TR_TYPES[r.type], mine = r.trainerName && w.acct && key(r.trainerName) === key(w.acct.name);
+      if (!mine && !canHost(t, trActor(db, w))) return E('Only the trainer can move the steps.');
+      const cur = r.step || 0, v = String(to || 'next').toLowerCase(), n = v === 'next' ? cur + 1 : v === 'back' ? cur - 1 : parseInt(v, 10) - 1;
+      if (!Number.isFinite(n)) return E('Usage: /training step <#id> <next|back|number>');
+      r.step = Math.max(0, Math.min(20, n)); r.stepAt = now();
+      return OK(`➡️ ${t.label} #${r.id}: step ${r.step + 1}.`, { icon:'➡️', request:r });
+    }
+    // trainees rate their trainer once, up to 14 days after the result
+    function trRate(db, w, ref, stars, note) {
+      if (!w.acct) return E('Please sign in first.');
+      const n = String(ref || '').replace(/^#/, ''), r = trList(db)[n];
+      if (!r || !r.user || key(r.user) !== key(w.acct.name)) return E('You can only rate your own trainings.');
+      if (r.status !== 'passed' && r.status !== 'failed') return E('You can rate it once it\'s finished.');
+      if (r.rating) return E('You already rated this training. Thanks!');
+      if (now() - (r.doneAt || 0) > 14 * 864e5) return E('Ratings close 14 days after the training.');
+      const st = Math.round(+stars); if (!(st >= 1 && st <= 5)) return E('Give 1 to 5 stars.');
+      r.rating = { s:st, note:String(note || '').slice(0, 300), at:now() };
+      const t = TR_TYPES[r.type];
+      if (r.trainerName) notify(db, r.trainerName, '⭐', `${w.acct.name} rated your ${t.label} ${'★'.repeat(st)}${'☆'.repeat(5 - st)}${r.rating.note ? `: “${r.rating.note}”` : ''}`);
+      trEmit('rate', r, { label:w.acct.name });
+      return OK(`⭐ Thanks! You gave ${r.trainer || 'your trainer'} ${st}/5.`, { icon:'⭐' });
+    }
+    // everything a trainee needs about their own trainings: history with reports, queue spot, retake waits
+    function trMine(db, w, online) {
+      if (!w.acct) return null;
+      const all = Object.values(trList(db)).filter(r => r.user && key(r.user) === key(w.acct.name)), t0 = now();
+      const hist = all.filter(r => ['passed', 'failed', 'denied', 'expired', 'cancelled'].includes(r.status)).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 20)
+        .map(r => ({ id:r.id, type:r.type, status:r.status, trainer:r.trainer || r.by || null, at:r.at, doneAt:r.doneAt || null, why:r.why || '', card:r.card || null, rating:r.rating ? r.rating.s : null, canRate:(r.status === 'passed' || r.status === 'failed') && !r.rating && !!r.trainer && t0 - (r.doneAt || 0) < 14 * 864e5 }));
+      const hostsOn = tk => (online || []).filter(o => o && o.name && key(o.name) !== key(w.acct.name)).filter(o => { const ww = who(db, { name:o.name }); return ww.acct && canHost(TR_TYPES[tk], trActor(db, ww)); }).length;
+      const open = all.filter(r => r.status === 'open').map(r => { const q = Object.values(trList(db)).filter(x => x.status === 'open' && x.type === r.type).sort((a, b) => a.at - b.at); return { id:r.id, type:r.type, pos:q.findIndex(x => x.id === r.id) + 1, of:q.length, hosts:hostsOn(r.type), expires:(r.at || t0) + TR_EXPIRE }; });
+      const waits = {}; for (const r of all) if (r.status === 'failed' && t0 - (r.doneAt || 0) < TR_RETAKE) waits[r.type] = Math.max(waits[r.type] || 0, (r.doneAt || 0) + TR_RETAKE);
+      return { hist, open, waits, passed:all.filter(r => r.status === 'passed').length };
+    }
     function trView(db, w) {
       const staff = w.lvl >= 0.3, t = now(), mine = r => w.acct && ((r.user && key(r.user) === key(w.acct.name)) || (r.trainerName && key(r.trainerName) === key(w.acct.name)));
       return Object.values(trList(db)).filter(r => (r.status === 'open' || r.status === 'accepted' || t - (r.doneAt || r.at) < 7 * 864e5) && (staff || mine(r)))
-        .map(r => ({ id:r.id, type:r.type, user:r.user || r.discordTag, trainer:r.trainer || null, trainerName:r.trainerName || null, status:r.status, room:r.room || null, at:r.at, avail:staff ? r.avail : '' }))
+        .map(r => ({ id:r.id, type:r.type, user:r.user || r.discordTag, trainer:r.trainer || null, trainerName:r.trainerName || null, status:r.status, room:r.room || null, at:r.at, avail:staff ? r.avail : '', step:r.step || 0, when:r.when || null, doneAt:r.doneAt || null, ready:staff || mine(r) ? r.ready || '' : '' }))
         .sort((a, b) => b.at - a.at).slice(0, 40);
     }
     /* ── training sessions: a host runs a Trial / Ride Along / Admin Training with sections and a grade panel ── */
@@ -824,7 +874,7 @@
     const sessT = s => s.type === 'all' ? TR_ALL : TR_TYPES[s.type];
     function sessHost(db, w, type) {
       if (type === 'all') type = 'trial';
-      const t = TR_TYPES[type]; if (!t) return E('Training types: all, helper, trial, ridealong, headmod, admin, superadmin, coowner, or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, pres, chair, dir).');
+      const t = TR_TYPES[type]; if (!t) return E('Training types: all, trial, ridealong, headmod, admin, superadmin, a team (support, appeals, events, media), or a management rank (mt, dcm, cm, dsm, sm, hos, shos, vp, svp, dir).');
       if (!canHost(t, trActor(db, w))) return E(`Only ${t.hostName} can host ${t.label}s.`);
       return null;
     }
@@ -938,7 +988,9 @@
     function sessGrade(db, w, { results }) {
       const s = w.acct && liveSessionOf(db, w.acct.name); if (!s) return E('You\'re not in a training session.');
       if (key(s.hostName) !== key(w.acct.name) && sRole(s, w.acct.name) !== 'ranker') return E('Only the host or the Ranker can grade.');
-      const a = trActor(db, w), out = [];
+      const a = Object.assign(trActor(db, w), { fromSession:true }), out = [];
+      const people = 1 + Object.keys(s.roles || {}).length + Object.keys(s.trainees || {}).length;
+      if (sessT(s).exec && people < 3) return E(`${sessT(s).emoji} ${sessT(s).label} needs 3+ people in the session (it has ${people}). Ask others to join as panel members (/training join cohost, grader, appeals…).`);
       for (const r of (results || [])) {
         const tr = s.trainees[r.name]; if (!tr || tr.result) continue;
         const sc = sessScores(s, r.name), fb = String(r.feedback || '').slice(0, 400);
@@ -1359,7 +1411,7 @@
       extra = extra || {};
       boardSeats(db);
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
-      const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
+      const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, teams:w.acct.teams || [], locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
                             avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
                             email:w.acct.email || '', discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
@@ -1383,7 +1435,7 @@
       }
       Object.values(best).forEach(l => { l.sort((x, y) => y[1] - x[1]); l.splice(10); });
       return {
-        perkList:PERKS, me, myRank:w.rank, daily:dailyView(db, w), trTop:w.lvl >= 0.3 ? trStats(db, monthStart()).slice(0, 5).map(x => [x.name, x.total]) : [], trBank:(w.lvl >= 1.5 || (w.acct && (s0 => !!(s0 && sRole(s0, w.acct.name)))(liveSessionOf(db, w.acct.name)))) ? { quiz:TR_QUIZ, situations:TR_SITUATIONS } : null, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
+        perkList:PERKS, me, myRank:w.rank, daily:dailyView(db, w), trTop:w.lvl >= 0.3 ? trStats(db, monthStart()).slice(0, 5).map(x => [x.name, x.total, x.stars]) : [], trMine:trMine(db, w, extra.online || []), teamRoster:Object.fromEntries(Object.values(TR_TYPES).filter(t => t.team).map(t => [t.team, Object.values(db.accounts).filter(a => (a.teams || []).includes(t.team)).map(a => a.name).slice(0, 40)])), trBank:(w.lvl >= 1.5 || (w.acct && (s0 => !!(s0 && sRole(s0, w.acct.name)))(liveSessionOf(db, w.acct.name)))) ? { quiz:TR_QUIZ, situations:TR_SITUATIONS } : null, codeRole:actor && actor.codeRole || null, accounts, isMgmt:mgView, board:boardView(db, w), canStatus:canGiveStatus(w), statuses:STATUSES, mgmtRoles:MGMT, sessRoles:SROLES,
         mgmtNotes:mgView ? (db.mgmtNotes || []) : [], ownerNotes:w.lvl >= 4 ? (db.ownerNotes || []) : [],
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
