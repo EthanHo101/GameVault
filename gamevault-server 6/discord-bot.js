@@ -877,46 +877,89 @@ i => reply(i, `🏓 Pong! ${Math.round(i.client.ws.ping)} ms · online for ${fmt
 // every new training request pings the host rank AND @Management Team
 function trPings(g, hostRole) { return [roleByWord(g, hostRole), roleByWord(g, 'Management Team')].filter((r, k, a) => r && a.findIndex(x => x && x.id === r.id) === k); }
 const TRAINING = {
-  trial:     { label:'Helper Training', emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+' },
-  ridealong: { label:'Trial Mod Training', emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate' },
-  admin:     { label:'Head Mod Training', emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
+  helper:     { label:'Helper Tryout',       emoji:'🤝', need:0,        from:'Member',          to:'Helper',          host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'a short tryout with a Head Moderator+' },
+  trial:      { label:'Helper Training',     emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+', aka:'Trial' },
+  ridealong:  { label:'Trial Mod Training',  emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate', aka:'Ride Along' },
+  headmod:    { label:'Mod Training',        emoji:'🧑‍⚖️', need:LV.mod,   from:'Moderator',       to:'Head Moderator',  host:LV.admin, hostRole:'Admin',          hostName:'Admin+',          what:'a leadership training with an Admin+' },
+  admin:      { label:'Head Mod Training',   emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
+  superadmin: { label:'Admin Training',      emoji:'⭐', need:LV.admin,  from:'Admin',           to:'Superadmin',      host:LV.co,    hostRole:'Co-Owner',       hostName:'Co-Owner+',       what:'a senior staff training with a Co-Owner+', optional:true },
+  coowner:    { label:'Superadmin Training', emoji:'💎', need:LV.super,  from:'Superadmin',      to:'Co-Owner',        host:LV.owner, hostRole:'Owner',          hostName:'Owner',           what:'a training with the Owner', optional:true },
 };
+// management: one training per management role. Named after the role that takes it (Deputy Community Manager Training → Community Manager).
+const MGMT_TR = [['mt', 'Management Team', '👔', null, 1], ['dcm', 'Deputy Community Manager', '🌐', 'mt', 2], ['cm', 'Community Manager', '🌐', 'dcm', 3], ['dsm', 'Deputy Staff Manager', '📋', 'mt', 4],
+  ['sm', 'Staff Manager', '📋', 'dsm', 5], ['hos', 'Head of Staff', '🧭', 'sm', 6], ['shos', 'Senior Head of Staff', '🧭', 'hos', 7], ['vp', 'Vice President', '🕴️', 'shos', 8], ['svp', 'Senior Vice President', '🕴️', 'vp', 9],
+  ['pres', 'President', '🕴️', 'svp', 10], ['chair', 'Chairman', '🕴️', 'pres', 11], ['dir', 'Directive', '🔱', 'chair', 12]];
+const MGMT_WORD = Object.fromEntries(MGMT_TR.map(d => [d[0], d[1]]));
+for (const [k, word, icon, prev, ml] of MGMT_TR) {
+  const exec = ml >= 8, pw = prev ? MGMT_WORD[prev] : null;
+  TRAINING['m_' + k] = { label:pw ? `${pw} Training${k === 'dcm' ? ' (Community)' : k === 'dsm' ? ' (Staff)' : ''}` : 'Management Tryout', emoji:icon, mgmt:k, ml, exec, prevWord:pw, from:pw || 'Moderator+', to:word,
+    host:k === 'dir' ? LV.co : exec ? LV.owner : LV.co, hostRole:k === 'dir' ? 'Co-Owner' : exec ? 'Owner' : 'Management Team', hostName:k === 'dir' ? 'Co-Owner+' : exec ? 'Owner' : 'higher manager or Co-Owner+',
+    what:exec ? 'an executive panel with the Owners' : 'a management training with a higher manager' };
+}
+const RANK_TR = ['helper', 'trial', 'ridealong', 'headmod', 'admin', 'superadmin', 'coowner'];
+const TR_RETAKE = 3 * 864e5, TR_EXPIRE = 7 * 864e5, TR_REMIND = 15 * 60e3;   // 3-day wait after "Not yet", requests close after 7 days, reminders 15 min before
+const hasRoleWord = (m, word) => { const r = roleByWord(m.guild, word); return !!(r && m.roles.cache.has(r.id)); };
+const mgmtTop = m => Math.max(0, ...MGMT_TR.filter(d => hasRoleWord(m, d[1])).map(d => d[4]));
+function trElig(m, t) {   // can this member take this training?
+  if (!m) return false;
+  if (t.mgmt) { if (hasRoleWord(m, t.to)) return false; return t.prevWord ? hasRoleWord(m, t.prevWord) : levelOf(m) >= LV.mod && !mgmtTop(m); }
+  return levelOf(m) === t.need;
+}
+const trCanHost = (m, t) => levelOf(m) >= t.host || (!!t.mgmt && !t.exec && mgmtTop(m) > t.ml);
+const trNeedText = t => t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
+const myRankTraining = m => RANK_TR.find(k => levelOf(m) === TRAINING[k].need) || null;
+const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Management Wing`;
+async function trPromote(g, m, t) {   // gives the Discord role for passing t; returns an error text or ''
+  const role = roleByWord(g, t.to); if (!role) return `No **${t.to}** role found.`;
+  if (t.mgmt) {
+    if (t.prevWord && t.prevWord !== 'Management Team') { const pr = roleByWord(g, t.prevWord); if (pr && m.roles.cache.has(pr.id)) await m.roles.remove(pr).catch(() => {}); }
+    await m.roles.add(role).catch(() => {}); const mt = roleByWord(g, 'Management Team'); if (mt) await m.roles.add(mt).catch(() => {});
+    return '';
+  }
+  for (const x of RANKS) { const rr = roleByWord(g, x.word); if (rr && m.roles.cache.has(rr.id)) await m.roles.remove(rr).catch(() => {}); }
+  await m.roles.add(role); const staffRole = roleByWord(g, 'Staff Team'); if (staffRole) await m.roles.add(staffRole).catch(() => {});
+  return '';
+}
 function trainingPanel() {
+  const opt = k => { const t = TRAINING[k]; return { label:t.label.slice(0, 100), value:k, emoji:t.emoji, description:`${t.from} → ${t.to}${t.optional ? ' (optional)' : ''}`.slice(0, 100) }; };
   return {
-    embeds:[emb('🎓 Staff training', 'Ready for the next step? Request your training here.\n\n' +
-      `🎓 **Helper Training** (Trial): for **Helpers**. ${TRAINING.trial.what[0].toUpperCase() + TRAINING.trial.what.slice(1)}. Pass it to become a 🔰 **Trial Moderator**.\n\n` +
-      `🚓 **Trial Mod Training** (Ride Along): for **Trial Moderators**. ${TRAINING.ridealong.what[0].toUpperCase() + TRAINING.ridealong.what.slice(1)}. Pass it to become a ⚔️ **Moderator**.\n\n` +
-      `🛡️ **Head Mod Training** *(optional)*: for **Head Moderators**. ${TRAINING.admin.what[0].toUpperCase() + TRAINING.admin.what.slice(1)}. Pass it to become a 🛡️ **Admin**. You don't need it: Head Moderators who do great work can also get noticed and promoted.\n\n` +
+    embeds:[emb('🎓 Staff training', 'Ready for the next step? Every training is named after the rank that takes it.\n\n' +
+      '🙋 **Request my training** picks the one for your rank automatically. Or pick any training from the menus below.\n\n' +
+      RANK_TR.map(k => { const t = TRAINING[k]; return `${t.emoji} **${t.label}**${t.aka ? ` (${t.aka})` : ''}${t.optional ? ' *(optional)*' : ''}: ${t.from}s → **${t.to}**`; }).join('\n') + '\n\n' +
+      '👔 **Management trainings**: one for every management role (Management Tryout for Moderators+, then each role\'s training leads to the next).\n\n' +
       'Someone who runs that training will pick up your request and message you to set a time. You can also use `/request-training`.', BLUE)],
-    components:[new ActionRowBuilder().addComponents(
-      new ButtonBuilder().setCustomId('tr:open:trial').setLabel('Helper Training').setEmoji('🎓').setStyle(ButtonStyle.Primary),
-      new ButtonBuilder().setCustomId('tr:open:ridealong').setLabel('Trial Mod Training').setEmoji('🚓').setStyle(ButtonStyle.Success),
-      new ButtonBuilder().setCustomId('tr:open:admin').setLabel('Head Mod Training').setEmoji('🛡️').setStyle(ButtonStyle.Secondary))],
+    components:[
+      new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('tr:mine').setLabel('Request my training').setEmoji('🙋').setStyle(ButtonStyle.Primary)),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pick').setPlaceholder('🎓 Rank trainings').addOptions(RANK_TR.map(opt))),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickm').setPlaceholder('👔 Management trainings').addOptions(MGMT_TR.map(d => opt('m_' + d[0])))),
+    ],
   };
 }
 async function postTrainingPanel(g, force) {
   const ch = chanByWord(g, 'training-request'); if (!ch) return null;
   if (!force) {
     const recent = await ch.messages.fetch({ limit:25 }).catch(() => null);
-    const old = recent && recent.find(m => m.author.id === g.client.user.id && m.components.some(r => r.components.some(c => (c.customId || '').startsWith('tr:open:'))));
+    const old = recent && recent.find(m => m.author.id === g.client.user.id && m.components.some(r => r.components.some(c => /^tr:(open|mine|pick)/.test(c.customId || ''))));
     if (old) { await old.edit(trainingPanel()).catch(() => {}); return null; }   // keep the existing panel up to date
   }
   return ch.send(trainingPanel());
 }
 function startTraining(i, type) {
+  if (!type) { type = myRankTraining(i.member); if (!type) return reply(i, `There's no rank training after **${rankName(levelOf(i.member))}**. For management, pick one from the 👔 menu or \`/request-training\`.`); }
   const t = TRAINING[type]; if (!t) return reply(i, 'Unknown training type.');
-  const lvl = levelOf(i.member);
-  if (lvl !== t.need) return reply(i, `🔒 ${t.emoji} **${t.label}** requests are for **${t.from}s** only. You're **${rankName(lvl)}**.`);
+  if (!trElig(i.member, t)) return reply(i, `🔒 ${t.emoji} **${t.label}** requests are for ${trNeedText(t)} only. You're **${rankName(levelOf(i.member))}**${t.mgmt ? (mgmtTop(i.member) ? ` (${MGMT_TR.filter(d => hasRoleWord(i.member, d[1])).map(d => d[1]).join(', ')})` : ', not in management') : ''}.`);
   const mine = HOOKS ? Object.values(HOOKS.db.training || {}).filter(r => r.discordId === i.user.id && r.type === type) : Object.values(DB.training ||= {}).filter(r => r.user === i.user.id && r.type === type);
   if (mine.some(r => r.status === 'open' || r.status === 'accepted')) return reply(i, `⏳ You already have a ${t.label} request waiting. A ${t.hostName} will get back to you.`);
-  return i.showModal(modal(`tr_m:${type}`, `Request a ${t.label}`, [
+  const lastNo = mine.filter(r => r.status === 'failed').sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0))[0];
+  if (lastNo && Date.now() - (lastNo.doneAt || 0) < TR_RETAKE) return reply(i, `⏳ You can request **${t.label}** again <t:${Math.ceil(((lastNo.doneAt || 0) + TR_RETAKE) / 1000)}:R> (there's a 3-day wait after "Not yet"). Practise in the Training Center on the website meanwhile!`);
+  return i.showModal(modal(`tr_m:${type}`, `Request: ${t.label}`.slice(0, 45), [
     ['avail', 'When are you free? (days, times, time zone)', false, true, 'e.g. Weekdays after 4pm EST'],
-    ['ready', `Why are you ready to be a ${t.to}?`, true],
+    ['ready', `Why are you ready for ${t.to}?`.slice(0, 45), true],
     ['notes', 'Anything else? (optional)', true, false],
   ]));
 }
-cmd(0, new SlashCommandBuilder().setName('request-training').setDescription('Request the training for your rank')
-  .addStringOption(o => o.setName('type').setDescription('Which training').setRequired(true).addChoices({ name:'🎓 Helper Training · Trial (Helper → Trial Moderator)', value:'trial' }, { name:'🚓 Trial Mod Training · Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'🛡️ Head Mod Training, optional (Head Moderator → Admin)', value:'admin' })),
+cmd(0, new SlashCommandBuilder().setName('request-training').setDescription('Request a training (leave type empty for your rank\'s training)')
+  .addStringOption(o => o.setName('type').setDescription('Which training (empty = the one for your rank)').addChoices(...Object.entries(TRAINING).map(([k, t]) => ({ name:`${t.emoji} ${t.label} (${t.from} → ${t.to})`.slice(0, 100), value:k })))),
 i => startTraining(i, i.options.getString('type')));
 cmd(LV.head, new SlashCommandBuilder().setName('trainingpanel').setDescription('Post the staff training panel in #training-request'),
 async i => { const m = await postTrainingPanel(i.guild, true); reply(i, m ? `Posted in ${m.channel}. ✅` : '❌ No #training-request channel found. Make a text channel called training-request (emoji in front is fine).'); });
@@ -924,7 +967,8 @@ async i => { const m = await postTrainingPanel(i.guild, true); reply(i, m ? `Pos
 const trButtons = (id, stage) => new ActionRowBuilder().addComponents(...(stage === 'open'
   ? [new ButtonBuilder().setCustomId(`tr:accept:${id}`).setLabel('Accept').setEmoji('✅').setStyle(ButtonStyle.Success),
      new ButtonBuilder().setCustomId(`tr:deny:${id}`).setLabel('Deny').setEmoji('❌').setStyle(ButtonStyle.Danger)]
-  : [new ButtonBuilder().setCustomId(`tr:pass:${id}`).setLabel('Passed (promote)').setEmoji('🎉').setStyle(ButtonStyle.Success),
+  : [new ButtonBuilder().setCustomId(`tr:time:${id}`).setLabel('Set time').setEmoji('📅').setStyle(ButtonStyle.Primary),
+     new ButtonBuilder().setCustomId(`tr:pass:${id}`).setLabel('Passed (promote)').setEmoji('🎉').setStyle(ButtonStyle.Success),
      new ButtonBuilder().setCustomId(`tr:fail:${id}`).setLabel('Not yet').setEmoji('📝').setStyle(ButtonStyle.Secondary)]));
 async function trMessage(g, r) {
   const ch = g.channels.cache.get(r.ch); if (!ch) return null;
@@ -935,6 +979,8 @@ async function onTraining(i) {
   const f = k => { try { return i.fields.getTextInputValue(k); } catch (_) { return ''; } };
   const [act, a, b] = i.customId.split(':');
   if (act === 'tr' && a === 'open') return startTraining(i, b);
+  if (act === 'tr' && a === 'mine') return startTraining(i, null);
+  if (act === 'tr' && (a === 'pick' || a === 'pickm')) return startTraining(i, i.values[0]);
   if (act === 'tr_m') {                                            // request form sent
     const t = TRAINING[a]; if (!t) return;
     const out = chanByWord(i.guild, 'training-requests');
@@ -942,7 +988,7 @@ async function onTraining(i) {
     DB.trNext = (DB.trNext || 0) + 1; const id = DB.trNext;
     const r = (DB.training ||= {})[id] = { id, type:a, user:i.user.id, at:Date.now(), status:'open', avail:f('avail'), ready:f('ready'), notes:f('notes') };
     const pings = trPings(i.guild, t.hostRole);
-    const e = emb(`${t.emoji} ${t.label} request #${id}`, `${i.user} (**${t.from}**) wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}`, BLUE)
+    const e = emb(`${t.emoji} ${t.label} request #${id}`, `${i.user} (**${t.mgmt ? (t.prevWord || rankName(levelOf(i.member))) : t.from}**) wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}`, BLUE)
       .addFields({ name:'🕒 Free', value:r.avail.slice(0, 1000) || '-' }, { name:'💬 Why they\'re ready', value:r.ready.slice(0, 1000) || '-' })
       .setThumbnail(i.user.displayAvatarURL()).setFooter({ text:`${t.hostName} can accept` });
     if (r.notes) e.addFields({ name:'📝 Notes', value:r.notes.slice(0, 1000) });
@@ -961,10 +1007,21 @@ async function onTraining(i) {
       (failed ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (why ? `\n\n**Feedback:** ${why}` : '') + `\n\nYou can request again whenever you're ready.`, failed ? ORANGE : RED));
     return reply(i, failed ? '📝 Marked as not passed. They got your feedback by DM.' : '❌ Denied. They got your reason by DM.');
   }
+  if (act === 'tr_tm') {                                           // trainer set the start time
+    const r = (DB.training || {})[a]; if (!r || r.status !== 'accepted') return reply(i, 'That training isn\'t in progress.');
+    const ms = parseDuration(f('when').replace(/^in\s+/i, '')); if (!ms || ms < 60e3 || ms > 14 * 864e5) return reply(i, 'Say how long until it starts, e.g. `30m`, `2h` or `1d` (max 14 days).');
+    r.when = Date.now() + ms; r.reminded = ms <= TR_REMIND; save();
+    const t = TRAINING[r.type], m = await trMessage(i.guild, r);
+    if (m) await m.edit({ embeds:[EmbedBuilder.from(m.embeds[0]).spliceFields(0, 0).setFields(...(m.embeds[0].fields || []).filter(x => x.name !== '📅 Starts'), { name:'📅 Starts', value:`<t:${Math.floor(r.when / 1000)}:F> (<t:${Math.floor(r.when / 1000)}:R>)` })] }).catch(() => {});
+    const u = await i.client.users.fetch(r.user).catch(() => null);
+    if (u) dm(u, emb(`📅 ${t.label} time set`, `${i.user} will run your **${t.label}** <t:${Math.floor(r.when / 1000)}:F> (<t:${Math.floor(r.when / 1000)}:R>).${r.reminded ? '' : ' You\'ll get a reminder 15 minutes before.'}`, BLUE));
+    return reply(i, `📅 Set for <t:${Math.floor(r.when / 1000)}:F>.${r.reminded ? '' : ' You both get a reminder 15 minutes before.'}`);
+  }
   if (act !== 'tr') return;
   const r = (DB.training || {})[b]; if (!r) return reply(i, 'That request no longer exists.');
   const t = TRAINING[r.type];
-  if (levelOf(i.member) < t.host) return reply(i, `🔒 Only ${t.hostName.replace('+', 's')} and above can handle ${t.label} requests.`);
+  if (a === 'time') { if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.'); if (r.trainer !== i.user.id && !trCanHost(i.member, t)) return reply(i, '🔒 Only the trainer can set the time.'); return i.showModal(modal(`tr_tm:${b}`, 'When does the training start?', [['when', 'In how long? (e.g. 30m, 2h, 1d)', false, true, '2h']])); }
+  if (!trCanHost(i.member, t)) return reply(i, `🔒 Only a ${t.hostName} can handle ${t.label} requests.`);
   if (a === 'accept') {
     if (r.status !== 'open') return reply(i, 'Someone already picked this up.');
     r.status = 'accepted'; r.trainer = i.user.id; r.acceptedAt = Date.now(); save();
@@ -981,12 +1038,9 @@ async function onTraining(i) {
   if (a === 'pass') {
     if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
     const m = await i.guild.members.fetch(r.user).catch(() => null); if (!m) return reply(i, 'They aren\'t in the server any more.');
-    if (levelOf(m) !== t.need) return reply(i, `They're **${rankName(levelOf(m))}** now, not ${t.from}, so I didn't change their rank.`);
-    const next = RANKS.find(x => x.word === t.to), role = roleByWord(i.guild, t.to);
-    if (!role) return reply(i, `❌ No **${t.to}** role found.`);
-    for (const x of RANKS) { const rr = roleByWord(i.guild, x.word); if (rr && m.roles.cache.has(rr.id)) await m.roles.remove(rr).catch(() => {}); }
-    await m.roles.add(role);
-    const staffRole = roleByWord(i.guild, 'Staff Team'); if (staffRole) await m.roles.add(staffRole).catch(() => {});
+    if (!trElig(m, t)) return reply(i, `They're not ${t.mgmt ? (t.prevWord || 'eligible') : t.from} any more, so I didn't change their roles.`);
+    const next = { word:t.to }, perr = await trPromote(i.guild, m, t);
+    if (perr) return reply(i, '❌ ' + perr);
     r.status = 'passed'; r.doneAt = Date.now(); r.by = i.user.id; save();
     await i.update({ embeds:[EmbedBuilder.from(i.message.embeds[0]).setColor(GREEN).addFields({ name:'🎉 Passed', value:`Promoted to **${next.word}** by ${i.user}` })], components:[] });
     const pc = chanByWord(i.guild, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${m} passed their **${t.label}** and is now **${next.word}**!\nTrainer: ${i.user}`, GREEN)] }).catch(() => {});
@@ -995,31 +1049,63 @@ async function onTraining(i) {
   }
 }
 
+// bot on a PC: 15-minute reminders and closing requests nobody picked up in 7 days
+async function trTickLocal(client) {
+  const g = client.guilds.cache.first(); if (!g) return; let changed = false; const now = Date.now();
+  for (const r of Object.values(DB.training || {})) {
+    const t = TRAINING[r.type]; if (!t) continue;
+    if (r.status === 'open' && now - (r.at || now) > TR_EXPIRE) {
+      r.status = 'expired'; r.doneAt = now; changed = true;
+      const m = await trMessage(g, r); if (m) await m.edit({ embeds:[EmbedBuilder.from(m.embeds[0]).setColor(GREY).addFields({ name:'⌛ Expired', value:'Nobody picked it up in 7 days.' })], components:[] }).catch(() => {});
+      const u = await client.users.fetch(r.user).catch(() => null);
+      if (u) dm(u, emb(`⌛ ${t.label} request closed`, `Nobody picked up your **${t.label}** request in 7 days, sorry! Request it again whenever you're ready.`, GREY));
+    }
+    if (r.status === 'accepted' && r.when && !r.reminded && now >= r.when - TR_REMIND && now < r.when + 30 * 60e3) {
+      r.reminded = true; changed = true;
+      for (const id of [r.user, r.trainer]) { const u = id && await client.users.fetch(id).catch(() => null); if (u) dm(u, emb(`⏰ ${t.label} starts soon`, `**${t.label}** #${r.id} starts <t:${Math.floor(r.when / 1000)}:R>. ${id === r.trainer ? `Your trainee: <@${r.user}>.` : `Your trainer: <@${r.trainer}>.`}`, BLUE)); }
+    }
+  }
+  if (changed) save();
+}
+// /trainer-stats: who ran the most trainings this month
+function trainerStats() {
+  const d = new Date(), since = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+  if (HOOKS) return HOOKS.core.trStatsText(HOOKS.db);
+  const by = {};
+  for (const r of Object.values(DB.training || {})) if ((r.doneAt || 0) >= since && (r.status === 'passed' || r.status === 'failed') && r.trainer) { const x = by[r.trainer] || (by[r.trainer] = { p:0, n:0 }); r.status === 'passed' ? x.p++ : x.n++; }
+  const L = Object.entries(by).sort((a, b) => (b[1].p + b[1].n) - (a[1].p + a[1].n)).slice(0, 10);
+  return '🏅 Top trainers this month\n' + (L.length ? L.map(([id, x], k) => `${['🥇', '🥈', '🥉'][k] || `${k + 1}.`} <@${id}>: ${x.p + x.n} (🎉 ${x.p} passed · 📝 ${x.n} not yet)`).join('\n') : 'No trainings finished yet this month.');
+}
+cmd(0, new SlashCommandBuilder().setName('trainer-stats').setDescription('Top trainers this month'), i => reply(i, { embeds:[emb('🏅 Trainer stats', trainerStats().replace(/^🏅 Top trainers this month\n/, ''), GREEN)], allowedMentions:{ parse:[] } }, false));
+
 /* ── website sync: when the bot runs inside the GameVault server (Render), training and /link are shared with the site ── */
-const SITE_TR = { trial:{ need:2, to:'Trial Moderator', hostRole:'Head Moderator' }, ridealong:{ need:3, to:'Moderator', hostRole:'Head Moderator' }, admin:{ need:5, to:'Admin', hostRole:'Superadmin' } };
+const SITE_TR = Object.fromEntries(Object.entries(TRAINING).map(([k, t]) => [k, { need:t.need, to:t.to, hostRole:t.hostRole }]));
 const siteAcct = id => HOOKS && Object.values(HOOKS.db.accounts).find(a => a.discordId === String(id)) || null;
 const SITE_LVL = { member:0, helper:0.3, trialmod:0.6, mod:1, headmod:1.5, admin:2, superadmin:3, coowner:4, owner:5 };
 function sharedActor(i) {
   const a = siteAcct(i.user.id);
-  return { name:a ? a.name : null, label:a ? a.name : (i.member && i.member.displayName) || i.user.username, siteLvl:a && a.status === 'active' ? SITE_LVL[a.rank] || 0 : 0, dLvl:levelOf(i.member), discordId:i.user.id, discordTag:i.user.username };
+  const siteM = a && a.status === 'active' ? Math.max(0, ...(a.mgmt || []).map(k => (MGMT_TR.find(d => d[0] === k) || [0, 0, 0, 0, 0])[4])) : 0;
+  return { name:a ? a.name : null, label:a ? a.name : (i.member && i.member.displayName) || i.user.username, siteLvl:a && a.status === 'active' ? SITE_LVL[a.rank] || 0 : 0, dLvl:levelOf(i.member), mtop:Math.max(siteM, i.member ? mgmtTop(i.member) : 0), discordId:i.user.id, discordTag:i.user.username };
 }
 function trEmbed(g, r) {
   const t = TRAINING[r.type], who = r.discordId ? `<@${r.discordId}>` : `**${r.user}**`;
   const e = emb(`${t.emoji} ${t.label} request #${r.id}`, `${who}${r.user && r.discordId ? ` (site: **${r.user}**)` : ''} wants **${t.label}** to become **${t.to}**.${t.optional ? '\n*Optional training: they could also be promoted without it.*' : ''}\n*Requested on ${r.src === 'site' ? 'the website' : 'Discord'}.*`,
-    { open:BLUE, accepted:GREEN, passed:GREEN, failed:ORANGE, denied:RED, cancelled:GREY }[r.status] || BLUE)
+    { open:BLUE, accepted:GREEN, passed:GREEN, failed:ORANGE, denied:RED, cancelled:GREY, expired:GREY }[r.status] || BLUE)
     .addFields({ name:'🕒 Free', value:(r.avail || '-').slice(0, 1000) }, { name:'💬 Why they\'re ready', value:(r.ready || '-').slice(0, 1000) })
     .setFooter({ text:`${t.hostName} can accept · on the website: /training accept ${r.id}` });
   if (r.notes) e.addFields({ name:'📝 Notes', value:r.notes.slice(0, 1000) });
-  if (r.trainer) e.addFields({ name:'✅ Accepted', value:`Trainer: **${r.trainer}** · Interview Room ${r.room} (Training Center)` });
+  if (r.trainer) e.addFields({ name:'✅ Accepted', value:`Trainer: **${r.trainer}** · ${roomName(r.room)} (Training Center)` });
   if (r.status === 'passed') e.addFields({ name:'🎉 Passed', value:`By **${r.by}** · promoted to **${t.to}**` });
   if (r.status === 'failed' || r.status === 'denied') e.addFields({ name:r.status === 'denied' ? '❌ Denied' : '📝 Not yet', value:`By **${r.by}**${r.why ? `\n> ${r.why.slice(0, 900)}` : ''}` });
   if (r.status === 'cancelled') e.addFields({ name:'🚫 Cancelled', value:`By **${r.by}**` });
+  if (r.status === 'expired') e.addFields({ name:'⌛ Expired', value:'Nobody picked it up in 7 days.' });
+  if (r.when && r.status === 'accepted') e.addFields({ name:'📅 Starts', value:`<t:${Math.floor(r.when / 1000)}:F> (<t:${Math.floor(r.when / 1000)}:R>)` });
   return e;
 }
 async function trSync(evt, r) {
   const g = BOT_CLIENT && BOT_CLIENT.guilds.cache.first(); if (!g) return;
   const t = TRAINING[r.type], st = SITE_TR[r.type];
-  if (!t || !st) return;   // Head Mod and management trainings are website-only
+  if (!t || !st) return;
   const comps = r.status === 'open' ? [trButtons(r.id, 'open')] : r.status === 'accepted' ? [trButtons(r.id, 'accepted')] : [];
   let m = r.msg ? await trMessage(g, r) : null;
   if (!m) {
@@ -1029,19 +1115,19 @@ async function trSync(evt, r) {
     if (m) { r.ch = m.channel.id; r.msg = m.id; HOOKS.persist(); }
   } else await m.edit({ embeds:[trEmbed(g, r)], components:comps }).catch(() => {});
   const u = r.discordId && await BOT_CLIENT.users.fetch(r.discordId).catch(() => null);
-  if (evt === 'accept' && u) dm(u, emb(`✅ ${t.label} accepted!`, `**${r.trainer}** will run your **${t.label}**. Meet them in **Interview Room ${r.room}** at the Training Center on the website (type \`/tc\` in the site chat), or wait for them to message you.`, GREEN));
+  if (evt === 'accept' && u) dm(u, emb(`✅ ${t.label} accepted!`, `**${r.trainer}** will run your **${t.label}**. Meet them in **${roomName(r.room)}** at the Training Center on the website (type \`/tc\` in the site chat), or wait for them to message you.`, GREEN));
+  const when = r.when ? `<t:${Math.floor(r.when / 1000)}:F> (<t:${Math.floor(r.when / 1000)}:R>)` : '';
+  if (evt === 'schedule' && u) dm(u, emb(`📅 ${t.label} time set`, `**${r.trainer}** will run your **${t.label}** ${when}.${r.reminded ? '' : ' You\'ll get a reminder 15 minutes before.'}`, BLUE));
+  if (evt === 'remind') {
+    const tu = r.trainerDiscord && await BOT_CLIENT.users.fetch(r.trainerDiscord).catch(() => null);
+    for (const x of [u, tu]) if (x) dm(x, emb(`⏰ ${t.label} starts soon`, `**${t.label}** #${r.id} starts ${when}. Meet in **${roomName(r.room)}** at the Training Center on ${SITE} (type \`/tc\` in the site chat).`, BLUE));
+  }
+  if (evt === 'expire' && u) dm(u, emb(`⌛ ${t.label} request closed`, `Nobody picked up your **${t.label}** request in 7 days, sorry! Request it again whenever you're ready.`, GREY));
   if ((evt === 'deny' || evt === 'fail') && u) dm(u, emb(evt === 'fail' ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`, (evt === 'fail' ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (r.why ? `\n\n**Feedback:** ${r.why}` : '') + '\n\nYou can request again whenever you\'re ready.', evt === 'fail' ? ORANGE : RED));
   if (evt === 'pass') {
     let promoted = false;
     const mem = r.discordId && await g.members.fetch(r.discordId).catch(() => null);
-    if (mem && levelOf(mem) === st.need) {
-      const role = roleByWord(g, st.to);
-      if (role) {
-        for (const x of RANKS) { const rr = roleByWord(g, x.word); if (rr && mem.roles.cache.has(rr.id)) await mem.roles.remove(rr).catch(() => {}); }
-        await mem.roles.add(role).catch(() => {}); const sr = roleByWord(g, 'Staff Team'); if (sr) await mem.roles.add(sr).catch(() => {});
-        promoted = true;
-      }
-    }
+    if (mem && trElig(mem, t)) promoted = !(await trPromote(g, mem, t).catch(() => 'error'));
     r.discordPromoted = promoted; HOOKS.persist();
     const who = mem ? `${mem}` : `**${r.user}**`;
     const pc = chanByWord(g, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${who} passed their **${t.label}** and is now **${t.to}**!\nTrainer: **${r.by}**`, GREEN)] }).catch(() => {});
@@ -1057,7 +1143,7 @@ async function sessSync(evt, s) {
   const t = s.type === 'all' ? { emoji:'🎓', label:'All Training' } : TRAINING[s.type], names = Object.keys(s.trainees || {});
   if (!t) return;   // website-only training types
   if (evt === 'session_start') {
-    const st = s.type === 'all' ? SITE_TR.trial : SITE_TR[s.type], need = RANKS.find(x => x.lvl === st.need), role = s.type === 'all' ? null : need && roleByWord(g, need.word);
+    const tt = TRAINING[s.type], needWord = !tt ? null : tt.mgmt ? (tt.prevWord || 'Moderator') : (RANKS.find(x => x.lvl === tt.need) || {}).word, role = s.type === 'all' || !needWord ? null : roleByWord(g, needWord);
     const e = emb(`${t.emoji} ${t.label} session #${s.id} is live!`, `**${s.hostName}** is hosting a **${t.label}** ${s.mode === 'group' ? 'group session' : '1-on-1'} on the website right now.${s.type === 'all' ? '\nRooms: **A** Trial · **B** Ride Along · **C** Admin. Helpers, Trial Moderators and Head Moderators can join.' : ''}` +
       (s.mode === 'group' ? `\n\n**Want to join?** Sign in on the website and type \`/training join\` in the chat.` : names.length ? `\nTrainee: **${names.join(', ')}**` : '') +
       `\n\n**Sections:** ${Object.values(SEC_NAMES).join(' · ')}`, BLUE);
@@ -1075,6 +1161,8 @@ async function onTrainingShared(i) {
   const [act, a, b] = i.customId.split(':');
   const db = HOOKS.db, core = HOOKS.core;
   if (act === 'tr' && a === 'open') return startTraining(i, b);
+  if (act === 'tr' && a === 'mine') return startTraining(i, null);
+  if (act === 'tr' && (a === 'pick' || a === 'pickm')) return startTraining(i, i.values[0]);
   if (act === 'tr_m') {
     const site = siteAcct(i.user.id);
     const res = core.trCreate(db, { name:site ? site.name : null, discordId:i.user.id, discordTag:i.user.username }, a, { avail:f('avail'), ready:f('ready'), notes:f('notes') }, { checked:true, src:'discord' });
@@ -1085,7 +1173,9 @@ async function onTrainingShared(i) {
     const res = core.trAct(db, sharedActor(i), a, b, f('why')); HOOKS.persist();
     return reply(i, res.err ? '❌ ' + res.err : res.msg);
   }
+  if (act === 'tr_tm') return reply(i, siteOut(siteRun(i, 'chat', { text:`/training time #${a} ${f('when')}` })));
   if (act !== 'tr') return;
+  if (a === 'time') return i.showModal(modal(`tr_tm:${b}`, 'When does the training start?', [['when', 'In how long? (e.g. 30m, 2h, 1d)', false, true, '2h']]));
   if (a === 'deny' || a === 'fail') return i.showModal(modal(`tr_dm:${a}:${b}`, a === 'deny' ? 'Deny request' : 'Not passed yet', [['why', a === 'deny' ? 'Reason (sent to them)' : 'Feedback (sent to them)', true, false]]));
   const res = core.trAct(db, sharedActor(i), a, b); HOOKS.persist();
   return reply(i, res.err ? '❌ ' + res.err : res.msg);
@@ -1178,7 +1268,7 @@ async i => {
 });
 
 /* ── live training sessions from Discord (shared with the website) ── */
-const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, { name:'Helper Training · Trial (Helper → Trial Moderator)', value:'trial' }, { name:'Trial Mod Training · Ride Along (Trial Moderator → Moderator)', value:'ridealong' }, { name:'Head Mod Training (Head Moderator → Admin)', value:'admin' }];
+const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, ...Object.entries(TRAINING).map(([k, t]) => ({ name:`${t.label} (${t.from} → ${t.to})`.slice(0, 100), value:k }))].slice(0, 25);
 const SEC_CHOICES = [{ name:'👋 Introduction', value:'intro' }, { name:'📝 Rules quiz', value:'quiz' }, { name:'🎯 Practice yard', value:'practice' }, { name:'🧭 Situations', value:'situations' }, { name:'🎤 Interview', value:'interview' }];
 function siteRun(i, op, args) {
   if (!HOOKS) return { err:'This works when the bot runs on the GameVault website server.' };
@@ -1195,7 +1285,7 @@ i => {
   if (!type && !req) return reply(i, 'Pick a **type** for a group session, or a **request** number for a 1-on-1.');
   return reply(i, siteOut(siteRun(i, 'trainingHost', { ref:req ? '#' + req : type })) + `\n\nRun it from the website's training panel, or here with \`/training-section\`, \`/training-grade\` and \`/training-cancel\`.`);
 });
-cmd(LV.helper, new SlashCommandBuilder().setName('training-join').setDescription('Join the live training session for your rank'),
+cmd(0, new SlashCommandBuilder().setName('training-join').setDescription('Join a live training session (any rank: practice run if it isn\'t yours)'),
 i => reply(i, siteOut(siteRun(i, 'trainingJoin', {})) + `\n\nOpen ${SITE} and type \`/training panel\` in the chat to answer the quiz.`));
 cmd(LV.head, new SlashCommandBuilder().setName('training-section').setDescription('Start or end a section of the session you are hosting')
   .addStringOption(o => o.setName('section').setDescription('Section').setRequired(true).addChoices(...SEC_CHOICES))
@@ -1274,6 +1364,7 @@ function stopOtherCopies() {
   client.once('ready', async () => {
     console.log(`✅ Online as ${client.user.tag} in ${client.guilds.cache.size} server(s).`);
     BOT_CLIENT = client;
+    if (!HOOKS) setInterval(() => trTickLocal(client).catch(e => console.log('training timer: ' + e.message)), 60000);   // on the website server, the site runs these
     if (HOOKS) {   // let the website ask for Discord ranks and tell us about training
       for (const g of client.guilds.cache.values()) await g.members.fetch().catch(() => {});
       global.GV_BOT = {
@@ -1320,7 +1411,7 @@ function stopOtherCopies() {
         if (levelOf(i.member) < c.need) return reply(i, `🔒 That's for **${rankName(c.need)}** and above.`);
         return await c.run(i);
       }
-      if ((i.isButton() || i.isModalSubmit()) && /^tr(_m|_dm)?:/.test(i.customId)) return await onTraining(i);
+      if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^tr(_m|_dm|_tm)?:/.test(i.customId)) return await onTraining(i);
       if ((i.isButton() || i.isModalSubmit()) && /^vf:/.test(i.customId)) return await onVerify(i);
       if (i.isModalSubmit()) return await onModal(i);
       if (i.isButton() && /^(claim|close):/.test(i.customId)) return await onStaffButton(i);
