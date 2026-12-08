@@ -877,13 +877,16 @@ i => reply(i, `🏓 Pong! ${Math.round(i.client.ws.ping)} ms · online for ${fmt
 // every new training request pings the host rank AND @Management Team
 function trPings(g, hostRole) { return [roleByWord(g, hostRole), roleByWord(g, 'Management Team')].filter((r, k, a) => r && a.findIndex(x => x && x.id === r.id) === k); }
 const TRAINING = {
-  helper:     { label:'Helper Tryout',       emoji:'🤝', need:0,        from:'Member',          to:'Helper',          host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'a short tryout with a Head Moderator+' },
   trial:      { label:'Helper Training',     emoji:'🎓', need:LV.helper, from:'Helper',          to:'Trial Moderator', host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an assistance lesson with a Head Moderator+', aka:'Trial' },
   ridealong:  { label:'Trial Mod Training',  emoji:'🚓', need:LV.trial,  from:'Trial Moderator', to:'Moderator',       host:LV.head,  hostRole:'Head Moderator', hostName:'Head Moderator+', what:'shadowing a Head Moderator+ while they moderate', aka:'Ride Along' },
   headmod:    { label:'Mod Training',        emoji:'🧑‍⚖️', need:LV.mod,   from:'Moderator',       to:'Head Moderator',  host:LV.admin, hostRole:'Admin',          hostName:'Admin+',          what:'a leadership training with an Admin+' },
   admin:      { label:'Head Mod Training',   emoji:'🛡️', need:LV.head,   from:'Head Moderator',  to:'Admin',           host:LV.super, hostRole:'Superadmin',     hostName:'Superadmin+',     what:'a training session with a Superadmin+', optional:true },
   superadmin: { label:'Admin Training',      emoji:'⭐', need:LV.admin,  from:'Admin',           to:'Superadmin',      host:LV.co,    hostRole:'Co-Owner',       hostName:'Co-Owner+',       what:'a senior staff training with a Co-Owner+', optional:true },
-  coowner:    { label:'Superadmin Training', emoji:'💎', need:LV.super,  from:'Superadmin',      to:'Co-Owner',        host:LV.owner, hostRole:'Owner',          hostName:'Owner',           what:'a training with the Owner', optional:true },
+  // team (division) tryouts: pass to get the team role
+  t_support:  { label:'Support Team Tryout', emoji:'🛟', team:'Support Team', needMin:LV.helper, from:'Helper+', to:'Support Team', host:LV.head, hostRole:'Head Moderator', hostName:'Head Moderator+', what:'a support tryout with a Head Moderator+' },
+  t_appeals:  { label:'Appeals Team Tryout', emoji:'⚖️', team:'Appeals Team', needMin:LV.mod,    from:'Moderator+', to:'Appeals Team', host:LV.admin, hostRole:'Admin', hostName:'Admin+', what:'an appeals tryout with an Admin+' },
+  t_events:   { label:'Events Team Tryout',  emoji:'🎉', team:'Events Team',  needMin:0,         from:'Anyone', to:'Events Team', host:LV.head, hostRole:'Head Moderator', hostName:'Head Moderator+', what:'an events tryout with a Head Moderator+' },
+  t_media:    { label:'Media Team Tryout',   emoji:'📸', team:'Media Team',   needMin:0,         from:'Anyone', to:'Media Team',  host:LV.head, hostRole:'Head Moderator', hostName:'Head Moderator+', what:'a media tryout with a Head Moderator+' },
 };
 // management: one training per management role. Named after the role that takes it (Deputy Community Manager Training → Community Manager).
 const MGMT_TR = [['mt', 'Management Team', '👔', null, 1], ['dcm', 'Deputy Community Manager', '🌐', 'mt', 2], ['cm', 'Community Manager', '🌐', 'dcm', 3], ['dsm', 'Deputy Staff Manager', '📋', 'mt', 4],
@@ -891,26 +894,29 @@ const MGMT_TR = [['mt', 'Management Team', '👔', null, 1], ['dcm', 'Deputy Com
   ['pres', 'President', '🕴️', 'svp', 10], ['chair', 'Chairman', '🕴️', 'pres', 11], ['dir', 'Directive', '🔱', 'chair', 12]];
 const MGMT_WORD = Object.fromEntries(MGMT_TR.map(d => [d[0], d[1]]));
 for (const [k, word, icon, prev, ml] of MGMT_TR) {
+  if (k === 'pres' || k === 'chair') continue;   // President and Chairman are appointed, not trained
   const exec = ml >= 8, pw = prev ? MGMT_WORD[prev] : null;
   TRAINING['m_' + k] = { label:pw ? `${pw} Training${k === 'dcm' ? ' (Community)' : k === 'dsm' ? ' (Staff)' : ''}` : 'Management Tryout', emoji:icon, mgmt:k, ml, exec, prevWord:pw, from:pw || 'Moderator+', to:word,
     host:k === 'dir' ? LV.co : exec ? LV.owner : LV.co, hostRole:k === 'dir' ? 'Co-Owner' : exec ? 'Owner' : 'Management Team', hostName:k === 'dir' ? 'Co-Owner+' : exec ? 'Owner' : 'higher manager or Co-Owner+',
-    what:exec ? 'an executive panel with the Owners' : 'a management training with a higher manager' };
+    what:exec ? 'an executive panel (3+ people) with the Owners' : 'a management training with a higher manager' };
 }
-const RANK_TR = ['helper', 'trial', 'ridealong', 'headmod', 'admin', 'superadmin', 'coowner'];
+const RANK_TR = ['trial', 'ridealong', 'headmod', 'admin', 'superadmin'], TEAM_TR = ['t_support', 't_appeals', 't_events', 't_media'];
 const TR_RETAKE = 3 * 864e5, TR_EXPIRE = 7 * 864e5, TR_REMIND = 15 * 60e3;   // 3-day wait after "Not yet", requests close after 7 days, reminders 15 min before
 const hasRoleWord = (m, word) => { const r = roleByWord(m.guild, word); return !!(r && m.roles.cache.has(r.id)); };
 const mgmtTop = m => Math.max(0, ...MGMT_TR.filter(d => hasRoleWord(m, d[1])).map(d => d[4]));
 function trElig(m, t) {   // can this member take this training?
   if (!m) return false;
+  if (t.team) return levelOf(m) >= t.needMin && !hasRoleWord(m, t.team);
   if (t.mgmt) { if (hasRoleWord(m, t.to)) return false; return t.prevWord ? hasRoleWord(m, t.prevWord) : levelOf(m) >= LV.mod && !mgmtTop(m); }
   return levelOf(m) === t.need;
 }
 const trCanHost = (m, t) => levelOf(m) >= t.host || (!!t.mgmt && !t.exec && mgmtTop(m) > t.ml);
-const trNeedText = t => t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
+const trNeedText = t => t.team ? (t.needMin ? `**${rankName(t.needMin)}s and above** not already in the ${t.team}` : `anyone not already in the ${t.team}`) : t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
 const myRankTraining = m => RANK_TR.find(k => levelOf(m) === TRAINING[k].need) || null;
-const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Management Wing`;
+const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Training Wing`;
 async function trPromote(g, m, t) {   // gives the Discord role for passing t; returns an error text or ''
   const role = roleByWord(g, t.to); if (!role) return `No **${t.to}** role found.`;
+  if (t.team) { await m.roles.add(role).catch(() => {}); return ''; }
   if (t.mgmt) {
     if (t.prevWord && t.prevWord !== 'Management Team') { const pr = roleByWord(g, t.prevWord); if (pr && m.roles.cache.has(pr.id)) await m.roles.remove(pr).catch(() => {}); }
     await m.roles.add(role).catch(() => {}); const mt = roleByWord(g, 'Management Team'); if (mt) await m.roles.add(mt).catch(() => {});
@@ -926,12 +932,14 @@ function trainingPanel() {
     embeds:[emb('🎓 Staff training', 'Ready for the next step? Every training is named after the rank that takes it.\n\n' +
       '🙋 **Request my training** picks the one for your rank automatically. Or pick any training from the menus below.\n\n' +
       RANK_TR.map(k => { const t = TRAINING[k]; return `${t.emoji} **${t.label}**${t.aka ? ` (${t.aka})` : ''}${t.optional ? ' *(optional)*' : ''}: ${t.from}s → **${t.to}**`; }).join('\n') + '\n\n' +
-      '👔 **Management trainings**: one for every management role (Management Tryout for Moderators+, then each role\'s training leads to the next).\n\n' +
+      '🧩 **Team tryouts**: ' + TEAM_TR.map(k => `${TRAINING[k].emoji} ${TRAINING[k].team} (${TRAINING[k].from})`).join(' · ') + '\n\n' +
+      '👔 **Management trainings**: one for every management role. Executive ones (VP, SVP, Directive) need **3+ people**. President and Chairman are appointed, not trained.\n\n' +
       'Someone who runs that training will pick up your request and message you to set a time. You can also use `/request-training`.', BLUE)],
     components:[
       new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('tr:mine').setLabel('Request my training').setEmoji('🙋').setStyle(ButtonStyle.Primary)),
       new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pick').setPlaceholder('🎓 Rank trainings').addOptions(RANK_TR.map(opt))),
-      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickm').setPlaceholder('👔 Management trainings').addOptions(MGMT_TR.map(d => opt('m_' + d[0])))),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickt').setPlaceholder('🧩 Team tryouts').addOptions(TEAM_TR.map(opt))),
+      new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('tr:pickm').setPlaceholder('👔 Management trainings').addOptions(MGMT_TR.filter(d => TRAINING['m_' + d[0]]).map(d => opt('m_' + d[0])))),
     ],
   };
 }
@@ -945,7 +953,7 @@ async function postTrainingPanel(g, force) {
   return ch.send(trainingPanel());
 }
 function startTraining(i, type) {
-  if (!type) { type = myRankTraining(i.member); if (!type) return reply(i, `There's no rank training after **${rankName(levelOf(i.member))}**. For management, pick one from the 👔 menu or \`/request-training\`.`); }
+  if (!type) { type = myRankTraining(i.member); if (!type) return reply(i, `There's no rank training for **${rankName(levelOf(i.member))}**. Pick a 🧩 team tryout or a 👔 management training from the menus, or use \`/request-training\`.`); }
   const t = TRAINING[type]; if (!t) return reply(i, 'Unknown training type.');
   if (!trElig(i.member, t)) return reply(i, `🔒 ${t.emoji} **${t.label}** requests are for ${trNeedText(t)} only. You're **${rankName(levelOf(i.member))}**${t.mgmt ? (mgmtTop(i.member) ? ` (${MGMT_TR.filter(d => hasRoleWord(i.member, d[1])).map(d => d[1]).join(', ')})` : ', not in management') : ''}.`);
   const mine = HOOKS ? Object.values(HOOKS.db.training || {}).filter(r => r.discordId === i.user.id && r.type === type) : Object.values(DB.training ||= {}).filter(r => r.user === i.user.id && r.type === type);
@@ -977,10 +985,16 @@ async function trMessage(g, r) {
 async function onTraining(i) {
   if (HOOKS) return onTrainingShared(i);
   const f = k => { try { return i.fields.getTextInputValue(k); } catch (_) { return ''; } };
-  const [act, a, b] = i.customId.split(':');
+  let [act, a, b] = i.customId.split(':');
+  if (act === 'tr_pm') {                                           // executive pass: the panel must have 3+ people
+    const names = f('panel').split(/[,\n;]+|\s+and\s+/i).map(x => x.trim()).filter(Boolean);
+    if (names.length < 2) return reply(i, '👥 Executive trainings need **3+ people**: you, the trainee and at least **2 others** on the panel. Name them separated by commas.');
+    const r0 = (DB.training || {})[a]; if (r0) r0.panel = names.slice(0, 10);
+    act = 'tr'; b = a; a = 'pass';
+  }
   if (act === 'tr' && a === 'open') return startTraining(i, b);
   if (act === 'tr' && a === 'mine') return startTraining(i, null);
-  if (act === 'tr' && (a === 'pick' || a === 'pickm')) return startTraining(i, i.values[0]);
+  if (act === 'tr' && (a === 'pick' || a === 'pickm' || a === 'pickt')) return startTraining(i, i.values[0]);
   if (act === 'tr_m') {                                            // request form sent
     const t = TRAINING[a]; if (!t) return;
     const out = chanByWord(i.guild, 'training-requests');
@@ -1035,6 +1049,10 @@ async function onTraining(i) {
     if (a === 'fail' && r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
     return i.showModal(modal(`tr_dm:${a}:${r.id}`, a === 'deny' ? 'Deny request' : 'Not passed yet', [['why', a === 'deny' ? 'Reason (sent to them)' : 'Feedback (sent to them)', true, false]]));
   }
+  if (a === 'pass' && t.exec && !i.isModalSubmit()) {
+    if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
+    return i.showModal(modal(`tr_pm:${r.id}`, `${t.label}: 3+ people`.slice(0, 45), [['panel', 'Who else was on the panel? (2+ names)', true, true, 'e.g. Alex, Sam']]));
+  }
   if (a === 'pass') {
     if (r.status !== 'accepted') return reply(i, 'This request isn\'t in progress.');
     const m = await i.guild.members.fetch(r.user).catch(() => null); if (!m) return reply(i, 'They aren\'t in the server any more.');
@@ -1042,7 +1060,7 @@ async function onTraining(i) {
     const next = { word:t.to }, perr = await trPromote(i.guild, m, t);
     if (perr) return reply(i, '❌ ' + perr);
     r.status = 'passed'; r.doneAt = Date.now(); r.by = i.user.id; save();
-    await i.update({ embeds:[EmbedBuilder.from(i.message.embeds[0]).setColor(GREEN).addFields({ name:'🎉 Passed', value:`Promoted to **${next.word}** by ${i.user}` })], components:[] });
+    await i.update({ embeds:[EmbedBuilder.from(i.message.embeds[0]).setColor(GREEN).addFields({ name:'🎉 Passed', value:`Promoted to **${next.word}** by ${i.user}${r.panel ? `\nPanel: ${r.panel.join(', ')}` : ''}` })], components:[] });
     const pc = chanByWord(i.guild, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${m} passed their **${t.label}** and is now **${next.word}**!\nTrainer: ${i.user}`, GREEN)] }).catch(() => {});
     const sa = chanByWord(i.guild, 'staff-announcements'); if (sa) sa.send(`🎉 Congrats ${m} on passing your ${t.label} and becoming **${next.word}**!`).catch(() => {});
     dm(m.user, emb(`🎉 You passed your ${t.label}!`, `You're now **${next.word}** in GameVault. Check #staff-handbook for your new duties.`, GREEN));
@@ -1124,6 +1142,7 @@ async function trSync(evt, r) {
   }
   if (evt === 'expire' && u) dm(u, emb(`⌛ ${t.label} request closed`, `Nobody picked up your **${t.label}** request in 7 days, sorry! Request it again whenever you're ready.`, GREY));
   if ((evt === 'deny' || evt === 'fail') && u) dm(u, emb(evt === 'fail' ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`, (evt === 'fail' ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (r.why ? `\n\n**Feedback:** ${r.why}` : '') + '\n\nYou can request again whenever you\'re ready.', evt === 'fail' ? ORANGE : RED));
+  if ((evt === 'pass' || evt === 'fail') && u && r.card && r.card.length) dm(u, emb(`🎓 Your ${t.label} scorecard`, `${r.card.map(c => `${['✗', '〜', '✓'][c.s] || '•'} ${c.c}`).join('\n')}\n**Score ${r.card.reduce((n, c) => n + c.s, 0)}/${r.card.length * 2}**${r.why ? `\n💬 ${r.why}` : ''}\nRate your trainer on the website: \`/training rate ${r.id} 5\` (1–5 stars).`, BLUE));
   if (evt === 'pass') {
     let promoted = false;
     const mem = r.discordId && await g.members.fetch(r.discordId).catch(() => null);
@@ -1162,7 +1181,7 @@ async function onTrainingShared(i) {
   const db = HOOKS.db, core = HOOKS.core;
   if (act === 'tr' && a === 'open') return startTraining(i, b);
   if (act === 'tr' && a === 'mine') return startTraining(i, null);
-  if (act === 'tr' && (a === 'pick' || a === 'pickm')) return startTraining(i, i.values[0]);
+  if (act === 'tr' && (a === 'pick' || a === 'pickm' || a === 'pickt')) return startTraining(i, i.values[0]);
   if (act === 'tr_m') {
     const site = siteAcct(i.user.id);
     const res = core.trCreate(db, { name:site ? site.name : null, discordId:i.user.id, discordTag:i.user.username }, a, { avail:f('avail'), ready:f('ready'), notes:f('notes') }, { checked:true, src:'discord' });
@@ -1268,7 +1287,7 @@ async i => {
 });
 
 /* ── live training sessions from Discord (shared with the website) ── */
-const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, ...Object.entries(TRAINING).map(([k, t]) => ({ name:`${t.label} (${t.from} → ${t.to})`.slice(0, 100), value:k }))].slice(0, 25);
+const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, ...Object.entries(TRAINING).map(([k, t]) => ({ name:`${t.label} (${t.from} → ${t.to})${t.exec ? ' · 3+ people' : ''}`.slice(0, 100), value:k }))].slice(0, 25);
 const SEC_CHOICES = [{ name:'👋 Introduction', value:'intro' }, { name:'📝 Rules quiz', value:'quiz' }, { name:'🎯 Practice yard', value:'practice' }, { name:'🧭 Situations', value:'situations' }, { name:'🎤 Interview', value:'interview' }];
 function siteRun(i, op, args) {
   if (!HOOKS) return { err:'This works when the bot runs on the GameVault website server.' };
@@ -1411,7 +1430,7 @@ function stopOtherCopies() {
         if (levelOf(i.member) < c.need) return reply(i, `🔒 That's for **${rankName(c.need)}** and above.`);
         return await c.run(i);
       }
-      if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^tr(_m|_dm|_tm)?:/.test(i.customId)) return await onTraining(i);
+      if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^tr(_m|_dm|_tm|_pm)?:/.test(i.customId)) return await onTraining(i);
       if ((i.isButton() || i.isModalSubmit()) && /^vf:/.test(i.customId)) return await onVerify(i);
       if (i.isModalSubmit()) return await onModal(i);
       if (i.isButton() && /^(claim|close):/.test(i.customId)) return await onStaffButton(i);
