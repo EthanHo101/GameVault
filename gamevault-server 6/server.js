@@ -189,6 +189,8 @@ setInterval(() => {
     send(c, { t:'players', w, list:others, host:ha ? ha.name : host.name });
   }
 }, 100);
+/* training: 15-minute reminders and closing requests nobody picked up in 7 days */
+setInterval(() => { try { if (core.tick(db)) { persist(); pushAll(); } } catch (e) { console.error('training tick', e); } }, 30000);
 /* heartbeat + refresh every 30s (mutes expiring, "x min ago") */
 setInterval(() => { for (const c of conns) { if (!c.alive) { c.ws.terminate(); conns.delete(c); continue; } c.alive = false; try { c.ws.ping(); } catch (_) {} } pushAll(); }, 30000);
 
