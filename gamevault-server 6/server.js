@@ -146,6 +146,11 @@ wss.on('connection', (ws, req) => {
     if (m.t === 'sync') {
       if (!c.name || !c.pos || String(m.w || '') !== c.pos.w) return;
       const t = Date.now(); c.sb = Math.min(60, c.sb + (t - c.sl) / 1000 * 30); c.sl = t; if (c.sb < 1) return; c.sb--;
+      if (m.d && m.d.k === 'chat') {   // Training Center chat: relayed live to people in the center, never saved
+        const a = db.accounts[Core.key(c.name)], txt = String(m.d.text || '').replace(/[<>]/g, '').trim().slice(0, 200);
+        if (!a || a.status !== 'active' || (a.mutedUntil || 0) > Date.now() || !txt) return;
+        m.d = { k:'chat', text:Core.maskBad ? Core.maskBad(txt) : txt };
+      }
       const d = JSON.stringify(m.d === undefined ? null : m.d); if (d.length > 8000) return;
       const out = JSON.stringify({ t:'sync', w:c.pos.w, from:c.name, d:m.d });
       for (const o of conns) if (o !== c && o.name && o.pos && o.pos.w === c.pos.w && t - o.pos.at < 8000 && o.ws.readyState === 1) o.ws.send(out);
