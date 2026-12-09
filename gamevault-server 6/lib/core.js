@@ -1053,8 +1053,7 @@
         if (what === 'announce') {
           text = String(text || '').trim().slice(0, 200); if (!text) return E('Write an announcement first.');
           for (const n of all()) notify(db, n, '📣', `[${t.label} #${s.id}] ${w.acct.name}: ${text}`);
-          s.lastAnn = { at:now(), by:w.acct.name, text };
-          chatPush(db, { type:'system', text:`📣 ${t.label} #${s.id} · ${w.acct.name}: ${text}` });
+          s.lastAnn = { at:now(), by:w.acct.name, text };   // Training Center messages are never saved to community chat
           return OK('📣 Sent to everyone in the session.');
         }
         return E('Unknown control.');
