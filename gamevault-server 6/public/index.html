@@ -2710,8 +2710,7 @@
         if (what === 'announce') {
           text = String(text || '').trim().slice(0, 200); if (!text) return E('Write an announcement first.');
           for (const n of all()) notify(db, n, '📣', `[${t.label} #${s.id}] ${w.acct.name}: ${text}`);
-          s.lastAnn = { at:now(), by:w.acct.name, text };
-          chatPush(db, { type:'system', text:`📣 ${t.label} #${s.id} · ${w.acct.name}: ${text}` });
+          s.lastAnn = { at:now(), by:w.acct.name, text };   // Training Center messages are never saved to community chat
           return OK('📣 Sent to everyone in the session.');
         }
         return E('Unknown control.');
@@ -4209,10 +4208,12 @@ function gcMount(root, opts) {
   const d = document.createElement('div'); d.className = 'gc'; d.id = 'gcBox';
   d.innerHTML = `<div class="gc-log" id="gcLog"></div><form class="gc-form" id="gcForm" hidden autocomplete="off"><span class="gc-ch">💬</span><input id="gcIn" maxlength="300" autocomplete="off" placeholder="Chat with everyone… Enter to send · Esc to close"><button type="submit" class="gc-send">Send</button></form>`;
   root.appendChild(d); GC.open = false; GC.sig = ''; GC.local = []; GC.opts = opts || {};
+  if (GC.opts.placeholder) $('gcIn').placeholder = GC.opts.placeholder;
   $('gcForm').onsubmit = async e => {
     e.preventDefault(); const i = $('gcIn'), v = i.value.trim(); i.value = '';
     if (!v) return gcClose();
     if (!S.user) { gcLocal('Sign in to chat.', 'bad'); return; }
+    if (GC.opts.send && !v.startsWith('/')) { GC.opts.send(v); gcRender(true); gcClose(); return; }   // e.g. Training Center chat: live only, never saved
     const r = await act('chat', { text:v });
     if (r.err) gcLocal(r.err, 'bad'); else if (r.reply) gcLocal(r.reply.split('\n').slice(0, 4).join(' · '), r.replyKind === 'bad' ? 'bad' : '');
     if (r.client) handleClient(r.client);
@@ -4236,7 +4237,7 @@ function gcClose() {
 function gcRender(force) {
   const box = $('gcLog'); if (!box || !S) return;
   const t = Date.now();
-  const msgs = [...(S.chat || []).filter(m => ['msg', 'me', 'announce', 'system'].includes(m.type) && !m.deleted), ...GC.local].sort((a, b) => a.at - b.at).slice(GC.open ? -14 : -6);
+  const msgs = [...(GC.opts.msgs ? GC.opts.msgs() : (S.chat || []).filter(m => ['msg', 'me', 'announce', 'system'].includes(m.type) && !m.deleted)), ...GC.local].sort((a, b) => a.at - b.at).slice(GC.open ? -14 : -6);
   const sig = msgs.map(m => m.id + (t - m.at > 12000 ? 'o' : '')).join() + GC.open;
   if (sig === GC.sig && !force) return; GC.sig = sig;
   box.innerHTML = msgs.map(m => {
@@ -8540,14 +8541,27 @@ const Game3D = (() => {
       if (Date.now() - lastPreset < 2500) return toast('⏳ One announcement every few seconds, please.');
       lastPreset = Date.now(); syncSend({ k:'preset', text:String(text).slice(0, 220) }); centerMsg(S.user || 'You', text);
     }
+    // Training Center chat: sent live to everyone in the center and kept only in this tab's memory (never saved anywhere)
+    const tcLog = [];
+    function tcHear(from, text) {
+      text = GVCore.maskBad(String(text || '').replace(/[<>]/g, '')).trim().slice(0, 200); if (!text) return;
+      tcLog.push({ id:'tc' + Date.now() + Math.random(), at:Date.now(), type:'msg', user:from, text }); if (tcLog.length > 40) tcLog.shift();
+      saidL.set(key(from), { text, at:Date.now() }); gcRender(true);
+    }
+    function tcSay(text) {
+      const me = S.me; if (!me) return gcLocal('Sign in to chat.', 'bad');
+      if ((me.mutedUntil || 0) > Date.now()) return gcLocal(`You're muted for ${Math.ceil((me.mutedUntil - Date.now()) / 60000)} more min.`, 'bad');
+      syncSend({ k:'chat', text:String(text).slice(0, 200) }); tcHear(me.name, text);
+    }
     syncOn(TC_ID, (d, from) => {
-      if (d && d.k === 'preset' && lvlOf(rankOf(from)) >= 0.3) centerMsg(from, d.text);
+      if (d && d.k === 'chat') tcHear(from, d.text);
+      else if (d && d.k === 'preset' && lvlOf(rankOf(from)) >= 0.3) centerMsg(from, d.text);
       else if (d && d.k === 'yard') { const n = v => Math.max(0, Math.min(9999, Math.floor(+v || 0))); yardScores.set(from, { r:n(d.r), t:n(d.t), b:n(d.b), c:n(d.c) }); drawYard(); }
     });
 
     /* ── chat + toast ── */
     function openChatBox() { releaseLock(); gcOpen(); }
-    el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; const res = await act('chat', { text:v }); if (res.err) toast(res.err, 4000); if (res.reply) toast(res.reply.split('\n').slice(0, 3).join(' · '), 6000); if (res.client) handleClient(res.client); };
+    el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; if (!v.startsWith('/')) return tcSay(v); const res = await act('chat', { text:v }); if (res.err) toast(res.err, 4000); if (res.reply) toast(res.reply.split('\n').slice(0, 3).join(' · '), 6000); if (res.client) handleClient(res.client); };
     el('tcChatIn').onkeydown = e => { if (e.key === 'Escape') { el('tcChat').hidden = true; e.stopPropagation(); } };
     let toastT = null;
     function toast(t, ms = 3000) { const x = el('tcToast'); x.textContent = t; x.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('on'), ms); }
@@ -8722,7 +8736,8 @@ const Game3D = (() => {
       gfxTick(dt);
       renderer.render(scene, camera);
     }
-    gcMount(root, { onOpen:() => { for (const k in keys) keys[k] = false; } });
+    gcMount(root, { onOpen:() => { for (const k in keys) keys[k] = false; }, send:tcSay, msgs:() => tcLog, placeholder:'Training Center chat (not saved) · Enter to send · /commands still work' });
+    gcLocal('💬 Training Center chat is live only: it isn\'t saved and only people in the center see it.');
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
       tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, preset, spots, goRoom, wingRooms, cwRooms, goCW, areaName, walls, npc:{ ava }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     G.teleport = (x, y, z) => { pl.x = x + 1.2; pl.z = z; pl.vy = 0; };
@@ -8965,7 +8980,7 @@ const TCG_PLACES = [
   ['📨', 'Request Desk', 'E at the counter or the kiosk: every training and tryout you can ask for right now, your open requests, and a cancel button.'],
   ['📚', 'Guide Library', 'E at the left shelves: the full guide. E at the right shelves: every training plan and its interview questions.'],
   ['🎙️', 'Sessions Hall', 'End of the Community Wing. The big board lists every live session and 1-on-1 in progress. E: join a session, jump to a training\'s room, or host one.'] ];
-const TCG_CONTROLS = [['W A S D', 'move'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'talk / use what\'s in front of you (the prompt at the bottom says what)'], ['Enter', 'chat (shows as a speech bubble in the center)'], ['Tab', 'your training panel (quiz, situations, grades)'], ['G', 'this side panel: plans, guide, presets, host controls, roles'], ['Mouse', 'click to look around, Esc frees the mouse, wheel zooms'],
+const TCG_CONTROLS = [['W A S D', 'move'], ['Shift', 'run'], ['Space', 'jump'], ['E', 'talk / use what\'s in front of you (the prompt at the bottom says what)'], ['Enter', 'Training Center chat: a speech bubble everyone in the center sees. It\'s live only and never saved (/commands still work)'], ['Tab', 'your training panel (quiz, situations, grades)'], ['G', 'this side panel: plans, guide, presets, host controls, roles'], ['Mouse', 'click to look around, Esc frees the mouse, wheel zooms'],
   ['🎯 Practice', 'your practice score and streak (top right)'], ['📘 Guide', 'opens this panel'], ['⚙️', 'graphics settings: set Low if it lags'], ['?', 'controls help'], ['Leave', 'back to the site'], ['📱 Phone', 'joystick to move, E, ⤒ jump, 🏃 run, 💬 chat, 📋 panel, 📘 guide']];
 const TCG_CMDS = [['/tc', 'Go to the Training Center.'], ['/training', 'Shows every training and command.'], ['/training request', 'Asks for the training for your rank (or add a type: trial, ridealong, headmod, admin, superadmin, a team: support, appeals, events, media, or a management rank). Executive trainings (VP, SVP, Directive) need 3+ people in a session.'],
   ['/training join [#id]', 'Joins a live session as a trainee. Any rank can: if it isn\'t your rank\'s training it\'s a practice run and your rank doesn\'t change.'], ['/training join <role> [#id]', 'Joins a live session as a staff role (co-host, grader, mentor…).'],
