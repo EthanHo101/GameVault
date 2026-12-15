@@ -1272,7 +1272,7 @@
   <div class="nav-actions">
     <span class="conn-pill" id="connPill"><i></i>Connecting…</span>
     <button class="icon-nav" id="helpNav" onclick="openSupport()" aria-label="Help &amp; support" title="Help &amp; support">🎫</button>
-    <div class="bell-wrap" id="bellArea" hidden><button class="icon-nav" onclick="toggleBell()" aria-label="Notifications" title="Notifications">🔔<span class="count-pill" id="bellCount">0</span></button><div class="bell-menu" id="bellMenu"></div></div>
+    <button class="icon-nav" id="sfxBtn" onclick="sfxSet('on', !sfxCfg().on)" aria-label="Sounds" title="Sounds on (click to mute)">🔊</button><div class="bell-wrap" id="bellArea" hidden><button class="icon-nav" onclick="toggleBell()" aria-label="Notifications" title="Notifications">🔔<span class="count-pill" id="bellCount">0</span></button><div class="bell-menu" id="bellMenu"></div></div>
     <button class="icon-nav" onclick="openDrawer('wishlist')" aria-label="Wishlist" title="Wishlist">♡<span class="count-pill" id="wishCount">0</span></button>
     <button class="icon-nav" onclick="openDrawer('library')" aria-label="Library" title="Library">📚<span class="count-pill" id="libCount">0</span></button>
     <div id="authArea" style="display:flex;gap:8px;align-items:center;"></div>
@@ -3357,6 +3357,7 @@ function connect() {
     if (m.t === 'state') {
       const first = !NET.ready; S = m.state; NET.codeRole = S.codeRole; NET.ready = true; L.user = S.me ? S.me.name : null;
       if (first) bootUI(); else scheduleRefresh();
+      sfxWatch();
       setConn('online');
     }
     if (m.t === 'res') { const r = NET.pending.get(m.id); if (r) { NET.pending.delete(m.id); r(m.res); } }
@@ -4076,7 +4077,71 @@ document.addEventListener('keydown', e => {
 });
 let toastTimer;
 const TOAST_STYLES = { ok:['#0c1a10','#14532d'], warn:['#2d1e08','#78350f'], bad:['#1f0a0a','#7f1d1d'] };
+/* ── Sound effects: every sound is made with Web Audio, so there are no files to download ── */
+const SFX = { ctx:null, last:{}, notif:null, chat:null };
+function sfxCfg() { return Object.assign({ on:true, vol:0.6, ui:true, steps:true }, L.sfx || {}); }
+function sfxSet(k, v) { L.sfx = Object.assign(sfxCfg(), { [k]:v }); saveL(); sfxBtn(); if (typeof renderGfx === 'function') renderGfx(); if (k !== 'on' || v) sfx('pop'); }
+function sfxBtn() { const b = $('sfxBtn'); if (b) { const on = sfxCfg().on; b.textContent = on ? '🔊' : '🔇'; b.title = on ? 'Sounds on (click to mute)' : 'Sounds off (click to turn on)'; } }
+function sfxCtx() {
+  if (!SFX.ctx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; try { SFX.ctx = new C(); } catch (_) { return null; } }
+  if (SFX.ctx.state === 'suspended') SFX.ctx.resume().catch(() => {});
+  return SFX.ctx;
+}
+['pointerdown', 'keydown', 'touchstart'].forEach(ev => document.addEventListener(ev, () => sfxCtx(), { once:true, passive:true, capture:true }));
+function sfxTone(c, out, f, d, type, v, at, f2) {
+  const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, at); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at + d);
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + Math.min(0.012, d / 4)); g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+  o.connect(g); g.connect(out); o.start(at); o.stop(at + d + 0.03);
+}
+function sfxNoise(c, out, d, v, at, freq, q, f2) {
+  const n = Math.ceil(c.sampleRate * d), buf = c.createBuffer(1, n, c.sampleRate), ch = buf.getChannelData(0); for (let i = 0; i < n; i++) ch[i] = Math.random() * 2 - 1;
+  const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = buf; bp.type = 'bandpass'; bp.frequency.setValueAtTime(freq, at); if (f2) bp.frequency.exponentialRampToValueAtTime(f2, at + d); bp.Q.value = q || 1;
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(v, at + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, at + d);
+  s.connect(bp); bp.connect(g); g.connect(out); s.start(at); s.stop(at + d + 0.02);
+}
+const SFX_DEF = {
+  click:  (c, o, t) => sfxTone(c, o, 1800, 0.035, 'triangle', 0.06, t, 1200),
+  open:   (c, o, t) => sfxTone(c, o, 520, 0.09, 'triangle', 0.12, t, 820),
+  close:  (c, o, t) => sfxTone(c, o, 760, 0.08, 'triangle', 0.09, t, 480),
+  pop:    (c, o, t) => sfxTone(c, o, 620, 0.09, 'sine', 0.22, t, 980),
+  toast:  (c, o, t) => sfxTone(c, o, 880, 0.12, 'sine', 0.12, t),
+  bad:    (c, o, t) => { sfxTone(c, o, 330, 0.14, 'square', 0.06, t, 260); sfxTone(c, o, 247, 0.2, 'square', 0.06, t + 0.12, 196); },
+  notify: (c, o, t) => { sfxTone(c, o, 988, 0.35, 'triangle', 0.18, t); sfxTone(c, o, 1319, 0.5, 'triangle', 0.16, t + 0.12); },
+  ding:   (c, o, t) => { sfxTone(c, o, 1047, 0.9, 'sine', 0.2, t); sfxTone(c, o, 1568, 0.7, 'sine', 0.08, t + 0.01); sfxTone(c, o, 784, 0.9, 'sine', 0.14, t + 0.18); },
+  alert:  (c, o, t) => { for (let i = 0; i < 2; i++) { sfxTone(c, o, 880, 0.12, 'square', 0.07, t + i * 0.28); sfxTone(c, o, 660, 0.12, 'square', 0.07, t + i * 0.28 + 0.14); } },
+  right:  (c, o, t) => { sfxTone(c, o, 660, 0.12, 'triangle', 0.18, t); sfxTone(c, o, 990, 0.22, 'triangle', 0.18, t + 0.1); },
+  wrong:  (c, o, t) => sfxTone(c, o, 220, 0.32, 'sawtooth', 0.09, t, 140),
+  pass:   (c, o, t) => { [523, 659, 784, 1047].forEach((f, i) => sfxTone(c, o, f, i === 3 ? 0.7 : 0.18, 'triangle', 0.2, t + i * 0.11)); sfxTone(c, o, 1319, 0.6, 'sine', 0.08, t + 0.44); },
+  fail:   (c, o, t) => { sfxTone(c, o, 392, 0.3, 'triangle', 0.16, t); sfxTone(c, o, 311, 0.55, 'triangle', 0.16, t + 0.24); },
+  chime:  (c, o, t) => { sfxTone(c, o, 784, 0.25, 'sine', 0.16, t); sfxTone(c, o, 1175, 0.4, 'sine', 0.14, t + 0.09); },
+  join:   (c, o, t) => { sfxTone(c, o, 440, 0.12, 'sine', 0.16, t); sfxTone(c, o, 660, 0.2, 'sine', 0.16, t + 0.09); },
+  step:   (c, o, t) => sfxNoise(c, o, 0.07, 0.07, t, 380 + Math.random() * 120, 0.9),
+  jump:   (c, o, t) => sfxTone(c, o, 280, 0.16, 'sine', 0.12, t, 560),
+  land:   (c, o, t) => sfxNoise(c, o, 0.12, 0.12, t, 160, 0.8),
+  door:   (c, o, t) => sfxNoise(c, o, 0.45, 0.07, t, 900, 1.4, 2400),
+  streak: (c, o, t) => { [784, 988, 1175, 1568].forEach((f, i) => sfxTone(c, o, f, 0.14, 'square', 0.05, t + i * 0.06)); },
+};
+const SFX_UI = new Set(['click', 'open', 'close']);
+function sfx(name, vol) {
+  const cfg = sfxCfg(), def = SFX_DEF[name]; if (!cfg.on || !def || (SFX_UI.has(name) && !cfg.ui) || ((name === 'step' || name === 'land') && !cfg.steps)) return;
+  const now = performance.now(); if (now - (SFX.last[name] || 0) < (name === 'step' ? 60 : 70)) return; SFX.last[name] = now;
+  const c = sfxCtx(); if (!c || c.state !== 'running') return;
+  try { const out = c.createGain(); out.gain.value = Math.max(0, Math.min(1, cfg.vol)) * (vol == null ? 1 : vol); out.connect(c.destination); def(c, out, c.currentTime + 0.005); } catch (_) {}
+}
+// soft clicks on buttons and links anywhere on the site
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('button, .btn, a[href], [role="switch"], .tab, select'); if (b && !b.disabled && b.id !== 'sfxBtn') sfx('click'); }, true);
+// new notifications and chat messages make a sound
+function sfxWatch() {
+  if (!SFX.btn) { SFX.btn = 1; sfxBtn(); }
+  if (!S || !S.me) return;
+  const n = (S.me.notifs || []).find(x => !x.read), nid = n ? n.id : null;
+  if (SFX.notif !== null && nid && nid !== SFX.notif) sfx('notify'); SFX.notif = nid || SFX.notif || '';
+  const msgs = (S.chat || []).filter(m => m.type === 'msg' || m.type === 'me'), last = msgs[msgs.length - 1];
+  if (SFX.chat !== null && last && last.id !== SFX.chat && last.user && key(last.user) !== key(S.me.name) && ($('gcBox') && !(typeof GC !== 'undefined' && GC.opts && GC.opts.msgs) || ($('chatDock') && $('chatDock').classList.contains('open')))) sfx('pop', 0.7);
+  SFX.chat = last ? last.id : '';
+}
 function toast(icon, msg, kind) {
+  sfx(kind === 'bad' ? 'bad' : 'toast', 0.8);
   const t = $('toast'), [bg, bc] = TOAST_STYLES[kind] || ['#1a1e28','#2a2f3d'];
   t.innerHTML = `<span class="ti">${icon}</span><span>${esc(msg)}</span>`;
   Object.assign(t.style, { background:bg, borderColor:bc });
@@ -4151,7 +4216,7 @@ const vipChip = name => perksFor(name).includes('vip') ? '<span class="pk-vip" t
 function statusChip(name, big) { const a = S && S.accounts[key(name || '')]; return a && a.badge ? `<span class="st-chip ${big ? 'big' : ''}" title="Status">${esc(a.badge)}</span>` : ''; }
 function rankBadge(r, small) { const x = RANKS[r]; if (!x || !x.lvl) return ''; return `<span class="rk ${small ? 'sm' : ''}" style="background:${x.bg};color:${x.color};border-color:${x.border}">${x.short}</span>`; }
 const pendingTotal = () => S.reports.length + S.reviews.filter(r => r.status === 'pending').length;
-function staffAlert(text) { if (S.settings.alerts !== false) toast('🛎️', `${text}: ${pendingTotal()} in the queue.`, 'warn'); }
+function staffAlert(text) { if (S.settings.alerts !== false) sfx('alert'); if (S.settings.alerts !== false) toast('🛎️', `${text}: ${pendingTotal()} in the queue.`, 'warn'); }
 let failedAttempts = 0, lockUntil = 0;
 
 /* ── open / close ── */
@@ -4313,6 +4378,11 @@ function renderGfx() {
     ${row('Render distance', 'How far you can see', sel('dist', [['auto', 'Auto'], [0.6, 'Short'], [1, 'Normal'], [1.3, 'Far'], [1.7, 'Very far']]))}
     ${row('Field of view', `${r.fov}°`, `<input type="range" min="50" max="95" step="1" value="${r.fov}" oninput="this.closest('.gfx-row').querySelector('small').textContent=this.value+'°'" onchange="gfxSet('fov',+this.value)">`)}
     ${row('FPS counter', 'Show frames per second in the corner', tog('fps'))}
+    <div class="gfx-sec">Sound</div>
+    ${(() => { const a = sfxCfg(), st = k => `<button class="toggle ${a[k] ? 'on' : ''}" role="switch" aria-checked="${!!a[k]}" onclick="sfxSet('${k}',${!a[k]})"></button>`; return `${row('Sound effects', a.on ? 'On' : 'Off · everything is silent', st('on'))}
+    ${row('Volume', `${Math.round(a.vol * 100)}%`, `<input type="range" min="0" max="1" step="0.05" value="${a.vol}" oninput="this.closest('.gfx-row').querySelector('small').textContent=Math.round(this.value*100)+'%'" onchange="sfxSet('vol',+this.value)">`)}
+    ${row('Button clicks', 'Soft click on buttons and menus', st('ui'))}
+    ${row('Footsteps', 'Steps and landing sounds in 3D worlds', st('steps'))}`; })()}
     <div class="gfx-sec">Controls</div>
     ${row('Touch controls', `On-screen joystick and buttons · now ${r.touch ? 'on' : 'off'}`, sel('touch', [['auto', 'Auto'], ['on', 'Always on'], ['off', 'Off']]))}
     ${row('Look sensitivity', `${(+g.sens).toFixed(1)}x`, `<input type="range" min="0.3" max="2.5" step="0.1" value="${g.sens}" oninput="this.closest('.gfx-row').querySelector('small').textContent=(+this.value).toFixed(1)+'x'" onchange="gfxSet('sens',+this.value)">`)}
@@ -6632,6 +6702,7 @@ const Game3D = (() => {
     let dialog = false;
     const closeDlg = () => { dialog = false; el('tcPick').hidden = true; };
     function showDlg(title, body, buttons) {
+      sfx('open');
       releaseLock(); dialog = true;
       el('tcPick').innerHTML = `<div class="tc-dlg-h">${title}</div><div class="tc-dlg-b">${body}</div><div class="tc-pick-b">${buttons.map((b, i) => `<button class="tc-btn ${b.ghost ? 'ghost' : ''}" data-i="${i}" ${b.off ? 'disabled' : ''}>${b.t}</button>`).join('')}</div><div class="tc-sub">Esc to close</div>`;
       el('tcPick').querySelectorAll('button[data-i]').forEach(btn => btn.onclick = () => { const b = buttons[+btn.dataset.i]; closeDlg(); b.f && b.f(); });
@@ -8139,7 +8210,7 @@ const Game3D = (() => {
     function cwDrill(R) {
       const L = CW_DRILLS[R.id]; if (!L) return;
       const c = L[Math.floor(Math.random() * L.length)];
-      const pick = i => { const ok = i === c.r; cwScore.t++; if (ok) cwScore.r++; showDlg(ok ? '✅ Good call' : '🤔 Not quite', `<div class="tc-row">${esc(c.why)}</div><div class="tc-row">Team practice: <b>${cwScore.r}/${cwScore.t}</b> right</div>`, [{ t:'Next', f:() => cwDrill(R) }, { t:'Close', ghost:true }]); };
+      const pick = i => { const ok = i === c.r; cwScore.t++; if (ok) cwScore.r++; setTimeout(() => sfx(ok ? 'right' : 'wrong'), 120); showDlg(ok ? '✅ Good call' : '🤔 Not quite', `<div class="tc-row">${esc(c.why)}</div><div class="tc-row">Team practice: <b>${cwScore.r}/${cwScore.t}</b> right</div>`, [{ t:'Next', f:() => cwDrill(R) }, { t:'Close', ghost:true }]); };
       showDlg(`${R.title.split(' ')[0]} ${esc(cwName(R).replace(/ HQ$/, ''))} practice`, `<div class="tc-quote">${esc(c.q)}</div>`, [...c.a.map((a, i) => ({ t:`${'ABC'[i]}. ${a}`, ghost:true, f:() => pick(i) })), { t:'Close', ghost:true }]);
     }
     function cwFame() {
@@ -8341,6 +8412,7 @@ const Game3D = (() => {
     let picking = null, dialog = false;
     const closeDlg = () => { picking = null; dialog = false; el('tcPick').hidden = true; };
     function showDlg(title, body, buttons) {
+      sfx('open');
       releaseLock(); dialog = true; picking = null;
       el('tcPick').innerHTML = `<div class="tc-dlg-h">${title}</div><div class="tc-dlg-b">${body}</div><div class="tc-pick-b">${buttons.map((b, i) => `<button class="tc-btn ${b.ghost ? 'ghost' : ''}" data-i="${i}">${b.t}</button>`).join('')}</div><div class="tc-sub">Esc to close</div>`;
       el('tcPick').querySelectorAll('button[data-i]').forEach(btn => btn.onclick = () => { const b = buttons[+btn.dataset.i]; closeDlg(); b.f && b.f(); });
@@ -8353,6 +8425,7 @@ const Game3D = (() => {
         <div class="tc-sub">Press 1–4 · Esc to close</div>`;
       el('tcPick').hidden = false;
     }
+    let stepT = 0;
     function decide(choice) {
       const b = picking; if (!b) return; closeDlg();
       recordAnswer(b.kase, choice);
@@ -8366,6 +8439,7 @@ const Game3D = (() => {
       practice.total++; lv[1]++; if (ok) { practice.right++; lv[0]++; practice.streak++; practice.best = Math.max(practice.best, practice.streak); } else practice.streak = 0;
       if (practice.chal) { practice.chal.n++; if (ok) practice.chal.right++; }
       toast(`${ok ? `✅ Correct${practice.streak > 2 ? ` · 🔥 ${practice.streak} in a row` : ''}.` : '❌ Not quite.'} ${kase.why}`, practice.chal ? 2600 : 5200);
+      setTimeout(() => sfx(ok ? (practice.streak > 2 && practice.streak % 5 === 0 ? 'streak' : 'right') : 'wrong'), 80);
       scoreHud(); const sc = el('tcScore'); sc.classList.remove('bump'); void sc.offsetWidth; sc.classList.add('bump');
       if (S.session && !S.session.isHost && S.session.section === 'practice') act('trainingPractice', { right:practice.right, total:practice.total });
       shareScore();
@@ -8475,7 +8549,7 @@ const Game3D = (() => {
         const P = TC_PLANS[r.type];
         if (r.status === 'accepted' && /^accepted/.test(prev) && P && P.steps[r.step || 0]) { const st = P.steps[r.step || 0]; toast(`➡️ Step ${(r.step || 0) + 1}/${P.steps.length}: ${st[0]} ${st[1]}`, 5000); }
         else if (r.status === 'accepted' && /^open/.test(prev)) toast(`✅ ${r.trainer} accepted your training! Head to Room ${r.room}.`, 6000);
-        else if ((r.status === 'passed' || r.status === 'failed') && /^accepted/.test(prev)) setTimeout(() => { TCS.tab = 'me'; tcsToggle(true); }, 1500);
+        else if ((r.status === 'passed' || r.status === 'failed') && /^accepted/.test(prev)) { sfx(r.status === 'passed' ? 'pass' : 'fail'); setTimeout(() => { TCS.tab = 'me'; tcsToggle(true); }, 1500); }
       }
     }
     async function chatCmd(t) { const r = await act('chat', { text:t }); if (r.reply) toast(r.reply.split('\n')[0], 5000); if (r.err) toast(r.err, 5000); if (r.client) handleClient(r.client); }
@@ -8531,6 +8605,7 @@ const Game3D = (() => {
     const saidL = new Map(), feed = []; let annT = null, lastPreset = 0;
     function centerMsg(from, text) {
       text = GVCore.maskBad(String(text || '').replace(/[<>]/g, '')).trim().slice(0, 220); if (!text) return;
+      sfx('ding');
       saidL.set(key(from), { text, at:Date.now() });
       feed.push({ from, text, at:Date.now() }); if (feed.length > 6) feed.shift();
       el('tcFeed').innerHTML = feed.map(m => `<div><b>📣 ${esc(m.from)}</b> ${esc(m.text)}</div>`).join(''); el('tcFeed').classList.add('on');
@@ -8547,6 +8622,7 @@ const Game3D = (() => {
       text = GVCore.maskBad(String(text || '').replace(/[<>]/g, '')).trim().slice(0, 200); if (!text) return;
       tcLog.push({ id:'tc' + Date.now() + Math.random(), at:Date.now(), type:'msg', user:from, text }); if (tcLog.length > 40) tcLog.shift();
       saidL.set(key(from), { text, at:Date.now() }); gcRender(true);
+      if (!S.me || key(from) !== key(S.me.name)) sfx('pop');
     }
     function tcSay(text) {
       const me = S.me; if (!me) return gcLocal('Sign in to chat.', 'bad');
@@ -8564,7 +8640,7 @@ const Game3D = (() => {
     el('tcChat').onsubmit = async e => { e.preventDefault(); const v = el('tcChatIn').value.trim(); el('tcChat').hidden = true; if (!v) return; if (!v.startsWith('/')) return tcSay(v); const res = await act('chat', { text:v }); if (res.err) toast(res.err, 4000); if (res.reply) toast(res.reply.split('\n').slice(0, 3).join(' · '), 6000); if (res.client) handleClient(res.client); };
     el('tcChatIn').onkeydown = e => { if (e.key === 'Escape') { el('tcChat').hidden = true; e.stopPropagation(); } };
     let toastT = null;
-    function toast(t, ms = 3000) { const x = el('tcToast'); x.textContent = t; x.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('on'), ms); }
+    function toast(t, ms = 3000) { sfx(/^(✅|🎉|➡️)/.test(t) ? 'chime' : /^(❌|⚠️|🔒)/.test(t) ? 'bad' : 'toast', 0.7); const x = el('tcToast'); x.textContent = t; x.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => x.classList.remove('on'), ms); }
 
     /* ── input: pointer-lock mouse look, drag look, wheel zoom, smooth WASD ── */
     const keys = {}, canvas = renderer.domElement;
@@ -8611,7 +8687,7 @@ const Game3D = (() => {
       jz.addEventListener('touchend', endJ); jz.addEventListener('touchcancel', endJ);
       const tap = (id, f) => { const b = el(id); b.addEventListener('touchstart', e => { e.preventDefault(); f(); }, { passive:false }); b.addEventListener('click', f); };
       tap('tcAct', () => { if (picking || dialog) return; interact(); });
-      tap('tcJump', () => { if (pl.ground) { pl.vy = 5.4; pl.ground = false; } });
+      tap('tcJump', () => { if (pl.ground) { pl.vy = 5.4; pl.ground = false; sfx('jump', 0.6); } });
       tap('tcRun', () => { runT.on = !runT.on; el('tcRun').classList.toggle('on', runT.on); });
       tap('tcTalk', () => openChatBox());
       tap('tcGuideBtn', () => tcsToggle());
@@ -8640,7 +8716,7 @@ const Game3D = (() => {
       if (e.code === 'KeyE' || e.code === 'KeyF') { interact(); return true; }
       if (e.code === 'KeyG') { tcsToggle(); return true; }
       if (e.code === 'Tab') { e.preventDefault(); if (S.session) { TP.open ? closeTrPanel() : openTrPanel(false); } else toast('You\'re not in a training session. Talk to Ava at reception.'); return true; }
-      if (e.code === 'Space') { e.preventDefault(); if (pl.ground) { pl.vy = 5.4; pl.ground = false; } return true; }
+      if (e.code === 'Space') { e.preventDefault(); if (pl.ground) { pl.vy = 5.4; pl.ground = false; sfx('jump', 0.6); } return true; }
       return ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code);
     }
     function help(show) { el('tcHelp').hidden = show === undefined ? !el('tcHelp').hidden : !show; }
@@ -8666,7 +8742,9 @@ const Game3D = (() => {
       if (moving) { let df = Math.atan2(pl.vx, pl.vz) - pl.face; df = Math.atan2(Math.sin(df), Math.cos(df)); pl.face += df * Math.min(1, dt * 12); }
       // jumping + standing on the stage
       const onStage = Math.abs(pl.x) < 9 && pl.z < -6.75 && pl.z > -11.3, floorY = onStage ? 0.5 : 0;
-      pl.vy -= 15 * dt; pl.y += pl.vy * dt; if (pl.y <= floorY) { pl.y = pl.y < floorY - 0.3 && !onStage ? floorY : floorY; pl.vy = 0; pl.ground = true; }
+      const wasAir = !pl.ground && pl.vy < -2;
+      pl.vy -= 15 * dt; pl.y += pl.vy * dt; if (pl.y <= floorY) { pl.y = pl.y < floorY - 0.3 && !onStage ? floorY : floorY; pl.vy = 0; pl.ground = true; if (wasAir) sfx('land'); }
+      if (moving && pl.ground) { stepT += dt * sp; if (stepT > 1.9) { stepT = 0; sfx('step', run ? 0.9 : 0.6); } } else stepT = 1.4;
       // animate hero
       pl.walk += dt * sp * 2.1; const sw = moving ? Math.sin(pl.walk) * Math.min(0.7, sp / 8) : 0;
       hero.g.position.set(pl.x, pl.y + (moving ? Math.abs(Math.sin(pl.walk)) * 0.04 : 0), pl.z); hero.g.rotation.y = pl.face;
@@ -8685,6 +8763,7 @@ const Game3D = (() => {
       // doors slide open for the right people
       for (const b of Object.values(roomBits)) {
         const want = tcRoomOK(b.gate.room) && Math.hypot(pl.x - RX, pl.z - b.zc) < 4.5 ? 1 : 0;
+        if (want && !b.wantWas && b.open < 0.1) sfx('door'); b.wantWas = want;
         b.open += (want - b.open) * Math.min(1, dt * 6);
         b.door.position.z = b.zc + b.open * (doorW - 0.1); b.door.material.opacity = 0.22 + (tcRoomOK(b.gate.room) ? 0 : 0.12);
         b.door.material.color.set(tcRoomOK(b.gate.room) ? 0x9fd8b4 : 0xd8a0a0);
