@@ -84,6 +84,7 @@
     { n:'pass',     lvl:0.3, a:'<name|#id>',              d:'Pass someone\'s training (promotes them here and on Discord)' },
     { n:'fail',     lvl:0.3, a:'<name|#id> [feedback]',   d:'Mark someone\'s training as not passed yet' },
     { n:'tc',       lvl:0, a:'',                          d:'Go to the Training Center' },
+    { n:'meet',     lvl:0, a:'',                          d:'Open the Meeting Hall game (staff, management and the board)' },
     { n:'sc',       lvl:0.3, a:'<message>',                 d:'Send a message to staff chat (Helpers+ only)' },
   ];
   const STRONG = ['fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'bastard', 'motherfucker', 'kys', 'retard'];
@@ -185,6 +186,48 @@
     const findGame = q => { q = String(q || '').toLowerCase().trim(); return q && (byId[q] || GAMES.find(g => g.title.toLowerCase() === q) || GAMES.find(g => g.title.toLowerCase().includes(q) || g.id.includes(q))); };
     const needAcct = w => w.acct ? '' : 'Please sign in first.';
 
+    /* ── delete account: erase the member and everything tied to them ── */
+    function purgeUser(db, name) {
+      const k = key(name), is = n => !!n && key(n) === k; let n = 0;
+      const drop = (arr, test) => { if (!Array.isArray(arr)) return arr; const out = arr.filter(x => !test(x)); n += arr.length - out.length; return out; };
+      const DEL = 'Deleted user', re = name.length >= 2 ? new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'gi') : null;
+      const scrub = t => typeof t === 'string' && re ? t.replace(re, (m, p1) => p1 + DEL) : t;
+      // chat, staff chat, mentions in system lines
+      db.chat = drop(db.chat, m => is(m.user) || is(m.to)); db.chat.forEach(m => { m.text = scrub(m.text); });
+      if (db.staffChat) { db.staffChat = drop(db.staffChat, m => is(m.user)); db.staffChat.forEach(m => { m.text = scrub(m.text); }); }
+      // reviews and every report on them or by them
+      const revIds = new Set((db.reviews || []).filter(r => is(r.user)).map(r => r.id));
+      db.reviews = drop(db.reviews, r => is(r.user)); db.reports = drop(db.reports, r => is(r.by) || revIds.has(r.reviewId));
+      // support requests, staff notes
+      db.tickets = drop(db.tickets, t => is(t.user) || is(t.contact)); (db.tickets || []).forEach(t => { (t.replies || []).forEach(r => { if (is(r.by)) r.by = DEL; }); });
+      db.mgmtNotes = drop(db.mgmtNotes, x => is(x.by) || is(x.about)); db.ownerNotes = drop(db.ownerNotes, x => is(x.by));
+      // trainings and training sessions
+      const T = trList(db); for (const [id, r] of Object.entries(T)) { if (is(r.user)) { delete T[id]; n++; } else if (is(r.trainerName)) { r.trainerName = DEL; } }
+      for (const sx of Object.values(db.sessions || {})) {
+        if (sx.trainees) for (const t of Object.keys(sx.trainees)) if (is(t)) { delete sx.trainees[t]; n++; }
+        if (sx.roles) for (const t of Object.keys(sx.roles)) if (is(t)) delete sx.roles[t];
+        if (is(sx.hostName)) sx.hostName = DEL;
+      }
+      // board, meetings
+      if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
+      db.motions = drop(db.motions, m => is(m.target)); (db.motions || []).forEach(m => { if (m.votes && m.votes[k]) delete m.votes[k]; if (is(m.by)) m.by = DEL; });
+      db.meetings = drop(db.meetings, m => is(m.host) && m.status !== 'ended'); (db.meetings || []).forEach(m => {
+        if (m.rsvp) delete m.rsvp[k]; m.present = (m.present || []).filter(x => !is(x)); if (is(m.host)) m.host = DEL;
+        (m.agenda || []).forEach(x => { if (is(x.by)) x.by = DEL; }); (m.decisions || []).forEach(x => { if (is(x.by)) x.by = DEL; });
+        (m.actions || []).forEach(x => { if (is(x.by)) x.by = DEL; if (is(x.who)) x.who = ''; });
+      });
+      // daily challenge, codes waiting to be used, announcements they wrote
+      if (db.daily && db.daily.scores && db.daily.scores[k]) { delete db.daily.scores[k]; n++; }
+      for (const [c, v] of Object.entries(db.verifyCodes || {})) if (is(v.name)) { delete db.verifyCodes[c]; n++; }
+      (db.announcements || []).forEach(x => { if (is(x.by)) x.by = DEL; });
+      // the activity log: remove what they did, hide their name everywhere else
+      db.log = drop(db.log, l => typeof l.actor === 'string' && scrub(l.actor) !== l.actor); (db.log || []).forEach(l => { l.html = scrub(l.html); });
+      // other members: notifications that name them
+      for (const o of Object.values(db.accounts)) if (key(o.name) !== k) (o.notifs || []).forEach(x => { x.text = scrub(x.text); });
+      delete db.accounts[k]; n++;
+      return n;
+    }
+
     /* ── suspensions (timed site bans) and per-game bans ── */
     const fmtUntil = t => { const h = Math.max(1, Math.round((t - now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} hour${h === 1 ? '' : 's'}`; };
     function parseHours(v, dflt) { const m = String(v == null ? '' : v).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|min|h|hr|hours?|d|days?|w|weeks?)?$/); if (!m) return dflt;
@@ -194,7 +237,7 @@
       for (const g of [String(id || ''), '*']) { const b = a.gameBans[g]; if (b && (!b.until || b.until > t)) return Object.assign({ game:g }, b); }
       return null;
     }
-    const gameName = id => id === '*' ? 'all games' : (byId[id] ? byId[id].title : id === 'training-center' ? 'the Training Center' : id);
+    const gameName = id => id === '*' ? 'all games' : (byId[id] ? byId[id].title : id === 'training-center' ? 'the Training Center' : id === 'meeting-hall' ? 'the Meeting Hall' : id);
     function liftExpired(db) {
       let changed = false; const t = now();
       for (const a of Object.values(db.accounts)) {
@@ -204,7 +247,7 @@
       }
       return changed;
     }
-    const findGameId = q => { q = String(q || '').toLowerCase().trim(); if (['all', '*', 'everything', 'games'].includes(q)) return '*'; if (q === 'training-center' || q === 'tc' || q.startsWith('training')) return 'training-center'; const g = findGame(q); return g && !g.bundle ? g.id : null; };
+    const findGameId = q => { q = String(q || '').toLowerCase().trim(); if (['all', '*', 'everything', 'games'].includes(q)) return '*'; if (q === 'training-center' || q === 'tc' || q.startsWith('training')) return 'training-center'; if (q.startsWith('meet')) return 'meeting-hall'; const g = findGame(q); return g && !g.bundle ? g.id : null; };
 
     /* ── moderation primitives (shared by panel ops and chat commands) ── */
     const M = {
@@ -355,6 +398,8 @@
         case 'kick': return name ? fromRes(M.kick(db, w, name)) : R('Usage: /kick <name>', 'warn');
         case 'link': return name ? fromRes(ops.linkDiscord(db, { name:w.name }, { code:name })) : R('Type /link in Discord to get a 6-digit code, then type /link <code> here.' + (w.acct && w.acct.discordTag ? ` (Linked now: ${w.acct.discordTag})` : ''), 'info');
         case 'unlink': return fromRes(ops.unlinkDiscord(db, { name:w.name }));
+        case 'meet': { const okM = w.lvl >= 0.3 || isBoard(w) || isMgmt(w) || (w.acct && meetList(db).some(m => m.status === 'live' && canSeeMeet(w, m)));
+          return okM ? { ok:true, client:{ meeting:true } } : R('🔒 The Meeting Hall is for staff, management and the Management Board.', 'bad'); }
         case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && (!!liveSessionOf(db, w.acct.name) || Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name))));
           return okIn ? { ok:true, client:{ training:true } } : R('🔒 The Training Center is for Helpers+ and people with a training request (/training request trial).', 'bad'); }
         case 'pass': case 'fail': { if (!name) return R(`Usage: /${cmd} <name|#id>${cmd === 'fail' ? ' [feedback]' : ''}`, 'warn'); if (!w.acct) return R('Please sign in first.', 'bad'); return fromRes(trAct(db, trActor(db, w), cmd, name, tail)); }
@@ -463,11 +508,8 @@
         if (a.status !== 'active') return E('Banned accounts can’t be deleted. You can appeal the ban instead.');
         if (a.pass && !opt.checkPass(a.name, String(pw || ''), a.pass)) return E('Wrong password.');
         if (key(confirm || '') !== k) return E(`Type your username (${a.name}) to confirm.`);
-        for (const r of Object.values(trList(db))) if (r.user && key(r.user) === k && (r.status === 'open' || r.status === 'accepted')) { r.status = 'cancelled'; r.doneAt = now(); r.why = 'Account deleted'; }
-        if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
-        for (const m of (db.motions || [])) if (m.status === 'open' && key(m.target) === k) { m.status = 'cancelled'; m.decidedAt = now(); }
-        delete db.accounts[k];
-        log(db, { name:a.name, label:a.name, lvl:0 }, '🗑️', `<strong>${esc(a.name)}</strong> deleted their own account.`, 'system');
+        const gone = purgeUser(db, a.name);
+        log(db, { name:'Deleted user', label:'Deleted user', lvl:0 }, '🗑️', `A member deleted their account. ${gone} item${gone === 1 ? '' : 's'} of their data were erased.`, 'system');
         return OK('Your account was deleted. Goodbye!', { icon:'🗑️', resetAll:true });
       },
       codeLogin(db, actor, { code }) {
