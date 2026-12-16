@@ -397,6 +397,19 @@
         if (pw.toLowerCase() === key(a.name)) return E('Your password can’t be the same as your username.');
         a.pass = opt.hashPass(a.name, pw); a.tempPass = false; delete a.gvPass; delete a.gvPassAt; return OK('Password changed.', { icon:'🔐' });
       },
+      deleteAccount(db, actor, { pw, confirm }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w)); const a = w.acct, k = key(a.name);
+        if (a.rank === 'owner' || a.locked || a.fixedPass) return E('Owner accounts can’t be deleted.');
+        if (a.status !== 'active') return E('Banned accounts can’t be deleted. You can appeal the ban instead.');
+        if (a.pass && !opt.checkPass(a.name, String(pw || ''), a.pass)) return E('Wrong password.');
+        if (key(confirm || '') !== k) return E(`Type your username (${a.name}) to confirm.`);
+        for (const r of Object.values(trList(db))) if (r.user && key(r.user) === k && (r.status === 'open' || r.status === 'accepted')) { r.status = 'cancelled'; r.doneAt = now(); r.why = 'Account deleted'; }
+        if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
+        for (const m of (db.motions || [])) if (m.status === 'open' && key(m.target) === k) { m.status = 'cancelled'; m.decidedAt = now(); }
+        delete db.accounts[k];
+        log(db, { name:a.name, label:a.name, lvl:0 }, '🗑️', `<strong>${esc(a.name)}</strong> deleted their own account.`, 'system');
+        return OK('Your account was deleted. Goodbye!', { icon:'🗑️', resetAll:true });
+      },
       codeLogin(db, actor, { code }) {
         const h = codeHash(String(code || ''));
         const role = ['admin', 'mod'].find(r => (db.codeOverrides[r] || CODE_HASHES[r]) && (db.codeOverrides[r] || CODE_HASHES[r]) === h);
@@ -1133,7 +1146,8 @@
     /* open a board vote on anything: kind term (scope mgmt|staff), role (role, on) or rank (rank) */
     function boardOpen(db, w, spec) {
       const M = db.motions || (db.motions = []), k = key(spec.target);
-      if (M.some(m => m.status === 'open' && key(m.target) === k && (m.kind || 'term') === spec.kind && (spec.kind !== 'role' || m.role === spec.role))) return E(`There’s already an open board vote on that for ${spec.target}.`);
+      if (!boardMembers(db, spec.target).length) return E(w.lvl >= 5 ? 'Nobody is on the board to vote yet. Seat members first, or use “Decide now”.' : 'Nobody is on the board to vote yet.');
+      if (M.some(m => m.status === 'open' && key(m.target) === k && (m.kind || 'term') === spec.kind && (spec.kind !== 'role' || m.role === spec.role) && (spec.kind !== 'team' || m.team === spec.team) && (spec.kind !== 'proposal' || key(m.title) === key(spec.title)))) return E(spec.kind === 'proposal' ? 'There’s already an open proposal with that title.' : `There’s already an open board vote on that for ${spec.target}.`);
       const m = Object.assign({ id:uid(), by:w.acct.name, at:now(), votes:{ [key(w.acct.name)]:'yes' }, status:'open', reason:'' }, spec);
       m.reason = String(m.reason || '').trim().slice(0, 400);
       M.unshift(m); if (M.length > 200) M.splice(200);
@@ -1147,13 +1161,44 @@
       const kind = m.kind || 'term';
       if (kind === 'role') return `${m.on ? 'give' : 'remove'} ${MGMT[m.role] ? MGMT[m.role].icon + ' ' + MGMT[m.role].label : m.role}`;
       if (kind === 'rank') return `set rank to ${RANKS[m.rank] ? RANKS[m.rank].label : m.rank}`;
+      if (kind === 'ban') return 'ban from the site';
+      if (kind === 'unban') return 'lift their ban';
+      if (kind === 'seat') return m.on ? 'give a seat on the Management Board' : 'remove from the Management Board';
+      if (kind === 'team') return `${m.on ? 'add to' : 'remove from'} the ${m.team}`;
+      if (kind === 'status') return m.status2 ? `give the status “${m.status2}”` : 'remove their status';
+      if (kind === 'mute') return `mute in chat for ${fmtDur(m.minutes || 60)}`;
+      if (kind === 'warnreset') return 'clear all their warnings';
+      if (kind === 'proposal') return `proposal: ${m.title}`;
       return m.scope === 'staff' ? 'terminate from staff' : 'remove from management';
     }
     function applyMotion(db, w, m, how) {
+      if (m.kind === 'proposal') {   // a general proposal: rules, events, ideas, anything the board decides on
+        log(db, w, '📜', `Board proposal passed ${how}: <strong>${esc(m.title)}</strong>${m.reason ? ` · ${esc(m.reason)}` : ''}`, 'rank');
+        boardMembers(db).forEach(x => notify(db, x.name, '📜', `Proposal passed: ${m.title}`));
+        if (m.announce) { chatPush(db, { type:'announce', text:`📜 The Management Board decided: ${m.title}${m.reason ? ` · ${m.reason}` : ''}` }); }
+        return OK('Done.');
+      }
       const a = db.accounts[key(m.target)]; if (!a) return E('That member no longer exists.');
       const kind = m.kind || 'term';
       if (kind === 'role') return setMgmt(db, w, a.name, m.role, m.on, true);
       if (kind === 'rank') return applyRank(db, w, a, m.rank, how);
+      if (kind === 'ban') { if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`); if (a.status !== 'active') return E(`${a.name} is already banned.`);
+        if (lvlOf(a.rank)) a.rank = 'member'; a.mgmt = []; a.status = 'banned'; a.bannedAt = now(); a.banReason = String(m.reason || 'Management Board decision').slice(0, 120);
+        log(db, w, '🚫', `<strong>${esc(a.name)}</strong> was banned ${how}.${m.reason ? ` Reason: ${esc(m.reason)}` : ''}`); notify(db, a.name, '🚫', `You were banned by the Management Board.${m.reason ? ` Reason: ${m.reason}` : ''} You can appeal.`);
+        chatPush(db, { type:'system', text:`🚫 ${a.name} was banned by the Management Board.` }); return OK('Done.'); }
+      if (kind === 'unban') { if (a.status === 'active') return E(`${a.name} isn’t banned.`); if (a.status === 'perm') return E('Only an Owner can lift a permanent ban.');
+        a.status = 'active'; a.violations = 0; delete a.banReason; notify(db, a.name, '✅', 'The Management Board lifted your ban. Welcome back!'); log(db, w, '✅', `<strong>${esc(a.name)}</strong> was unbanned ${how}.`); return OK('Done.'); }
+      if (kind === 'seat') { const S0 = boardSeats(db), k0 = key(a.name); if (m.on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff.`);
+        db.boardSeats = m.on ? (S0.includes(k0) ? S0 : [...S0, k0]) : S0.filter(x => x !== k0);
+        log(db, w, '⚖️', `<strong>${esc(a.name)}</strong> was ${m.on ? 'given a seat on' : 'removed from'} the Management Board ${how}.`, 'rank'); notify(db, a.name, '⚖️', m.on ? 'The board voted you onto the Management Board!' : 'The board voted to remove you from the Management Board.'); return OK('Done.'); }
+      if (kind === 'team') { const T = a.teams || (a.teams = []), has = T.includes(m.team); if (has === !!m.on) return E(`${a.name} is ${has ? 'already' : 'not'} in the ${m.team}.`);
+        a.teams = m.on ? [...T, m.team] : T.filter(x => x !== m.team); log(db, w, '🧩', `<strong>${esc(a.name)}</strong> was ${m.on ? 'added to' : 'removed from'} the ${esc(m.team)} ${how}.`, 'rank');
+        notify(db, a.name, '🧩', m.on ? `You're now in the ${m.team}!` : `You're no longer in the ${m.team}.`); return OK('Done.'); }
+      if (kind === 'status') { if (m.status2) { a.badge = { text:m.status2, by:'Management Board', at:now() }; notify(db, a.name, '🏷️', `The Management Board gave you the status “${m.status2}”.`); } else delete a.badge;
+        log(db, w, '🏷️', `<strong>${esc(a.name)}</strong> ${m.status2 ? `got the status <strong>${esc(m.status2)}</strong>` : 'had their status removed'} ${how}.`, 'rank'); return OK('Done.'); }
+      if (kind === 'mute') { const mins = clamp(Math.round(+m.minutes || 60), 1, 10080); a.mutedUntil = now() + mins * 60000; a.muteReason = String(m.reason || 'Management Board').slice(0, 100);
+        notify(db, a.name, '🔇', `The Management Board muted you for ${fmtDur(mins)}.${m.reason ? ` Reason: ${m.reason}` : ''}`); log(db, w, '🔇', `<strong>${esc(a.name)}</strong> muted for ${fmtDur(mins)} ${how}.`, 'chat'); return OK('Done.'); }
+      if (kind === 'warnreset') { a.warnings = 0; a.violations = 0; notify(db, a.name, '🧽', 'The Management Board cleared your warnings. Fresh start!'); log(db, w, '🧽', `<strong>${esc(a.name)}</strong>’s warnings were cleared ${how}.`); return OK('Done.'); }
       terminate(db, w, a, m.scope, m.reason, how); return OK('Done.');
     }
     function applyRank(db, w, a, rank, how) {
@@ -1181,7 +1226,7 @@
     function boardSettle(db, m, w) {
       if (m.status !== 'open') return;
       const t = boardTally(db, m), a = db.accounts[key(m.target)];
-      if (!a) { m.status = 'cancelled'; m.decidedAt = now(); return; }
+      if (!a && m.kind !== 'proposal') { m.status = 'cancelled'; m.decidedAt = now(); return; }
       if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); const r = applyMotion(db, w, m, `by a Management Board vote (${t.yes}–${t.no})`); if (r && r.err) m.note = r.err; }
       else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> (${esc(motionText(m))}) failed (${t.yes}–${t.no}).`, 'rank'); }
       else if (now() - m.at > 7 * 864e5) { m.status = 'failed'; m.decidedAt = now(); }
@@ -1269,8 +1314,29 @@
         notify(db, a.name, '⚖️', on ? 'You’re now on the Management Board! Open the shield button → ⚖️ Management Board.' : 'You were removed from the Management Board.');
         return OK(`${a.name} ${on ? 'joined' : 'left'} the Management Board.`, { icon:'⚖️' });
       },
-      boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank }) {
+      boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank, team, status, minutes, title, announce }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
+        reason = String(reason || '').trim().slice(0, 400);
+        if (kind === 'proposal') { title = String(title || '').replace(/[<>]/g, '').trim().slice(0, 120); if (title.length < 5) return E('Give the proposal a title (at least 5 characters).');
+          const m0 = { kind:'proposal', target:'📜 Proposal', title, reason, announce:!!announce };
+          if (instant && w.lvl >= 5) { applyMotion(db, w, m0, `by ${w.label} (Owner)`); return OK(`📜 Decided: ${title}`, { icon:'📜' }); }
+          return boardOpen(db, w, m0); }
+        if (['ban', 'unban', 'seat', 'team', 'status', 'mute', 'warnreset'].includes(kind)) {
+          const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+          if (a === w.acct) return E('You can’t open a board vote about yourself.');
+          if ((lvlOf(a.rank) >= 4 || a.locked) && kind !== 'team' && kind !== 'status') return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`);
+          const spec = { kind, target:a.name, reason };
+          if (kind === 'ban') { if (a.status !== 'active') return E(`${a.name} is already banned.`); if (reason.length < 5) return E('Give a reason (at least 5 characters).'); }
+          if (kind === 'unban' && a.status === 'active') return E(`${a.name} isn’t banned.`);
+          if (kind === 'seat') { spec.on = on !== false; if (spec.on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff. Give them a staff rank first.`); if (spec.on === boardSeats(db).includes(key(a.name))) return E(`${a.name} is ${spec.on ? 'already' : 'not'} on the board.`); }
+          if (kind === 'team') { const T0 = Object.values(TR_TYPES).filter(t => t.team).map(t => t.team), tm = T0.find(t => key(t) === key(team) || key(t).startsWith(key(team || '-'))); if (!tm) return E(`Teams: ${T0.join(', ')}.`); spec.team = tm; spec.on = on !== false; if ((a.teams || []).includes(tm) === spec.on) return E(`${a.name} is ${spec.on ? 'already' : 'not'} in the ${tm}.`); }
+          if (kind === 'status') { const raw = String(status || '').trim(); spec.status2 = /^(|clear|none|remove)$/i.test(raw) ? '' : (STATUSES[raw.toLowerCase().replace(/[\s_-]/g, '')] || raw.replace(/[<>]/g, '').slice(0, 24)); if (!spec.status2 && !a.badge) return E(`${a.name} doesn't have a status.`);
+            if (spec.status2 && /(owner|admin|moderator|\bmod\b|staff|management|helper)/i.test(spec.status2)) return E('Statuses can\'t look like a staff rank.'); }
+          if (kind === 'mute') spec.minutes = clamp(Math.round(+minutes || 60), 1, 10080);
+          if (kind === 'warnreset' && !a.warnings) return E(`${a.name} has no warnings.`);
+          if (instant && w.lvl >= 5) { const r = applyMotion(db, w, spec, `by ${w.label} (Owner)`); return r && r.err ? r : OK(`Done: ${a.name} · ${motionText(spec)}.`, { icon:'⚖️' }); }
+          return boardOpen(db, w, spec);
+        }
         if (kind === 'role') { if (instant && w.lvl < 5) return E('Only Owners can change roles without a vote.'); return setMgmt(db, w, name, role, on !== false, false, reason); }
         if (kind === 'rank') { const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
           if (w.lvl >= 5 && instant) return M.rank(db, w, a.name, rank);
@@ -1298,7 +1364,7 @@
         if (decision === 'cancel' && w.acct && (key(m.by) === key(w.acct.name) || w.lvl >= 5)) { m.status = 'cancelled'; m.decidedAt = now(); return OK('Vote cancelled.', { icon:'🛑' }); }
         if (w.lvl < 5) return E('Only Owners can decide a vote on their own.');
         const a = db.accounts[key(m.target)];
-        if (decision === 'pass') { if (!a) return E('That member no longer exists.'); const r = applyMotion(db, w, m, `by ${w.label} (Owner)`); if (r && r.err) return r; m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; return OK(`Passed: ${m.target} · ${motionText(m)}.`, { icon:'⚖️' }); }
+        if (decision === 'pass') { if (!a && m.kind !== 'proposal') return E('That member no longer exists.'); const r = applyMotion(db, w, m, `by ${w.label} (Owner)`); if (r && r.err) return r; m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; return OK(`Passed: ${m.target} · ${motionText(m)}.`, { icon:'⚖️' }); }
         if (decision === 'veto') { m.status = 'failed'; m.decidedAt = now(); m.owner = w.acct.name; log(db, w, '⚖️', `Owner vetoed the board vote on <strong>${esc(m.target)}</strong>.`, 'rank'); return OK('Vote vetoed.', { icon:'🛑' }); }
         return E('Unknown decision.');
       },
