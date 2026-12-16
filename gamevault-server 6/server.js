@@ -127,6 +127,10 @@ function kick(name, why) {
   for (const [tok, s] of Object.entries(sessions)) if (Core.key(s.name) === k) delete sessions[tok];
   for (const c of conns) if (c.name && Core.key(c.name) === k) { send(c, { t:'kicked', why }); c.name = null; c.codeRole = null; }
 }
+function gameKick(name, game, why) {   // pull someone out of a game (or every game) without signing them out
+  const k = Core.key(name);
+  for (const c of conns) if (c.name && Core.key(c.name) === k && (game === '*' || (c.pos && c.pos.w === game) || c.where === game)) { send(c, { t:'gamekick', game, why }); if (game === '*' || (c.pos && c.pos.w === game)) c.pos = null; }
+}
 wss.on('connection', (ws, req) => {
   const c = { ws, name:null, codeRole:null, where:'', pos:null, bucket:30, last:Date.now(), alive:true, sb:60, sl:Date.now() };
   conns.add(c);
@@ -156,6 +160,9 @@ wss.on('connection', (ws, req) => {
       for (const o of conns) if (o !== c && o.name && o.pos && o.pos.w === c.pos.w && t - o.pos.at < 8000 && o.ws.readyState === 1) o.ws.send(out);
       return;
     }
+    if (m.t === 'pos' && c.name && m.w && core.gameBanOf(db, c.name, String(m.w).slice(0, 40))) {   // banned from this game: no position, no sync
+      c.pos = null; const t = Date.now(); if (!c.gkAt || t - c.gkAt > 4000) { c.gkAt = t; send(c, { t:'gamekick', game:String(m.w).slice(0, 40), why:'You are banned from this game.' }); } return;
+    }
     if (m.t === 'pos') { if (c.name && m.w) { const fresh = !c.pos || c.pos.w !== String(m.w).slice(0, 40) || Date.now() - c.pos.at > 8000; c.since = fresh ? Date.now() : c.since; } if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now() }; return; }
     if (m.t !== 'op') return;
     const { id, op } = m, args = m.args || {};
@@ -176,6 +183,7 @@ wss.on('connection', (ws, req) => {
     }
     if (res.ok && op === 'codeLogin') c.codeRole = res.data.role;
     if (res.kick) kick(res.kick, res.msg);
+    if (res.gameKick) gameKick(res.gameKick.name, res.gameKick.game, res.msg || res.reply);
     if (res.resetAll) { sessions = Object.fromEntries(Object.entries(sessions).filter(([, s]) => db.accounts[Core.key(s.name)])); for (const x of conns) if (x.name && !db.accounts[Core.key(x.name)]) x.name = null; }
     send(c, { t:'res', id, res });
     if (res.alert) for (const x of conns) if (x !== c && core.who(db, actorOf(x)).lvl >= 1) send(x, { t:'alert', text:res.alert });
