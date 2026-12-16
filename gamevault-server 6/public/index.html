@@ -1554,6 +1554,18 @@
     <button class="btn-primary btn-block" type="button" onclick="savePassword()">Save password</button></div>
 </div>
 
+<!-- DELETE ACCOUNT -->
+<div class="modal small" id="delModal" role="dialog" aria-modal="true" aria-labelledby="delTitle">
+  <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
+  <div class="auth-body"><div class="auth-title" id="delTitle" style="color:#fca5a5">🗑️ Delete account</div>
+    <div class="auth-sub">This <b>can’t be undone</b>. Your rank, teams, coins, favourites, trainings and profile are removed for good. Your old chat messages stay but show your name without an account.</div>
+    <div class="field" id="delPwField"><label for="delPw">Password</label><input class="input" id="delPw" type="password" autocomplete="current-password"></div>
+    <div class="field"><label for="delName" id="delNameLbl">Type your username to confirm</label><input class="input" id="delName" autocomplete="off" spellcheck="false"></div>
+    <div class="form-error" id="delErr" role="alert"></div>
+    <button class="btn-primary btn-block" type="button" style="background:#dc2626;border-color:#dc2626" onclick="deleteAccount()">🗑️ Delete my account forever</button>
+    <button class="btn-ghost btn-block" type="button" style="margin-top:8px" onclick="closeAll()">Keep my account</button></div>
+</div>
+
 <!-- DISCORD VERIFICATION -->
 <div class="modal small" id="verifyModal" role="dialog" aria-modal="true" aria-labelledby="vfTitle">
   <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
@@ -2053,6 +2065,19 @@
         pw = String(pw || ''); if (pw.length < 6) return E('New passwords need at least 6 characters.');
         if (pw.toLowerCase() === key(a.name)) return E('Your password can’t be the same as your username.');
         a.pass = opt.hashPass(a.name, pw); a.tempPass = false; delete a.gvPass; delete a.gvPassAt; return OK('Password changed.', { icon:'🔐' });
+      },
+      deleteAccount(db, actor, { pw, confirm }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w)); const a = w.acct, k = key(a.name);
+        if (a.rank === 'owner' || a.locked || a.fixedPass) return E('Owner accounts can’t be deleted.');
+        if (a.status !== 'active') return E('Banned accounts can’t be deleted. You can appeal the ban instead.');
+        if (a.pass && !opt.checkPass(a.name, String(pw || ''), a.pass)) return E('Wrong password.');
+        if (key(confirm || '') !== k) return E(`Type your username (${a.name}) to confirm.`);
+        for (const r of Object.values(trList(db))) if (r.user && key(r.user) === k && (r.status === 'open' || r.status === 'accepted')) { r.status = 'cancelled'; r.doneAt = now(); r.why = 'Account deleted'; }
+        if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
+        for (const m of (db.motions || [])) if (m.status === 'open' && key(m.target) === k) { m.status = 'cancelled'; m.decidedAt = now(); }
+        delete db.accounts[k];
+        log(db, { name:a.name, label:a.name, lvl:0 }, '🗑️', `<strong>${esc(a.name)}</strong> deleted their own account.`, 'system');
+        return OK('Your account was deleted. Goodbye!', { icon:'🗑️', resetAll:true });
       },
       codeLogin(db, actor, { code }) {
         const h = codeHash(String(code || ''));
@@ -2790,7 +2815,8 @@
     /* open a board vote on anything: kind term (scope mgmt|staff), role (role, on) or rank (rank) */
     function boardOpen(db, w, spec) {
       const M = db.motions || (db.motions = []), k = key(spec.target);
-      if (M.some(m => m.status === 'open' && key(m.target) === k && (m.kind || 'term') === spec.kind && (spec.kind !== 'role' || m.role === spec.role))) return E(`There’s already an open board vote on that for ${spec.target}.`);
+      if (!boardMembers(db, spec.target).length) return E(w.lvl >= 5 ? 'Nobody is on the board to vote yet. Seat members first, or use “Decide now”.' : 'Nobody is on the board to vote yet.');
+      if (M.some(m => m.status === 'open' && key(m.target) === k && (m.kind || 'term') === spec.kind && (spec.kind !== 'role' || m.role === spec.role) && (spec.kind !== 'team' || m.team === spec.team) && (spec.kind !== 'proposal' || key(m.title) === key(spec.title)))) return E(spec.kind === 'proposal' ? 'There’s already an open proposal with that title.' : `There’s already an open board vote on that for ${spec.target}.`);
       const m = Object.assign({ id:uid(), by:w.acct.name, at:now(), votes:{ [key(w.acct.name)]:'yes' }, status:'open', reason:'' }, spec);
       m.reason = String(m.reason || '').trim().slice(0, 400);
       M.unshift(m); if (M.length > 200) M.splice(200);
@@ -2804,13 +2830,44 @@
       const kind = m.kind || 'term';
       if (kind === 'role') return `${m.on ? 'give' : 'remove'} ${MGMT[m.role] ? MGMT[m.role].icon + ' ' + MGMT[m.role].label : m.role}`;
       if (kind === 'rank') return `set rank to ${RANKS[m.rank] ? RANKS[m.rank].label : m.rank}`;
+      if (kind === 'ban') return 'ban from the site';
+      if (kind === 'unban') return 'lift their ban';
+      if (kind === 'seat') return m.on ? 'give a seat on the Management Board' : 'remove from the Management Board';
+      if (kind === 'team') return `${m.on ? 'add to' : 'remove from'} the ${m.team}`;
+      if (kind === 'status') return m.status2 ? `give the status “${m.status2}”` : 'remove their status';
+      if (kind === 'mute') return `mute in chat for ${fmtDur(m.minutes || 60)}`;
+      if (kind === 'warnreset') return 'clear all their warnings';
+      if (kind === 'proposal') return `proposal: ${m.title}`;
       return m.scope === 'staff' ? 'terminate from staff' : 'remove from management';
     }
     function applyMotion(db, w, m, how) {
+      if (m.kind === 'proposal') {   // a general proposal: rules, events, ideas, anything the board decides on
+        log(db, w, '📜', `Board proposal passed ${how}: <strong>${esc(m.title)}</strong>${m.reason ? ` · ${esc(m.reason)}` : ''}`, 'rank');
+        boardMembers(db).forEach(x => notify(db, x.name, '📜', `Proposal passed: ${m.title}`));
+        if (m.announce) { chatPush(db, { type:'announce', text:`📜 The Management Board decided: ${m.title}${m.reason ? ` · ${m.reason}` : ''}` }); }
+        return OK('Done.');
+      }
       const a = db.accounts[key(m.target)]; if (!a) return E('That member no longer exists.');
       const kind = m.kind || 'term';
       if (kind === 'role') return setMgmt(db, w, a.name, m.role, m.on, true);
       if (kind === 'rank') return applyRank(db, w, a, m.rank, how);
+      if (kind === 'ban') { if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`); if (a.status !== 'active') return E(`${a.name} is already banned.`);
+        if (lvlOf(a.rank)) a.rank = 'member'; a.mgmt = []; a.status = 'banned'; a.bannedAt = now(); a.banReason = String(m.reason || 'Management Board decision').slice(0, 120);
+        log(db, w, '🚫', `<strong>${esc(a.name)}</strong> was banned ${how}.${m.reason ? ` Reason: ${esc(m.reason)}` : ''}`); notify(db, a.name, '🚫', `You were banned by the Management Board.${m.reason ? ` Reason: ${m.reason}` : ''} You can appeal.`);
+        chatPush(db, { type:'system', text:`🚫 ${a.name} was banned by the Management Board.` }); return OK('Done.'); }
+      if (kind === 'unban') { if (a.status === 'active') return E(`${a.name} isn’t banned.`); if (a.status === 'perm') return E('Only an Owner can lift a permanent ban.');
+        a.status = 'active'; a.violations = 0; delete a.banReason; notify(db, a.name, '✅', 'The Management Board lifted your ban. Welcome back!'); log(db, w, '✅', `<strong>${esc(a.name)}</strong> was unbanned ${how}.`); return OK('Done.'); }
+      if (kind === 'seat') { const S0 = boardSeats(db), k0 = key(a.name); if (m.on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff.`);
+        db.boardSeats = m.on ? (S0.includes(k0) ? S0 : [...S0, k0]) : S0.filter(x => x !== k0);
+        log(db, w, '⚖️', `<strong>${esc(a.name)}</strong> was ${m.on ? 'given a seat on' : 'removed from'} the Management Board ${how}.`, 'rank'); notify(db, a.name, '⚖️', m.on ? 'The board voted you onto the Management Board!' : 'The board voted to remove you from the Management Board.'); return OK('Done.'); }
+      if (kind === 'team') { const T = a.teams || (a.teams = []), has = T.includes(m.team); if (has === !!m.on) return E(`${a.name} is ${has ? 'already' : 'not'} in the ${m.team}.`);
+        a.teams = m.on ? [...T, m.team] : T.filter(x => x !== m.team); log(db, w, '🧩', `<strong>${esc(a.name)}</strong> was ${m.on ? 'added to' : 'removed from'} the ${esc(m.team)} ${how}.`, 'rank');
+        notify(db, a.name, '🧩', m.on ? `You're now in the ${m.team}!` : `You're no longer in the ${m.team}.`); return OK('Done.'); }
+      if (kind === 'status') { if (m.status2) { a.badge = { text:m.status2, by:'Management Board', at:now() }; notify(db, a.name, '🏷️', `The Management Board gave you the status “${m.status2}”.`); } else delete a.badge;
+        log(db, w, '🏷️', `<strong>${esc(a.name)}</strong> ${m.status2 ? `got the status <strong>${esc(m.status2)}</strong>` : 'had their status removed'} ${how}.`, 'rank'); return OK('Done.'); }
+      if (kind === 'mute') { const mins = clamp(Math.round(+m.minutes || 60), 1, 10080); a.mutedUntil = now() + mins * 60000; a.muteReason = String(m.reason || 'Management Board').slice(0, 100);
+        notify(db, a.name, '🔇', `The Management Board muted you for ${fmtDur(mins)}.${m.reason ? ` Reason: ${m.reason}` : ''}`); log(db, w, '🔇', `<strong>${esc(a.name)}</strong> muted for ${fmtDur(mins)} ${how}.`, 'chat'); return OK('Done.'); }
+      if (kind === 'warnreset') { a.warnings = 0; a.violations = 0; notify(db, a.name, '🧽', 'The Management Board cleared your warnings. Fresh start!'); log(db, w, '🧽', `<strong>${esc(a.name)}</strong>’s warnings were cleared ${how}.`); return OK('Done.'); }
       terminate(db, w, a, m.scope, m.reason, how); return OK('Done.');
     }
     function applyRank(db, w, a, rank, how) {
@@ -2838,7 +2895,7 @@
     function boardSettle(db, m, w) {
       if (m.status !== 'open') return;
       const t = boardTally(db, m), a = db.accounts[key(m.target)];
-      if (!a) { m.status = 'cancelled'; m.decidedAt = now(); return; }
+      if (!a && m.kind !== 'proposal') { m.status = 'cancelled'; m.decidedAt = now(); return; }
       if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); const r = applyMotion(db, w, m, `by a Management Board vote (${t.yes}–${t.no})`); if (r && r.err) m.note = r.err; }
       else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> (${esc(motionText(m))}) failed (${t.yes}–${t.no}).`, 'rank'); }
       else if (now() - m.at > 7 * 864e5) { m.status = 'failed'; m.decidedAt = now(); }
@@ -2926,8 +2983,29 @@
         notify(db, a.name, '⚖️', on ? 'You’re now on the Management Board! Open the shield button → ⚖️ Management Board.' : 'You were removed from the Management Board.');
         return OK(`${a.name} ${on ? 'joined' : 'left'} the Management Board.`, { icon:'⚖️' });
       },
-      boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank }) {
+      boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank, team, status, minutes, title, announce }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
+        reason = String(reason || '').trim().slice(0, 400);
+        if (kind === 'proposal') { title = String(title || '').replace(/[<>]/g, '').trim().slice(0, 120); if (title.length < 5) return E('Give the proposal a title (at least 5 characters).');
+          const m0 = { kind:'proposal', target:'📜 Proposal', title, reason, announce:!!announce };
+          if (instant && w.lvl >= 5) { applyMotion(db, w, m0, `by ${w.label} (Owner)`); return OK(`📜 Decided: ${title}`, { icon:'📜' }); }
+          return boardOpen(db, w, m0); }
+        if (['ban', 'unban', 'seat', 'team', 'status', 'mute', 'warnreset'].includes(kind)) {
+          const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+          if (a === w.acct) return E('You can’t open a board vote about yourself.');
+          if ((lvlOf(a.rank) >= 4 || a.locked) && kind !== 'team' && kind !== 'status') return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`);
+          const spec = { kind, target:a.name, reason };
+          if (kind === 'ban') { if (a.status !== 'active') return E(`${a.name} is already banned.`); if (reason.length < 5) return E('Give a reason (at least 5 characters).'); }
+          if (kind === 'unban' && a.status === 'active') return E(`${a.name} isn’t banned.`);
+          if (kind === 'seat') { spec.on = on !== false; if (spec.on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff. Give them a staff rank first.`); if (spec.on === boardSeats(db).includes(key(a.name))) return E(`${a.name} is ${spec.on ? 'already' : 'not'} on the board.`); }
+          if (kind === 'team') { const T0 = Object.values(TR_TYPES).filter(t => t.team).map(t => t.team), tm = T0.find(t => key(t) === key(team) || key(t).startsWith(key(team || '-'))); if (!tm) return E(`Teams: ${T0.join(', ')}.`); spec.team = tm; spec.on = on !== false; if ((a.teams || []).includes(tm) === spec.on) return E(`${a.name} is ${spec.on ? 'already' : 'not'} in the ${tm}.`); }
+          if (kind === 'status') { const raw = String(status || '').trim(); spec.status2 = /^(|clear|none|remove)$/i.test(raw) ? '' : (STATUSES[raw.toLowerCase().replace(/[\s_-]/g, '')] || raw.replace(/[<>]/g, '').slice(0, 24)); if (!spec.status2 && !a.badge) return E(`${a.name} doesn't have a status.`);
+            if (spec.status2 && /(owner|admin|moderator|\bmod\b|staff|management|helper)/i.test(spec.status2)) return E('Statuses can\'t look like a staff rank.'); }
+          if (kind === 'mute') spec.minutes = clamp(Math.round(+minutes || 60), 1, 10080);
+          if (kind === 'warnreset' && !a.warnings) return E(`${a.name} has no warnings.`);
+          if (instant && w.lvl >= 5) { const r = applyMotion(db, w, spec, `by ${w.label} (Owner)`); return r && r.err ? r : OK(`Done: ${a.name} · ${motionText(spec)}.`, { icon:'⚖️' }); }
+          return boardOpen(db, w, spec);
+        }
         if (kind === 'role') { if (instant && w.lvl < 5) return E('Only Owners can change roles without a vote.'); return setMgmt(db, w, name, role, on !== false, false, reason); }
         if (kind === 'rank') { const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
           if (w.lvl >= 5 && instant) return M.rank(db, w, a.name, rank);
@@ -2955,7 +3033,7 @@
         if (decision === 'cancel' && w.acct && (key(m.by) === key(w.acct.name) || w.lvl >= 5)) { m.status = 'cancelled'; m.decidedAt = now(); return OK('Vote cancelled.', { icon:'🛑' }); }
         if (w.lvl < 5) return E('Only Owners can decide a vote on their own.');
         const a = db.accounts[key(m.target)];
-        if (decision === 'pass') { if (!a) return E('That member no longer exists.'); const r = applyMotion(db, w, m, `by ${w.label} (Owner)`); if (r && r.err) return r; m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; return OK(`Passed: ${m.target} · ${motionText(m)}.`, { icon:'⚖️' }); }
+        if (decision === 'pass') { if (!a && m.kind !== 'proposal') return E('That member no longer exists.'); const r = applyMotion(db, w, m, `by ${w.label} (Owner)`); if (r && r.err) return r; m.status = 'passed'; m.decidedAt = now(); m.owner = w.acct.name; return OK(`Passed: ${m.target} · ${motionText(m)}.`, { icon:'⚖️' }); }
         if (decision === 'veto') { m.status = 'failed'; m.decidedAt = now(); m.owner = w.acct.name; log(db, w, '⚖️', `Owner vetoed the board vote on <strong>${esc(m.target)}</strong>.`, 'rank'); return OK('Vote vetoed.', { icon:'🛑' }); }
         return E('Unknown decision.');
       },
@@ -4027,6 +4105,7 @@ function renderAuth() {
           <button role="menuitem" onclick="closeUserMenu();openProfile(S.user)">👤 My profile</button>
           <button role="menuitem" onclick="closeUserMenu();openAvatar()">🎨 Customise avatar</button>
           <button role="menuitem" onclick="closeUserMenu();openPassword()">🔐 Change password</button>
+          <button role="menuitem" style="color:#fca5a5" onclick="closeUserMenu();openDelete()">🗑️ Delete account</button>
           <button role="menuitem" onclick="closeUserMenu();openVerify()">🔗 Discord verification${S.me.discordTag ? ' ✅' : S.me.verify ? ' <b style="color:#fbbf24">· code!</b>' : ''}</button>
           <button role="menuitem" onclick="closeUserMenu();openSupport()">🎫 Help &amp; support${(S.tickets || []).some(t => t.user && key(t.user) === key(S.user) && t.status === 'answered') ? ' <b style="color:#4ade80">· reply!</b>' : ''}</button>
           <button role="menuitem" onclick="closeUserMenu();openSupport('email')">📧 My email${S.me.email ? ' ✅' : ''}</button>
@@ -4053,7 +4132,7 @@ function accountClick() { S.user ? openDrawer('library') : openAuth('signin'); }
 let lastFocus = null;
 function rememberFocus() { if (!lastFocus) lastFocus = document.activeElement; }
 function closeAll(keepFocus) {
-  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','popupModal','verifyModal','supportModal'].forEach(id => $(id).classList.remove('open'));
+  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','delModal','popupModal','verifyModal','supportModal'].forEach(id => $(id).classList.remove('open'));
   setTimeout(() => { if (typeof checkPopups === 'function') checkPopups(); }, 400);
   $('scrim').classList.remove('open');
   document.body.classList.remove('no-scroll');
@@ -4104,6 +4183,7 @@ const SFX_DEF = {
   open:   (c, o, t) => sfxTone(c, o, 520, 0.09, 'triangle', 0.12, t, 820),
   close:  (c, o, t) => sfxTone(c, o, 760, 0.08, 'triangle', 0.09, t, 480),
   pop:    (c, o, t) => sfxTone(c, o, 620, 0.09, 'sine', 0.22, t, 980),
+  gavel:  (c, o, t) => { for (let i = 0; i < 3; i++) sfxTone(c, o, 190 - i * 12, 0.07, 'triangle', 0.5, t + i * 0.16, 90); },
   toast:  (c, o, t) => sfxTone(c, o, 880, 0.12, 'sine', 0.12, t),
   bad:    (c, o, t) => { sfxTone(c, o, 330, 0.14, 'square', 0.06, t, 260); sfxTone(c, o, 247, 0.2, 'square', 0.06, t + 0.12, 196); },
   notify: (c, o, t) => { sfxTone(c, o, 988, 0.35, 'triangle', 0.18, t); sfxTone(c, o, 1319, 0.5, 'triangle', 0.16, t + 0.12); },
@@ -4414,10 +4494,11 @@ function renderMod() {
   }).join('') + `<div class="mp-me">${S.user ? `${avatarSVG(avatarOf(S.user), 26)}<div><b>${esc(S.user)}</b>${rankBadge(r, true)}</div>` : `<div class="mp-note">Signed in with a code. <a href="#" onclick="closeMod();openAuth('signin');return false;">Sign in</a> to chat as staff.</div>`}</div>`;
   const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, board:viewBoard, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
   const body = $('mpBody'), y = body.scrollTop, f = document.activeElement, fid = f && body.contains(f) && f.id, sel = fid && f.selectionStart;
-  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
+  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
     refreshModLive(); return;
   }
   body.innerHTML = views[modTab](); body.dataset.tab = modTab; body.scrollTop = y;
+  if ($('bxKind')) { if (window.bxK) $('bxKind').value = window.bxK; bxShow(); }
   if (fid && $(fid)) { $(fid).focus(); try { $(fid).setSelectionRange(sel, sel); } catch (_) {} }
 }
 function refreshModLive() { /* typing in a field: only update the live bits */ if (modTab === 'staffchat' && $('scList')) { const l = $('scList'), end = l.scrollHeight - l.scrollTop - l.clientHeight < 60; l.innerHTML = (S.staffChat || []).slice(-150).map(m => msgHTML(m)).join(''); if (end) l.scrollTop = l.scrollHeight; } }
@@ -7734,7 +7815,7 @@ const Game3D = (() => {
     const floor = new T.Mesh(new T.PlaneGeometry(84, 64), floorM); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
     const ceil = new T.Mesh(new T.PlaneGeometry(84, 64), sm(0xf8fafc, { roughness:0.95 })); ceil.rotation.x = Math.PI / 2; ceil.position.y = H; scene.add(ceil);
     for (let x = -36; x <= 36; x += LOW ? 16 : 8) for (let z = -26; z <= 26; z += LOW ? 16 : 8) { const p = new T.Mesh(new T.PlaneGeometry(3.2, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
-    wall(-42, -32, 42, -32); wall(-42, 32, 42, 32); wall(-42, -32, -42, 21); wall(-42, 25, -42, 32); addBox(0.4, H - 3.2, 4, wallM, -42, 3.2 + (H - 3.2) / 2, 23, false); addBox(0.46, 0.08, 4, goldM, -42, 3.2, 23, false); wall(42, -32, 42, 19); wall(42, 27, 42, 41);
+    wall(-42, -32, 42, -32); wall(-42, 32, 10, 32); wall(14, 32, 42, 32); wall(-42, -32, -42, 21); wall(-42, 25, -42, 32); addBox(0.4, H - 3.2, 4, wallM, -42, 3.2 + (H - 3.2) / 2, 23, false); addBox(0.46, 0.08, 4, goldM, -42, 3.2, 23, false); wall(42, -32, 42, 19); wall(42, 27, 42, 41);
     // a violet accent line along the top of every outer wall
     for (const [w, d, x, z] of [[84, 0.06, 0, -31.76], [84, 0.06, 0, 31.76], [0.06, 64, -41.76, 0], [0.06, 64, 41.76, 0]]) { const l = new T.Mesh(box(w, 0.05, d), new T.MeshBasicMaterial({ color:0x6d28d9 })); l.position.set(x, H - 0.3, z); scene.add(l); }
     // windows: dark city glass with black mullions
@@ -8025,7 +8106,7 @@ const Game3D = (() => {
     }
     function wingDirectory() {
       showDlg('🏢 Training Wing directory', `<div class="tc-row">Pick a room to walk straight to its door.</div>${wingRooms.map(w => `<div class="tc-row"><b>${w.L}</b> · ${esc(w.short)} <small style="color:#94a3b8">${esc(wingStatus(w))}</small></div>`).join('')}`,
-        [...wingRooms.map(w => ({ t:`${w.L} · ${w.short}`, ghost:true, f:() => goRoom(w.L) })), { t:'☕ Staff Lounge', ghost:true, f:() => goRoom('lounge') }, { t:'🏘️ Community Wing', ghost:true, f:() => cwDirectory() }, { t:'Close', ghost:true }]);
+        [...wingRooms.map(w => ({ t:`${w.L} · ${w.short}`, ghost:true, f:() => goRoom(w.L) })), { t:'☕ Staff Lounge', ghost:true, f:() => goRoom('lounge') }, { t:'🏛️ Meeting Hall', ghost:true, f:() => goMeet() }, { t:'🏘️ Community Wing', ghost:true, f:() => cwDirectory() }, { t:'Close', ghost:true }]);
     }
     const isHostMe = x => !!(S.me && x && key(x.host) === key(S.me.name));
     function wingDesk(L) {
@@ -8332,11 +8413,12 @@ const Game3D = (() => {
       if (!bz) pl.z += dz; else pl.vz = 0;
     }
     function camHit(x, y, z) {
-      if (y > H - 0.25 || y < 0.15 || !((Math.abs(x) < 41.6 && Math.abs(z) < 31.6) || (x > 41.4 && x < LX - 0.4 && z > 5.4 && z < 40.6) || (x < -41.4 && x > CW_X + 0.4 && z > 5.4 && z < 40.6) || (x < -41 && x > -43 && z > 21 && z < 25))) return true;
+      if (y > H - 0.25 || y < 0.15 || !((Math.abs(x) < 41.6 && Math.abs(z) < 31.6) || (x > 41.4 && x < LX - 0.4 && z > 5.4 && z < 40.6) || (x < -41.4 && x > CW_X + 0.4 && z > 5.4 && z < 40.6) || (x < -41 && x > -43 && z > 21 && z < 25) || (x > MH.x1 + 0.4 && x < MH.x2 - 0.4 && z > 31 && z < MH.z2 - 0.4))) return true;
       for (const w of walls) { if (!w.cam) continue; if (w.room && tcRoomOK(w.room) && roomBits[w.room].open > 0.8) continue; if (y < (w.h || H) && x > w.x1 - 0.18 && x < w.x2 + 0.18 && z > w.z1 - 0.18 && z < w.z2 + 0.18) return true; }
       return false;
     }
     function areaName() {
+      if (pl.z > MH.z1 + 0.2 && pl.x > MH.x1 - 0.5 && pl.x < MH.x2 + 0.5) return 'Meeting Hall';
       if (pl.x < CW_E + 0.2) { if (pl.x < CW_R) return 'Sessions Hall'; if (pl.z > CZ1 && pl.z < CZ2) return 'Community Wing'; const R = cwRooms.find(r => Math.abs(pl.x - r.cx) < CWW / 2 && (r.south ? pl.z < CZ1 : pl.z > CZ2)); return R ? cwName(R) : 'Community Wing'; }
       if (pl.x > WX1 - 0.2) { if (pl.x > WX2) return 'Staff Lounge'; if (pl.z > CZ1 && pl.z < CZ2) return 'Training Wing'; const w = wingRooms.find(r => Math.abs(pl.x - r.cx) < WRW / 2 && (r.south ? pl.z < CZ1 : pl.z > CZ2)); return w ? `Room ${w.L} · ${w.short}` : 'Training Wing'; }
       if (pl.x > RX && pl.z > 14) return 'Training Wing lobby';
@@ -8582,6 +8664,129 @@ const Game3D = (() => {
       const list = (S.training || []).filter(r => r.status === 'open' || r.status === 'accepted');
       showDlg('📋 Training board', list.length ? list.map(r => `<div class="tc-row">#${r.id} ${TC_TYPES[r.type]} · <b>${esc(r.user)}</b> · ${r.status === 'accepted' ? `with ${esc(r.trainer)}, Room ${r.room}` : 'waiting'}</div>`).join('') : 'Nobody is waiting for training right now.', [isStaff() ? { t:'Open Training in the mod panel', f:() => { Game3D.quit(); openMod('training'); } } : null, { t:'Close', ghost:true }].filter(Boolean));
     }
+    /* ── 🏛️ Meeting Hall (north door of the lobby): board table, podium, big screen, live meetings.
+          Everything about a meeting (timer, speaker queue, hands, straw polls) is sent live and never saved. ── */
+    const MH = { x1:0, x2:24, z1:32, z2:50, cx:12, cz:41.5 };
+    {
+      const fl = new T.Mesh(new T.PlaneGeometry(24, 18), carpetM); fl.rotation.x = -Math.PI / 2; fl.position.set(MH.cx, 0.01, 41); fl.receiveShadow = true; scene.add(fl);
+      const ce = new T.Mesh(new T.PlaneGeometry(24, 18), sm(0xf8fafc, { roughness:0.95 })); ce.rotation.x = Math.PI / 2; ce.position.set(MH.cx, H, 41); scene.add(ce);
+      for (const x of [6, 12, 18]) for (const z of [36, 42, 47]) { const p = new T.Mesh(new T.PlaneGeometry(2.6, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
+      wall(0, 32, 0, 50); wall(24, 32, 24, 50); wall(0, 50, 24, 50);
+      addBox(4, H - 3.4, 0.4, wallM, 12, 3.4 + (H - 3.4) / 2, 32, false); addBox(4, 0.08, 0.46, goldM, 12, 3.4, 32, false);
+      label('🏛️ MEETING HALL', 12, 4.65, 31.74, 5, 0.8, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI, '#c9a227');
+      label('🏛️ MEETING HALL · Management Board', 12, 4.65, 32.26, 8, 0.8, '#f5f5f4', 'rgba(8,9,12,.97)', 0, '#a78bfa');
+      // the oval board table
+      const top = new T.Mesh(new T.CylinderGeometry(1, 1, 0.12, 56), sm(0x3b2416, { roughness:0.35, metalness:0.1 })); top.scale.set(5.6, 1, 2.4); top.position.set(MH.cx, 0.92, MH.cz); top.castShadow = true; scene.add(top);
+      const rim = new T.Mesh(new T.TorusGeometry(1, 0.012, 6, 64), goldM); rim.rotation.x = Math.PI / 2; rim.scale.set(5.6, 2.4, 1); rim.position.set(MH.cx, 0.98, MH.cz); scene.add(rim);
+      for (const dx of [-3, 0, 3]) addBox(0.5, 0.86, 0.5, blackM, MH.cx + dx, 0.43, MH.cz);
+      const ml = new T.Mesh(new T.PlaneGeometry(1.6, 1.6), new T.MeshBasicMaterial({ map:logoTex, transparent:true, opacity:0.85 })); ml.rotation.x = -Math.PI / 2; ml.position.set(MH.cx, 0.985, MH.cz); scene.add(ml);
+      solid(MH.cx - 5.3, MH.cx + 5.3, MH.cz - 2, MH.cz + 2, 1);
+      // podium + gavel at the head of the room
+      addBox(1.2, 1.25, 0.8, woodM, MH.cx, 0.62, 47.6); addBox(1.32, 0.07, 0.9, goldM, MH.cx, 1.27, 47.6, false); solid(MH.cx - 0.65, MH.cx + 0.65, 47.2, 48, 1.8);
+      scene.add(mesh(new T.CylinderGeometry(0.05, 0.05, 0.28, 10), lightWood, MH.cx + 0.3, 1.36, 47.5)); const gav = mesh(new T.CylinderGeometry(0.02, 0.02, 0.3, 8), lightWood, MH.cx + 0.3, 1.36, 47.7); gav.rotation.x = Math.PI / 2; scene.add(gav);
+      // flags either side of the screen
+      for (const fx of [3, 21]) { scene.add(mesh(new T.CylinderGeometry(0.04, 0.04, 3.6, 8), goldM, fx, 1.8, 49.2)); addBox(1.1, 0.7, 0.03, sm(0x6d28d9, { roughness:0.8 }), fx + 0.58, 3.2, 49.2, false); }
+      plant(1.2, 33.2); plant(22.8, 33.2);
+    }
+    const meetSeats = [];
+    for (let i = 0; i < 12; i++) {
+      const a = i / 12 * Math.PI * 2 + Math.PI / 12, x = MH.cx + Math.cos(a) * 6.5, z = MH.cz + Math.sin(a) * 3.3;
+      const g = new T.Group(); g.position.set(x, 0, z); g.rotation.y = Math.atan2(MH.cx - x, MH.cz - z); scene.add(g);
+      const q = (w, h, d, m, px, py, pz) => { const o = mesh(box(w, h, d), m, px, py, pz); o.castShadow = !LOW; g.add(o); };
+      q(0.62, 0.1, 0.6, seatAccM, 0, 0.5, 0); q(0.62, 0.8, 0.1, seatAccM, 0, 0.95, -0.28); q(0.08, 0.5, 0.08, blackM, 0, 0.25, 0);
+      meetSeats.push({ x, z });
+    }
+    const meetScreen = (() => { addBox(14.4, 4.4, 0.15, blackM, MH.cx, 3.4, 49.8, false); return label('🏛️ MEETING HALL', MH.cx, 3.4, 49.7, 14, 4.2, '#fff', 'rgba(2,3,6,1)', Math.PI, '#a78bfa'); })();
+    // live meeting state (kept only in this tab, shared over the Training Center sync)
+    let meet = { on:false, chair:'', topic:'', start:0, dur:0, queue:[], speaker:'', spot:'', poll:null };
+    const pollVotes = new Map();
+    const canChair = () => !!S.me && (!!S.board || lvlOf(myRank()) >= 3);
+    const inHall = () => pl.z > MH.z1 + 0.2 && pl.x > MH.x1 && pl.x < MH.x2;
+    const meName = () => (S.me && S.me.name) || S.user || 'You';
+    function meetPush() { syncSend({ k:'meet', a:'state', s:meet }); drawMeet(); }
+    function meetFmt(ms) { ms = Math.max(0, ms); const m = Math.floor(ms / 60000), s = Math.floor(ms / 1000) % 60; return `${m}:${String(s).padStart(2, '0')}`; }
+    function pollTally() { const t = { yes:0, no:0, maybe:0 }; for (const v of pollVotes.values()) if (t[v] != null) t[v]++; return t; }
+    function drawMeet() {
+      const L = [];
+      if (!meet.on) { L.push('🏛️ MEETING HALL', 'No meeting right now', canChair() ? 'Go to the podium (E) to start one' : 'Board members and Head Mods+ can start one at the podium'); }
+      else {
+        L.push(`🏛️ ${meet.topic || 'Meeting'}`);
+        const left = meet.dur ? meet.start + meet.dur - Date.now() : 0;
+        L.push(`Chair: ${meet.chair}${meet.dur ? ` · ⏱️ ${left > 0 ? meetFmt(left) : 'TIME!'}` : ` · ⏱️ ${meetFmt(Date.now() - meet.start)}`}`);
+        L.push(meet.speaker ? `🎤 Speaking: ${meet.speaker}` : '🎤 Floor is open');
+        if (meet.queue.length) L.push(`✋ Next: ${meet.queue.slice(0, 4).join(', ')}${meet.queue.length > 4 ? ` +${meet.queue.length - 4}` : ''}`);
+        if (meet.spot) { const m = S.board && (S.board.motions || []).find(x => x.id === meet.spot); L.push(m ? `⚖️ ${m.target}: ${m.what} · ✅${m.yes} ❌${m.no} (needs ${m.need})${m.status !== 'open' ? ` · ${m.status.toUpperCase()}` : ''}` : '⚖️ 🔒 Board vote on the table'); }
+        if (meet.poll) { const t = pollTally(); L.push(`📊 ${meet.poll.q}`, `👍 ${t.yes}   👎 ${t.no}   🤷 ${t.maybe}`); }
+      }
+      const txt = L.join('\n'); if (meetScreen.last !== txt) { meetScreen.last = txt; meetScreen.set(txt); }
+    }
+    function goMeet() { pl.x = MH.cx; pl.z = 34; pl.y = 0; pl.vx = pl.vz = 0; yaw = Math.PI; toast('🚪 Meeting Hall'); }
+    function seatMenu() {
+      const B = S.board, open = B ? (B.motions || []).filter(m => m.status === 'open') : [];
+      const btns = [];
+      if (meet.on && S.me) { const mine = meet.queue.includes(meName()); btns.push({ t:mine ? '✋ Lower hand' : '✋ Raise hand to speak', f:() => { syncSend({ k:'meet', a:'hand', on:!mine }); meetHand(meName(), !mine); } }); }
+      if (meet.poll && S.me) for (const [v, t] of [['yes', '👍 Yes'], ['no', '👎 No'], ['maybe', '🤷 Not sure']]) btns.push({ t:`📊 ${t}`, ghost:pollVotes.get(meName()) !== v, f:() => { pollVotes.set(meName(), v); syncSend({ k:'meet', a:'pvote', v }); drawMeet(); toast('📊 Vote counted (live only, not saved).'); } });
+      let body = `<div class="tc-row">${meet.on ? `Meeting: <b>${esc(meet.topic || 'Meeting')}</b> · chair <b>${esc(meet.chair)}</b>` : 'No meeting is running. Board votes can still be cast here.'}</div>`;
+      if (B) {
+        const list = (meet.spot ? open.filter(m => m.id === meet.spot).concat(open.filter(m => m.id !== meet.spot)) : open).slice(0, 4);
+        body += list.length ? list.map(m => `<div class="tc-row">⚖️ <b>${esc(m.target)}</b> · ${esc(m.what)} · ✅${m.yes} ❌${m.no} (needs ${m.need})${m.myVote ? ` · you: <b>${m.myVote}</b>` : ''}</div>`).join('') : '<div class="tc-row">No open board votes.</div>';
+        for (const m of list) if (key(m.target) !== B.me) { const sh = m.target.length > 12 ? m.target.slice(0, 11) + '…' : m.target; btns.push({ t:`✅ ${esc(sh)}`, ghost:m.myVote !== 'yes', f:() => meetVote(m.id, 'yes') }, { t:`❌ ${esc(sh)}`, ghost:m.myVote !== 'no', f:() => meetVote(m.id, 'no') }); }
+        btns.push({ t:'📜 New board vote…', ghost:true, f:() => { releaseLock(); openMod('board'); } });
+      } else body += '<div class="tc-row">🔒 Only Management Board members can see and vote on board motions.</div>';
+      btns.push({ t:'Close', ghost:true });
+      showDlg('🪑 Board table', body, btns);
+    }
+    async function meetVote(id, vote) { const r = await act('boardVote', { id, vote }); if (r && r.err) return toast(`⚠️ ${r.err}`); toast(`🗳️ ${r.msg}`); setTimeout(drawMeet, 400); }
+    function meetHand(name, on) { meet.queue = meet.queue.filter(n => key(n) !== key(name)); if (on) meet.queue.push(name); meet.queue = meet.queue.slice(0, 20); drawMeet(); if (on && meet.chair && key(meet.chair) === key(meName())) sfx('pop'); }
+    function podiumMenu() {
+      if (!canChair()) return showDlg('🏛️ Podium', `<div class="tc-row">${meet.on ? `<b>${esc(meet.chair)}</b> is chairing: <b>${esc(meet.topic || 'Meeting')}</b>.` : 'No meeting right now.'}</div><div class="tc-row">Board members and Head Mods+ can run meetings here. Sit at the table (E on a chair) to raise your hand or vote in a poll.</div>`, [{ t:'Close', ghost:true }]);
+      const mineChair = meet.on && key(meet.chair) === key(meName());
+      if (!meet.on) return showDlg('🏛️ Start a meeting', `<div class="tc-row">Topic</div><input class="tc-in" id="mtTopic" maxlength="60" placeholder="e.g. Weekly board meeting" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff">
+        <div class="tc-row" style="margin-top:6px">Timer</div><select id="mtDur" style="width:100%;padding:8px;border-radius:8px;background:#0f172a;color:#fff;border:1px solid #334155"><option value="0">No timer (counts up)</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30" selected>30 minutes</option><option value="45">45 minutes</option><option value="60">60 minutes</option></select>`,
+        [{ t:'🔨 Start meeting', f:() => { const topic = GVCore.maskBad(($('mtTopic').value || '').replace(/[<>]/g, '').trim()).slice(0, 60) || 'Board meeting', dur = (+$('mtDur').value || 0) * 60000;
+            meet = { on:true, chair:meName(), topic, start:Date.now(), dur, queue:[], speaker:'', spot:'', poll:null }; pollVotes.clear(); meetPush(); sfx('gavel'); syncSend({ k:'preset', text:`🏛️ Meeting starting in the Meeting Hall: ${topic}` }); centerMsg(meName(), `🏛️ Meeting starting in the Meeting Hall: ${topic}`); } },
+         { t:'Close', ghost:true }]);
+      const open = S.board ? (S.board.motions || []).filter(m => m.status === 'open') : [];
+      const btns = [
+        { t:'🎤 Next speaker', f:() => { meet.speaker = meet.queue.shift() || ''; meetPush(); if (meet.speaker) toast(`🎤 ${meet.speaker} has the floor.`); } },
+        { t:'🎤 I’ll speak', ghost:true, f:() => { meet.speaker = meName(); meetPush(); } },
+        { t:'🔨 Order! (gavel)', ghost:true, f:() => { sfx('gavel'); syncSend({ k:'meet', a:'gavel' }); toast('🔨 Order in the hall!'); } },
+        { t:meet.poll ? '📊 End poll' : '📊 Straw poll…', ghost:true, f:() => meet.poll ? endPoll() : pollMenu() },
+      ];
+      if (open.length) btns.push({ t:'⚖️ Put a board vote on screen', ghost:true, f:() => showDlg('⚖️ Board vote on screen', '<div class="tc-row">Board members see the live tally; everyone else sees 🔒.</div>', [...open.slice(0, 6).map(m => ({ t:`${esc(m.target.slice(0, 14))} · ${esc(m.kind)}`, ghost:true, f:() => { meet.spot = m.id; meetPush(); } })), { t:'Clear screen', ghost:true, f:() => { meet.spot = ''; meetPush(); } }, { t:'Close', ghost:true }]) });
+      btns.push({ t:'⏱️ +5 min', ghost:true, f:() => { meet.dur = (meet.dur || (Date.now() - meet.start)) + 5 * 60000; meetPush(); } });
+      if (mineChair || lvlOf(myRank()) >= 4) btns.push({ t:'🛑 End meeting', ghost:true, f:() => { const t = meet.topic; meet = { on:false, chair:'', topic:'', start:0, dur:0, queue:[], speaker:'', spot:'', poll:null }; pollVotes.clear(); meetPush(); sfx('gavel'); toast(`🏛️ Meeting ended: ${t}`); } });
+      else btns.push({ t:'🙋 Take over as chair', ghost:true, f:() => { meet.chair = meName(); meetPush(); } });
+      btns.push({ t:'Close', ghost:true });
+      showDlg(`🏛️ ${esc(meet.topic)}`, `<div class="tc-row">Chair <b>${esc(meet.chair)}</b> · ${meet.dur ? `⏱️ ${meetFmt(meet.start + meet.dur - Date.now())} left` : `⏱️ ${meetFmt(Date.now() - meet.start)} so far`}</div>
+        <div class="tc-row">🎤 ${meet.speaker ? esc(meet.speaker) : 'Floor open'} · ✋ queue: ${meet.queue.length ? meet.queue.map(esc).join(', ') : 'nobody'}</div>`, btns);
+    }
+    function pollMenu() {
+      showDlg('📊 Straw poll', `<div class="tc-row">A quick show of hands for everyone in the Training Center. Live only: nothing is saved and it doesn't change anything on the site (use a board vote for that).</div><input id="mtPoll" maxlength="80" placeholder="Question, e.g. Move game night to Saturday?" style="width:100%;padding:8px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#fff">`,
+        [{ t:'📊 Start poll', f:() => { const q = GVCore.maskBad(($('mtPoll').value || '').replace(/[<>]/g, '').trim()).slice(0, 80); if (q.length < 3) return toast('⚠️ Type a question.'); meet.poll = { q, by:meName() }; pollVotes.clear(); meetPush(); toast('📊 Poll started. People vote at the table (E on a chair).'); } }, { t:'Close', ghost:true }]);
+    }
+    function endPoll() { const t = pollTally(), q = meet.poll.q; meet.poll = null; meetPush(); const txt = `📊 Poll “${q}”: 👍 ${t.yes} · 👎 ${t.no} · 🤷 ${t.maybe}`; syncSend({ k:'preset', text:txt }); centerMsg(meName(), txt); pollVotes.clear(); }
+    function meetSync(d, from) {
+      if (!d || typeof d !== 'object') return;
+      if (d.a === 'state' && d.s && typeof d.s === 'object' && (S.board || lvlOf(rankOf(from)) >= 0.3)) {
+        const s = d.s, str = (v, n) => GVCore.maskBad(String(v || '').replace(/[<>]/g, '')).slice(0, n);
+        const hadPoll = meet.poll && meet.poll.q;
+        meet = { on:!!s.on, chair:str(s.chair, 20), topic:str(s.topic, 60), start:+s.start || Date.now(), dur:Math.min(4 * 3600000, Math.max(0, +s.dur || 0)), queue:(Array.isArray(s.queue) ? s.queue : []).slice(0, 20).map(n => str(n, 20)), speaker:str(s.speaker, 20), spot:str(s.spot, 40), poll:s.poll && s.poll.q ? { q:str(s.poll.q, 80), by:str(s.poll.by, 20) } : null };
+        if (!meet.poll || (hadPoll && hadPoll !== meet.poll.q)) pollVotes.clear();
+        if (meet.speaker && S.me && key(meet.speaker) === key(S.me.name)) toast('🎤 You have the floor!');
+        drawMeet();
+      } else if (d.a === 'hand') meetHand(from, !!d.on);
+      else if (d.a === 'pvote' && ['yes', 'no', 'maybe'].includes(d.v) && meet.poll) { pollVotes.set(from, d.v); drawMeet(); }
+      else if (d.a === 'gavel') { if (inHall()) sfx('gavel'); }
+      else if (d.a === 'hello' && meet.on && key(meet.chair) === key(meName())) meetPush();
+    }
+    const meetSpots = [
+      { x:MH.cx, z:46.6, r:1.9, label:'Podium: run the meeting', f:() => podiumMenu() },
+      ...meetSeats.map(s => ({ x:s.x, z:s.z, r:1.1, label:'Sit at the board table: vote, raise hand, polls', f:() => seatMenu() })),
+      { x:MH.cx, z:33.6, r:1.6, label:'Meeting Hall: what happens here', f:() => showDlg('🏛️ Meeting Hall', '<div class="tc-row">The Management Board meets here. The <b>podium</b> starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts 📊 straw polls and puts a ⚖️ board vote on the big screen.</div><div class="tc-row">At the <b>table</b> you can raise your hand, answer a poll, and (board members) vote on open board votes.</div><div class="tc-row">Meetings, hands and polls are live only and never saved. Real decisions go through board votes.</div>', [{ t:'Close', ghost:true }]) },
+    ];
+    drawMeet();
+    setTimeout(() => syncSend({ k:'meet', a:'hello' }), 1500);
     const spots = [
       { x:11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
       { x:-11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
@@ -8590,7 +8795,7 @@ const Game3D = (() => {
       { x:5.5, z:26.6, r:1.8, label:'Welcome kiosk: open the guide', f:() => tcsToggle(true) },
       { x:-24, z:29.8, r:2.2, label:'Trophy case: practice scores', f:() => yardMenu() },
       { x:-21.2, z:-11.2, r:2, label:'Practice station: modes, challenge, scores', f:() => yardMenu() },
-      ...deskSpots, ...wingSpots, ...cwSpots,
+      ...deskSpots, ...wingSpots, ...cwSpots, ...meetSpots,
     ];
     for (const [nm, b] of Object.entries(roomBits)) spots.push({ x:nm === 'B' ? 30 : 33, z:b.zc - (nm === 'C' ? 2.4 : 1.6), r:1.8, label:'Interview cards & results', f:() => roomDesk(nm) });
     function nearBot() { let best = null, bd = 2.6; for (const b of bots) { const d = Math.hypot(b.x - pl.x, b.z - pl.z); if (d < bd) { bd = d; best = b; } } return best; }
@@ -8632,6 +8837,7 @@ const Game3D = (() => {
     syncOn(TC_ID, (d, from) => {
       if (d && d.k === 'chat') tcHear(from, d.text);
       else if (d && d.k === 'preset' && lvlOf(rankOf(from)) >= 0.3) centerMsg(from, d.text);
+      else if (d && d.k === 'meet') meetSync(d, from);
       else if (d && d.k === 'yard') { const n = v => Math.max(0, Math.min(9999, Math.floor(+v || 0))); yardScores.set(from, { r:n(d.r), t:n(d.t), b:n(d.b), c:n(d.c) }); drawYard(); }
     });
 
@@ -8722,7 +8928,7 @@ const Game3D = (() => {
     function help(show) { el('tcHelp').hidden = show === undefined ? !el('tcHelp').hidden : !show; }
 
     /* ── loop ── */
-    let clock = 0, last = performance.now(), posT = 0, boardT = 99, tagT = 0, fpsT = 0, fpsN = 0;
+    let clock = 0, last = performance.now(), posT = 0, boardT = 99, meetT = 0, tagT = 0, fpsT = 0, fpsN = 0;
     const camTarget = new T.Vector3(), look = new T.Vector3();
     function frame(now) {
       G.raf = requestAnimationFrame(frame);
@@ -8804,6 +9010,7 @@ const Game3D = (() => {
       chalTick();
       const an = areaName() + ` · ${sessTag(S.user) || (RANKS[myRank()] || RANKS.member).label}`;
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
+      if (meet.on) { meetT += dt; if (meetT > 0.5) { meetT = 0; drawMeet(); } }
       boardT += dt; if (boardT > 2) { boardT = 0; trWatch(); drawBoard(); drawRoomSigns(); refreshLooks(); renderTcSide(); drawScreens(); if (practice.total && Math.random() < 0.25) shareScore(); }
       posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
       tagT += dt; if (tagT > (LOW ? 0.066 : 0.033)) { tagT = 0; drawTags(); }
@@ -8818,7 +9025,7 @@ const Game3D = (() => {
     gcMount(root, { onOpen:() => { for (const k in keys) keys[k] = false; }, send:tcSay, msgs:() => tcLog, placeholder:'Training Center chat (not saved) · Enter to send · /commands still work' });
     gcLocal('💬 Training Center chat is live only: it isn\'t saved and only people in the center see it.');
     G = { renderer, scene, raf:0, started:false, api:null, onKey, onMouseMove, onMouseUp, onLockChange, onResize, onBlur,
-      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, preset, spots, goRoom, wingRooms, cwRooms, goCW, areaName, walls, npc:{ ava }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
+      tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, preset, spots, goRoom, goMeet, meet:() => meet, wingRooms, cwRooms, goCW, areaName, walls, npc:{ ava }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     G.teleport = (x, y, z) => { pl.x = x + 1.2; pl.z = z; pl.vy = 0; };
     G.applyGfx = () => { const n = gfxResolved(); Object.assign(GR, { adaptive:n.adaptive, pr:n.pr }); maxPR = pixR = n.adaptive ? maxPR : n.pr; renderer.setPixelRatio(pixR); camera.fov = n.fov - 2; camera.updateProjectionMatrix(); onResize(); };
     setWhere('🎓 Training Center');
@@ -9052,6 +9259,7 @@ const TCG_PLACES = [
   ['👔', 'Rooms D–X', 'One room for every training: T = Helper Training, U = Trial Mod Training, V = Mod Training, W = Head Mod Training, Q = Admin Training, X = ⚖️ Management Board Training (5+ people), D–P = the management trainings, and the team tryout rooms K = Support, N = Appeals, O = Events, R = Media. The sign over the door says LIVE, In use, how many are waiting, or Available. The board inside shows the plan. E at the table: host, join or request that training, the interview cards and the full plan.'],
   ['⚖️', 'Room S · Appeals Court', 'Practice ban appeals: read the punishment, the player\'s words and the facts, then Uphold, Reduce or Overturn. You\'re told if it was fair and why.'],
   ['☕', 'Staff Lounge', 'End of the wing corridor. The noticeboard shows who\'s in the center, live sessions and recent promotions (E: full training board).'],
+  ['🏛️', 'Meeting Hall', 'Through the north door of the lobby (right of the logo). The Management Board meets here: the podium (E) starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts a 📊 straw poll and puts a ⚖️ board vote on the big screen. Sit at the table (E on a chair) to raise your hand, answer a poll or cast board votes. Meetings and polls are live only, never saved.'],
   ['🏘️', 'Community Wing', 'Through the west door (past the Wall of Fame). A directory just inside (E) walks you to any room.'],
   ['🛟', 'Team HQs', 'One headquarters per staff team: 🛟 Support, ⚖️ Appeals, 🎉 Events, 📸 Media. The board shows who\'s on the team and the tryout status. E at the desk: team info, request, join or host a tryout. Each HQ also has team practice: help tickets (Support), practice appeals (Appeals), event planning (Events) and media decisions (Media).'],
   ['📅', 'Daily Challenge Arena', 'Today\'s top 3 stand on the podium. E at the station: play the daily challenge (first try counts). The side station has the practice modes and scores.'],
@@ -9850,7 +10058,7 @@ function viewBoard() {
         ${B.owner ? `<button class="small-btn danger" onclick="bdDecide('${m.id}','pass')">👑 Pass now</button><button class="small-btn" onclick="bdDecide('${m.id}','veto')">👑 Veto</button>` : ''}
         ${B.owner || key(m.by) === B.me ? `<button class="small-btn" onclick="bdDecide('${m.id}','cancel')">🛑 Cancel</button>` : ''}</div>` : ''}</div>`; };
   return `<div class="mp-h1">⚖️ Management Board</div>
-    <div class="mp-note" style="margin-bottom:10px">The board is the Co-Owners plus the members they seat. The board votes on everything: terminations, management roles and ranks. A vote passes when more than half the board votes yes. ${B.owner ? '<b>As Owner you can terminate without a vote.</b>' : 'Owners can also decide on their own.'} Votes close after 7 days.</div>
+    <div class="mp-note" style="margin-bottom:10px">The board is the Co-Owners plus the members they seat. The board votes on everything: terminations, management roles, ranks, bans, mutes, board seats, teams, statuses and general proposals. Hold live meetings in the 🏛️ Meeting Hall in the Training Center. A vote passes when more than half the board votes yes. ${B.owner ? '<b>As Owner you can terminate without a vote.</b>' : 'Owners can also decide on their own.'} Votes close after 7 days.</div>
     <div class="mp-stats">${statBox(open.length, 'Open votes', '#fbbf24')}${statBox(B.members.length, 'Board members', '#a78bfa')}${statBox(done.filter(m => m.status === 'passed').length, 'Passed', '#f87171')}${statBox(done.filter(m => m.status === 'failed').length, 'Failed', '#4ade80')}</div>
     <div class="mp-grid2">
       ${mpCard(B.owner ? 'Terminate or start a vote' : 'Start a vote', `<div class="sp-form">
@@ -9867,6 +10075,16 @@ function viewBoard() {
       <div class="sp-form"><div class="tk-row"><input class="input" id="btName" maxlength="20" placeholder="Name" list="btNames"><datalist id="btNames">${Object.values(S.accounts).filter(a => lvlOf(a.rank) < 4).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist></div>
         <div class="tk-row"><select class="select" id="btRole">${Object.entries(M).filter(([, r]) => r.lvl < 8 || r.lvl > 11 || B.owner).map(([k, r]) => `<option value="${k}">${r.icon} ${esc(r.label)}</option>`).join('')}</select><button class="small-btn" onclick="btRole(true)">${B.owner ? 'Give role' : '🗳️ Vote: give'}</button><button class="small-btn" onclick="btRole(false)">${B.owner ? 'Remove role' : '🗳️ Vote: remove'}</button></div>
         <div class="tk-row"><select class="select" id="btRank">${['member', 'helper', 'trialmod', 'mod', 'headmod', 'admin', 'superadmin'].map(r => `<option value="${r}">${RANKS[r].label}</option>`).join('')}</select><button class="small-btn" onclick="btRank()">${B.owner ? 'Set rank' : '🗳️ Vote: set rank'}</button></div></div>`)}
+    ${mpCard('🗳️ More board votes', `<div class="mp-note" style="margin-bottom:8px">Ban or unban, mute, clear warnings, board seats, teams, statuses, or a general proposal (rules, events, ideas). ${B.owner ? 'As Owner, “Decide now” applies it straight away.' : 'More than half the board must vote yes.'}</div>
+      <div class="sp-form"><select class="select" id="bxKind" onchange="bxShow()">${[['proposal','📜 Proposal (rule, event or idea)'],['ban','🚫 Ban a member'],['unban','✅ Lift a ban'],['mute','🔇 Mute in chat'],['warnreset','🧽 Clear warnings'],['seat','⚖️ Board seat'],['team','🧩 Team'],['status','🏷️ Status']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+        <input class="input" id="bxTitle" maxlength="120" placeholder="Proposal title, e.g. Weekly game night on Fridays">
+        <input class="input" id="bxName" maxlength="20" placeholder="Who?" list="btNames" hidden>
+        <div class="tk-row" id="bxOnRow" hidden><select class="select" id="bxOn"><option value="1">Add / give</option><option value="0">Remove</option></select><select class="select" id="bxTeam" hidden>${['Support Team','Appeals Team','Events Team','Media Team'].map(t => `<option>${t}</option>`).join('')}</select></div>
+        <input class="input" id="bxStatus" maxlength="24" placeholder="Status text (e.g. MVP, Event Winner), or “clear”" hidden>
+        <select class="select" id="bxMins" hidden>${[[30,'30 minutes'],[60,'1 hour'],[360,'6 hours'],[1440,'1 day'],[4320,'3 days'],[10080,'7 days']].map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
+        <textarea class="input" id="bxReason" rows="2" maxlength="400" placeholder="Reason / details"></textarea>
+        <label class="mp-note" id="bxAnnRow"><input type="checkbox" id="bxAnn"> Announce it in community chat if it passes</label>
+        <div class="tk-row"><button class="btn-primary" onclick="bxPropose(false)">🗳️ Start the vote</button>${B.owner ? '<button class="btn-ghost" onclick="bxPropose(true)">👑 Decide now</button>' : ''}</div></div>`)}
     ${mgmtRosterCard()}
     ${(B.recs || []).length ? mpCard(`Promotion / demotion requests (${B.recs.length})`, B.recs.map(n => `<div class="mg-rec">${noteHTML(n)}<div class="mg-acts"><button class="small-btn" onclick="run('mgmtDecide',{id:'${n.id}',decision:'approve'})">✔ Approve</button><button class="small-btn danger" onclick="run('mgmtDecide',{id:'${n.id}',decision:'decline'})">Decline</button></div></div>`).join('')) : ''}
     ${mpCard(`Open votes (${open.length})`, open.map(card).join('') || '<div class="mod-empty">No open votes.</div>')}
@@ -9881,6 +10099,20 @@ async function bdPropose(instant) {
 async function bdSeat(name, on) { name = String(name || '').trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('boardSeat', { name, on }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast('⚖️', r.msg); if ($('bdSeat')) $('bdSeat').value = ''; renderMod(); }
 async function btRole(on) { const name = $('btName').value.trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('setMgmt', { name, role:$('btRole').value, on }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '👔', r.msg); renderMod(); }
 async function btRank() { const name = $('btName').value.trim(); if (!name) return toast('⚠️', 'Who?', 'warn'); const r = await act('boardPropose', { kind:'rank', name, rank:$('btRank').value, now:!!(S.board && S.board.owner) }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '⭐', r.msg); renderMod(); }
+function bxShow() {
+  const k = $('bxKind') && $('bxKind').value; if (!k) return; window.bxK = k; const show = (id, on) => { if ($(id)) $(id).hidden = !on; };
+  show('bxTitle', k === 'proposal'); show('bxAnnRow', k === 'proposal'); show('bxName', k !== 'proposal');
+  show('bxOnRow', k === 'seat' || k === 'team'); show('bxTeam', k === 'team'); show('bxStatus', k === 'status'); show('bxMins', k === 'mute');
+}
+async function bxPropose(instant) {
+  const kind = $('bxKind').value, args = { kind, reason:$('bxReason').value.trim(), now:!!instant };
+  if (kind === 'proposal') { args.title = $('bxTitle').value.trim(); args.announce = $('bxAnn').checked; }
+  else { args.name = $('bxName').value.trim(); if (!args.name) return toast('⚠️', 'Who is it about?', 'warn'); }
+  if (kind === 'seat' || kind === 'team') args.on = $('bxOn').value === '1';
+  if (kind === 'team') args.team = $('bxTeam').value; if (kind === 'status') args.status = $('bxStatus').value.trim(); if (kind === 'mute') args.minutes = +$('bxMins').value;
+  const r = await act('boardPropose', args); if (r && r.err) return toast('⚠️', r.err, 'warn');
+  toast(r.icon || '🗳️', r.msg); ['bxTitle', 'bxName', 'bxStatus', 'bxReason'].forEach(i => $(i) && ($(i).value = '')); renderMod();
+}
 async function bdVote(id, vote) { const r = await act('boardVote', { id, vote }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '🗳️', r.msg); renderMod(); }
 async function bdDecide(id, decision) { const r = await act('boardDecide', { id, decision }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '⚖️', r.msg); renderMod(); }
 
@@ -10029,6 +10261,20 @@ async function savePassword() {
   toast('🔐', res.msg, 'ok'); closeAll();
 }
 ['pwOld', 'pwNew', 'pwNew2'].forEach(i => $(i).addEventListener('keydown', e => { if (e.key === 'Enter') savePassword(); }));
+function openDelete() {
+  if (!S.me) return openAuth('signin');
+  closeAll(true); rememberFocus();
+  $('delPwField').hidden = !!S.me.noPass; $('delPw').value = ''; $('delName').value = ''; $('delErr').textContent = '';
+  $('delNameLbl').textContent = `Type your username (${S.me.name}) to confirm`;
+  $('delModal').classList.add('open'); $('scrim').classList.add('open'); setTimeout(() => ($('delPwField').hidden ? $('delName') : $('delPw')).focus(), 30);
+}
+async function deleteAccount() {
+  const res = await act('deleteAccount', { pw:$('delPw').value, confirm:$('delName').value.trim() });
+  if (res.err) { if (typeof sfx === 'function') sfx('wrong'); return $('delErr').textContent = res.err; }
+  L.token = null; L.user = null; NET.codeRole = null; saveL();
+  closeAll(); toast('🗑️', res.msg, 'ok'); refreshAll();
+}
+['delPw', 'delName'].forEach(i => $(i).addEventListener('keydown', e => { if (e.key === 'Enter') deleteAccount(); }));
 
 /* ══ START ══ */
 function bootUI() {
