@@ -1727,6 +1727,10 @@
     { n:'unwarn',   lvl:1, a:'<name>',                    d:'Remove a warning' },
     { n:'kick',     lvl:1, a:'<name>',                    d:'Disconnect someone and sign them out' },
     { n:'ban',      lvl:1, a:'<name> [reason]',           d:'Ban a member' },
+    { n:'suspend',  lvl:1, a:'<name> <time> [reason]',    d:'Suspend someone from GameVault for a while (e.g. 12h, 3d, 1w). They can’t sign in until it ends' },
+    { n:'gameban',  lvl:1, a:'<name> <game|all> [time|perm] [reason]', d:'Ban someone from one game or all games (default 1 day)' },
+    { n:'gameunban',lvl:1, a:'<name> [game|all]',         d:'Lift a game ban' },
+    { n:'gamekick', lvl:1, a:'<name> [game]',             d:'Kick someone out of the game they’re playing' },
     { n:'clear',    lvl:1, a:'',                          d:'Clear the chat for everyone' },
     { n:'slow',     lvl:1, a:'<seconds|off>',             d:'Slow mode for members' },
     { n:'mod',      lvl:0.6, a:'',                          d:'Open the moderation panel' },
@@ -1850,8 +1854,58 @@
     const findGame = q => { q = String(q || '').toLowerCase().trim(); return q && (byId[q] || GAMES.find(g => g.title.toLowerCase() === q) || GAMES.find(g => g.title.toLowerCase().includes(q) || g.id.includes(q))); };
     const needAcct = w => w.acct ? '' : 'Please sign in first.';
 
+    /* ── suspensions (timed site bans) and per-game bans ── */
+    const fmtUntil = t => { const h = Math.max(1, Math.round((t - now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} hour${h === 1 ? '' : 's'}`; };
+    function parseHours(v, dflt) { const m = String(v == null ? '' : v).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|min|h|hr|hours?|d|days?|w|weeks?)?$/); if (!m) return dflt;
+      const n = +m[1], u = (m[2] || 'h')[0]; return u === 'm' ? n / 60 : u === 'd' ? n * 24 : u === 'w' ? n * 168 : n; }
+    function gameBanOf(a, id) {
+      if (!a || !a.gameBans) return null; const t = now();
+      for (const g of [String(id || ''), '*']) { const b = a.gameBans[g]; if (b && (!b.until || b.until > t)) return Object.assign({ game:g }, b); }
+      return null;
+    }
+    const gameName = id => id === '*' ? 'all games' : (byId[id] ? byId[id].title : id === 'training-center' ? 'the Training Center' : id);
+    function liftExpired(db) {
+      let changed = false; const t = now();
+      for (const a of Object.values(db.accounts)) {
+        if (a.status === 'banned' && a.banUntil && a.banUntil <= t) { a.status = 'active'; delete a.banUntil; delete a.banReason; changed = true;
+          notify(db, a.name, '✅', 'Your suspension is over. Welcome back to GameVault!'); log(db, null, '⏰', `<strong>${esc(a.name)}</strong>’s suspension ended.`); }
+        if (a.gameBans) for (const [g, b] of Object.entries(a.gameBans)) if (b.until && b.until <= t) { delete a.gameBans[g]; changed = true; notify(db, a.name, '🎮', `You can play ${gameName(g)} again.`); }
+      }
+      return changed;
+    }
+    const findGameId = q => { q = String(q || '').toLowerCase().trim(); if (['all', '*', 'everything', 'games'].includes(q)) return '*'; if (q === 'training-center' || q === 'tc' || q.startsWith('training')) return 'training-center'; const g = findGame(q); return g && !g.bundle ? g.id : null; };
+
     /* ── moderation primitives (shared by panel ops and chat commands) ── */
     const M = {
+      suspend(db, w, name, hours, reason) { const [a, e] = guard(db, w, name, 'ban'); if (e) return E(e);
+        if (a.status === 'perm') return E(`${a.name} is permanently banned already.`);
+        const h = clamp(+hours || 24, 1, 2160); reason = String(reason || '').trim().slice(0, 120);
+        a.status = 'banned'; a.bannedAt = now(); a.banUntil = now() + h * 3600000; a.banReason = reason || 'Suspended by staff'; delete a.onDuty;
+        const len = fmtUntil(a.banUntil);
+        log(db, w, '⏸️', `<strong>${esc(a.name)}</strong> was suspended from GameVault for ${len}${reason ? ` for ${esc(reason)}` : ''}.`);
+        notify(db, a.name, '⏸️', `You were suspended from GameVault for ${len}${reason ? `: ${reason}` : ''}. You can sign in again when it ends.`);
+        chatPush(db, { type:'system', text:`⏸️ ${a.name} was suspended for ${len}${reason ? `: ${reason}` : ''}.` });
+        return OK(`${a.name} suspended for ${len}.`, { icon:'⏸️', kick:a.name }); },
+      gameBan(db, w, name, game, hours, reason) { const [a, e] = guard(db, w, name, 'ban'); if (e) return E(e);
+        const id = findGameId(game); if (!id) return E(`Which game? Use a game name, or “all”.`);
+        const h = hours === 0 || /^(perm|forever|0)$/i.test(String(hours)) ? 0 : clamp(+hours || 24, 1, 8760); reason = String(reason || '').trim().slice(0, 120);
+        (a.gameBans || (a.gameBans = {}))[id] = { until:h ? now() + h * 3600000 : 0, why:reason, by:w.label, at:now() };
+        const len = h ? `for ${fmtUntil(now() + h * 3600000)}` : 'permanently';
+        log(db, w, '🎮', `<strong>${esc(a.name)}</strong> was banned from ${esc(gameName(id))} ${len}${reason ? ` for ${esc(reason)}` : ''}.`);
+        notify(db, a.name, '🎮', `You were banned from ${gameName(id)} ${len}${reason ? `: ${reason}` : ''}.`);
+        return OK(`${a.name} banned from ${gameName(id)} ${len}.`, { icon:'🎮', gameKick:{ name:a.name, game:id } }); },
+      gameUnban(db, w, name, game) { const [a, e] = guard(db, w, name, 'ban'); if (e) return E(e);
+        const keys = Object.keys(a.gameBans || {}); if (!keys.length) return E(`${a.name} isn’t banned from any games.`);
+        const id = game ? findGameId(game) : (keys.length === 1 ? keys[0] : '*all');
+        const clear = id === '*all' || (id === '*' && !a.gameBans['*']) ? keys : (a.gameBans[id] ? [id] : []);
+        if (!clear.length) return E(`${a.name} isn’t banned from ${gameName(id)}.`);
+        clear.forEach(g => delete a.gameBans[g]);
+        log(db, w, '🎮', `<strong>${esc(a.name)}</strong> was unbanned from ${esc(clear.map(gameName).join(', '))}.`); notify(db, a.name, '🎮', `You can play ${clear.map(gameName).join(', ')} again.`);
+        return OK(`${a.name} unbanned from ${clear.map(gameName).join(', ')}.`, { icon:'🎮' }); },
+      gameKick(db, w, name, game) { const [a, e] = guard(db, w, name, 'kick'); if (e) return E(e);
+        const id = game ? findGameId(game) : '*'; if (!id) return E('Which game? Leave it empty to kick them from whatever they’re playing.');
+        log(db, w, '👢', `<strong>${esc(a.name)}</strong> was kicked from ${esc(id === '*' ? 'their game' : gameName(id))}.`);
+        return OK(`${a.name} was kicked from ${id === '*' ? 'their game' : gameName(id)}.`, { icon:'👢', gameKick:{ name:a.name, game:id } }); },
       warn(db, w, name, reason) { const [a, e] = guard(db, w, name, 'warn'); if (e) return E(e);
         a.warnings = (a.warnings || 0) + 1; notify(db, a.name, '⚠️', `You received a warning from staff${reason ? `: ${reason}` : ''}. Please follow the community rules.`);
         const banned = addStrike(db, a); log(db, w, '⚠️', `<strong>${esc(a.name)}</strong> received a warning${reason ? ` for ${esc(reason)}` : ''}.`);
@@ -1871,13 +1925,13 @@
       ban(db, w, name, perm, reason) { const [a, e] = guard(db, w, name, perm ? 'permban' : 'ban'); if (e) return E(e);
         if (a.status === (perm ? 'perm' : 'banned')) return E(`${a.name} is already ${perm ? 'permanently ' : ''}banned.`);
         if (lvlOf(a.rank)) a.rank = 'member';
-        a.status = perm ? 'perm' : 'banned'; a.bannedAt = now(); a.banReason = String(reason || 'Moderator decision').slice(0, 120);
+        a.status = perm ? 'perm' : 'banned'; a.bannedAt = now(); delete a.banUntil; a.banReason = String(reason || 'Moderator decision').slice(0, 120);
         log(db, w, perm ? '🔒' : '🚫', `<strong>${esc(a.name)}</strong> ${perm ? 'permanently banned' : 'banned'}${reason ? ` for ${esc(reason)}` : ''}.`);
         chatPush(db, { type:'system', text:`🚫 ${a.name} was ${perm ? 'permanently ' : ''}banned${reason ? `: ${reason}` : ''}.` });
         return OK(`${a.name} ${perm ? 'permanently ' : ''}banned.`, { icon:perm ? '🔒' : '🚫', kick:a.name }); },
       unban(db, w, name) { const [a, e] = guard(db, w, name, 'unban'); if (e) return E(e); if (a.status === 'active') return E(`${a.name} isn’t banned.`);
         if (a.status === 'perm' && w.lvl < 4) return E('Only a Co-Owner or Owner can lift a permanent ban.');
-        a.status = 'active'; a.violations = 0; delete a.banReason; notify(db, a.name, '✅', 'Your ban was lifted. Welcome back!');
+        a.status = 'active'; a.violations = 0; delete a.banReason; delete a.banUntil; notify(db, a.name, '✅', 'Your ban was lifted. Welcome back!');
         log(db, w, '✅', `<strong>${esc(a.name)}</strong> unbanned.`); chatPush(db, { type:'system', text:`✅ ${a.name} was unbanned.` }); return OK(`${a.name} unbanned.`, { icon:'✅' }); },
       rank(db, w, name, rank) {
         const alias = { moderator:'mod', mod:'mod', co:'coowner', coowner:'coowner', superadmin:'superadmin', super:'superadmin', user:'member', none:'member', member:'member', admin:'admin', owner:'owner', helper:'helper', trialmod:'trialmod', trialmoderator:'trialmod', trial:'trialmod', headmod:'headmod', headmoderator:'headmod', head:'headmod' };
@@ -1944,7 +1998,7 @@
       const parts = raw.trim().slice(1).split(/\s+/), cmd = (parts.shift() || '').toLowerCase(), rest = parts.join(' '), name = parts[0], tail = parts.slice(1).join(' ');
       const def = CMDS.find(c => c.n === cmd);
       const R = (t, kind) => ({ ok:true, reply:t, replyKind:kind || 'info' });
-      const fromRes = (r, show) => r.err ? { ok:false, reply:r.err, replyKind:'bad' } : Object.assign(R(show || r.msg, 'ok'), r.kick ? { kick:r.kick } : {});
+      const fromRes = (r, show) => r.err ? { ok:false, reply:r.err, replyKind:'bad' } : Object.assign(R(show || r.msg, 'ok'), r.kick ? { kick:r.kick } : {}, r.gameKick ? { gameKick:r.gameKick } : {});
       if (!def) return R(`Unknown command /${cmd}. Type /help.`, 'warn');
       if (w.lvl < def.lvl) return R(`/${cmd} needs ${RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= def.lvl).label} or higher.`, 'bad');
       switch (cmd) {
@@ -1999,6 +2053,11 @@
         case 'sc': return rest ? fromRes(ops.staffChat(db, { name:w.name }, { text:rest }), '🛡️ Sent to staff chat.') : { ok:true, client:{ staffChat:true } };
         case 'cancel': return (name || '').toLowerCase() === 'training' ? fromRes(sessCancel(db, w)) : R('Usage: /cancel training', 'warn');
         case 'ban': return name ? fromRes(M.ban(db, w, name, false, tail)) : R('Usage: /ban <name> [reason]', 'warn');
+        case 'suspend': { const h = parseHours(parts[1], null); if (!name || h == null) return R('Usage: /suspend <name> <time> [reason], e.g. /suspend Sam 3d spamming', 'warn'); return fromRes(M.suspend(db, w, name, h, parts.slice(2).join(' '))); }
+        case 'gameban': { if (!name || !parts[1]) return R('Usage: /gameban <name> <game|all> [time|perm] [reason]', 'warn'); const p2 = parts[2] || '', perm = /^(perm|forever)$/i.test(p2), h = perm ? 0 : parseHours(p2, null);
+          return fromRes(M.gameBan(db, w, name, parts[1], perm ? 0 : (h == null ? 24 : h), parts.slice(perm || h != null ? 3 : 2).join(' '))); }
+        case 'gameunban': return name ? fromRes(M.gameUnban(db, w, name, parts[1])) : R('Usage: /gameunban <name> [game|all]', 'warn');
+        case 'gamekick': return name ? fromRes(M.gameKick(db, w, name, parts[1])) : R('Usage: /gamekick <name> [game]', 'warn');
         case 'unban': return name ? fromRes(M.unban(db, w, name)) : R('Usage: /unban <name>', 'warn');
         case 'clear': return fromRes(M.clear(db, w));
         case 'slow': { const v = rest === 'off' ? 0 : parseInt(rest); if (isNaN(v)) return R('Usage: /slow <seconds|off>', 'warn'); return fromRes(M.slow(db, w, v)); }
@@ -2055,6 +2114,7 @@
         if (!a) return E(`No account called “${String(name).slice(0, 20)}”.`);
         if (!a.pass) { if (String(pw).length < 6) return E('Choose a password with at least 6 characters to secure this account.'); a.pass = opt.hashPass(a.name, pw); }
         else if (!opt.checkPass(a.name, pw, a.pass)) return E('Wrong password. Please try again.');
+        if (a.status === 'banned' && a.banUntil > now()) return E(`This account is suspended from GameVault for ${fmtUntil(a.banUntil)} more${a.banReason ? ` (${a.banReason})` : ''}. You can sign in when it ends.`);
         a.lastSeen = now();
         return OK(a.status !== 'active' ? `Signed in as ${a.name}. This account is ${a.status === 'perm' ? 'permanently ' : ''}banned from posting.` : lvlOf(a.rank) ? `Welcome back, ${a.name}! ${RANKS[a.rank].label} tools unlocked.` : `Welcome back, ${a.name}!`, { data:{ name:a.name } });
       },
@@ -2108,6 +2168,7 @@
       play(db, actor, { id }) {
         const w = who(db, actor); if (!byId[id] || byId[id].bundle) return E('Unknown world.');
         if (lockOn(db, 'games') && w.lvl < 1) return E('Games are paused during a site lockdown. Please check back soon.');
+        const gb = gameBanOf(w.acct, id); if (gb) return E(`You’re banned from ${gameName(gb.game)}${gb.until ? ` for ${fmtUntil(gb.until)} more` : ''}${gb.why ? ` (${gb.why})` : ''}.`);
         if (w.acct) { const p = w.acct.plays[id] || { count:0, last:0 }; p.count++; p.last = now(); w.acct.plays[id] = p; }
         return { ok:true };
       },
@@ -2186,6 +2247,10 @@
       ban:(db, a, x) => M.ban(db, who(db, a), x.name, !!x.perm, x.reason), unban:(db, a, x) => M.unban(db, who(db, a), x.name),
       rank:(db, a, x) => M.rank(db, who(db, a), x.name, x.rank), giftPerk:(db, a, x) => M.giftPerk(db, who(db, a), x.name, x.perk, parseInt(x.days) || 0, x.on !== false),
       kick:(db, a, x) => M.kick(db, who(db, a), x.name),
+      suspend:(db, a, x) => M.suspend(db, who(db, a), x.name, parseHours(x.hours, 24), x.reason),
+      gameBan:(db, a, x) => M.gameBan(db, who(db, a), x.name, x.game, x.hours === 0 || x.hours === '0' ? 0 : parseHours(x.hours, 24), x.reason),
+      gameUnban:(db, a, x) => M.gameUnban(db, who(db, a), x.name, x.game),
+      gameKick:(db, a, x) => M.gameKick(db, who(db, a), x.name, x.game),
       lockdown:(db, a, x) => M.lockdown(db, who(db, a), !!x.on, x.reason),
       lockArea(db, actor, { area, on }) { const w = who(db, actor); if (!can(w, 'lockdown')) return E('Only Superadmins and above can use lockdown.');
         if (!db.lockdown.areas.hasOwnProperty(area)) return E('Unknown area.'); db.lockdown.areas[area] = !!on; return { ok:true }; },
@@ -2310,7 +2375,7 @@
     }
     // runs every 30 s on the server: 15-minute reminders and closing requests nobody picked up in 7 days
     function tick(db) {
-      let changed = false; const t0 = now();
+      let changed = liftExpired(db); if (meetTick(db)) changed = true; const t0 = now();
       for (const r of Object.values(trList(db))) {
         const t = TR_TYPES[r.type]; if (!t) continue;
         if (r.status === 'open' && t0 - (r.at || t0) > TR_EXPIRE) {
@@ -2829,7 +2894,7 @@
     function motionText(m) {
       const kind = m.kind || 'term';
       if (kind === 'role') return `${m.on ? 'give' : 'remove'} ${MGMT[m.role] ? MGMT[m.role].icon + ' ' + MGMT[m.role].label : m.role}`;
-      if (kind === 'rank') return `set rank to ${RANKS[m.rank] ? RANKS[m.rank].label : m.rank}`;
+      if (kind === 'rank') return `${m.dir === 'up' ? 'promote to' : m.dir === 'down' ? 'demote to' : 'set rank to'} ${RANKS[m.rank] ? RANKS[m.rank].label : m.rank}`;
       if (kind === 'ban') return 'ban from the site';
       if (kind === 'unban') return 'lift their ban';
       if (kind === 'seat') return m.on ? 'give a seat on the Management Board' : 'remove from the Management Board';
@@ -2852,11 +2917,11 @@
       if (kind === 'role') return setMgmt(db, w, a.name, m.role, m.on, true);
       if (kind === 'rank') return applyRank(db, w, a, m.rank, how);
       if (kind === 'ban') { if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`); if (a.status !== 'active') return E(`${a.name} is already banned.`);
-        if (lvlOf(a.rank)) a.rank = 'member'; a.mgmt = []; a.status = 'banned'; a.bannedAt = now(); a.banReason = String(m.reason || 'Management Board decision').slice(0, 120);
+        if (lvlOf(a.rank)) a.rank = 'member'; a.mgmt = []; a.status = 'banned'; a.bannedAt = now(); delete a.banUntil; a.banReason = String(m.reason || 'Management Board decision').slice(0, 120);
         log(db, w, '🚫', `<strong>${esc(a.name)}</strong> was banned ${how}.${m.reason ? ` Reason: ${esc(m.reason)}` : ''}`); notify(db, a.name, '🚫', `You were banned by the Management Board.${m.reason ? ` Reason: ${m.reason}` : ''} You can appeal.`);
         chatPush(db, { type:'system', text:`🚫 ${a.name} was banned by the Management Board.` }); return OK('Done.'); }
       if (kind === 'unban') { if (a.status === 'active') return E(`${a.name} isn’t banned.`); if (a.status === 'perm') return E('Only an Owner can lift a permanent ban.');
-        a.status = 'active'; a.violations = 0; delete a.banReason; notify(db, a.name, '✅', 'The Management Board lifted your ban. Welcome back!'); log(db, w, '✅', `<strong>${esc(a.name)}</strong> was unbanned ${how}.`); return OK('Done.'); }
+        a.status = 'active'; a.violations = 0; delete a.banReason; delete a.banUntil; notify(db, a.name, '✅', 'The Management Board lifted your ban. Welcome back!'); log(db, w, '✅', `<strong>${esc(a.name)}</strong> was unbanned ${how}.`); return OK('Done.'); }
       if (kind === 'seat') { const S0 = boardSeats(db), k0 = key(a.name); if (m.on && lvlOf(a.rank) < 0.3) return E(`${a.name} isn’t staff.`);
         db.boardSeats = m.on ? (S0.includes(k0) ? S0 : [...S0, k0]) : S0.filter(x => x !== k0);
         log(db, w, '⚖️', `<strong>${esc(a.name)}</strong> was ${m.on ? 'given a seat on' : 'removed from'} the Management Board ${how}.`, 'rank'); notify(db, a.name, '⚖️', m.on ? 'The board voted you onto the Management Board!' : 'The board voted to remove you from the Management Board.'); return OK('Done.'); }
@@ -2899,6 +2964,32 @@
       if (t.yes >= t.need) { m.status = 'passed'; m.decidedAt = now(); const r = applyMotion(db, w, m, `by a Management Board vote (${t.yes}–${t.no})`); if (r && r.err) m.note = r.err; }
       else if (t.no > t.n - t.need) { m.status = 'failed'; m.decidedAt = now(); log(db, w, '⚖️', `Board vote on <strong>${esc(m.target)}</strong> (${esc(motionText(m))}) failed (${t.yes}–${t.no}).`, 'rank'); }
       else if (now() - m.at > 7 * 864e5) { m.status = 'failed'; m.decidedAt = now(); }
+    }
+    /* ── 📅 Meeting Center: scheduled staff / management / board meetings with RSVPs, agenda, minutes, decisions and action items ── */
+    const MEET_AUD = { staff:'All staff', mgmt:'Management', board:'Management Board' };
+    const meetList = db => db.meetings || (db.meetings = []);
+    const canSeeMeet = (w, m) => !!w.acct && (m.audience === 'board' ? isBoard(w) : m.audience === 'mgmt' ? isMgmt(w) || isBoard(w) : w.lvl >= 0.3);
+    const canHostMeet = w => !!w.acct && (w.lvl >= 2 || isBoard(w) || isMgmt(w));
+    const meetBoss = (w, m) => !!w.acct && (key(m.host) === key(w.acct.name) || w.lvl >= 4 || (m.audience === 'board' && isBoard(w) && w.lvl >= 3));
+    const meetInvitees = (db, m) => Object.values(db.accounts).filter(a => a.status === 'active' && canSeeMeet(who(db, { name:a.name }), m));
+    const fmtWhen = t => new Date(t).toUTCString().slice(0, 22) + ' UTC';
+    function meetGet(db, w, id) { const m = meetList(db).find(x => x.id === id); if (!m || !canSeeMeet(w, m)) return [null, 'Meeting not found.']; return [m, '']; }
+    function meetTick(db) {
+      let ch = false; const t = now();
+      for (const m of meetList(db)) {
+        if (m.status === 'scheduled' && !m.reminded && m.when - t <= 15 * 60000 && m.when > t - 60000) { m.reminded = true; ch = true; meetInvitees(db, m).forEach(a => notify(db, a.name, '📅', `“${m.title}” starts in 15 minutes. Open Meetings in the staff panel.`)); }
+        if (m.status === 'live' && t - (m.startedAt || t) > 6 * 3600000) { m.status = 'ended'; m.endedAt = t; ch = true; }
+      }
+      const old = meetList(db).filter(m => m.status !== 'scheduled' && m.status !== 'live' && t - (m.endedAt || m.when) > 90 * 864e5);
+      if (old.length) { db.meetings = meetList(db).filter(m => !old.includes(m)); ch = true; }
+      return ch;
+    }
+    function meetView(db, w) {
+      if (!w.acct || w.lvl < 0.3 && !isBoard(w) && !isMgmt(w)) return null;
+      const me = key(w.acct.name);
+      return { canHost:canHostMeet(w), list:meetList(db).filter(m => canSeeMeet(w, m)).sort((a, b) => a.when - b.when).map(m => Object.assign({}, m, {
+        audLabel:MEET_AUD[m.audience] || m.audience, boss:meetBoss(w, m), myRsvp:(m.rsvp || {})[me] || '', here:(m.present || []).some(n => key(n) === me),
+        invited:meetInvitees(db, m).length })) };
     }
     function boardView(db, w) {
       if (!isBoard(w)) return null;
@@ -2983,6 +3074,52 @@
         notify(db, a.name, '⚖️', on ? 'You’re now on the Management Board! Open the shield button → ⚖️ Management Board.' : 'You were removed from the Management Board.');
         return OK(`${a.name} ${on ? 'joined' : 'left'} the Management Board.`, { icon:'⚖️' });
       },
+      meetCreate(db, actor, { title, when, dur, audience, agenda }) {
+        const w = who(db, actor); if (!canHostMeet(w)) return E('Head Mods+, management and the board can schedule meetings.');
+        title = String(title || '').replace(/[<>]/g, '').trim().slice(0, 80); if (title.length < 3) return E('Give the meeting a title.');
+        when = +when; if (!when || when < now() - 3600000) return E('Pick a time in the future.'); if (when > now() + 365 * 864e5) return E('That’s too far ahead.');
+        audience = MEET_AUD[audience] ? audience : 'staff';
+        if (audience === 'board' && !isBoard(w)) return E('Only board members can schedule board meetings.');
+        const m = { id:uid(), title, when, dur:clamp(Math.round(+dur || 30), 5, 240), audience, host:w.acct.name, status:'scheduled', at:now(), rsvp:{ [key(w.acct.name)]:'yes' },
+          agenda:String(agenda || '').split('\n').map(x => x.replace(/[<>]/g, '').trim()).filter(Boolean).slice(0, 20).map(text => ({ id:uid(), text:text.slice(0, 140), by:w.acct.name, done:false })),
+          present:[], notes:'', decisions:[], actions:[] };
+        meetList(db).push(m); if (meetList(db).length > 200) db.meetings = meetList(db).slice(-200);
+        meetInvitees(db, m).forEach(a => { if (a !== w.acct) notify(db, a.name, '📅', `${w.acct.name} scheduled “${title}” (${MEET_AUD[audience]}) for ${fmtWhen(when)}. RSVP in Meetings.`); });
+        log(db, w, '📅', `Meeting scheduled: <strong>${esc(title)}</strong> · ${esc(MEET_AUD[audience])}.`, 'system');
+        return OK(`📅 “${title}” scheduled.`, { icon:'📅', data:{ id:m.id } });
+      },
+      meetCtl(db, actor, { id, what, text, value, item, who:target }) {
+        const w = who(db, actor); const [m, err] = meetGet(db, w, id); if (err) return E(err);
+        const me = w.acct.name, boss = meetBoss(w, m), closed = m.status === 'ended' || m.status === 'cancelled';
+        const clean = (v, n) => String(v || '').replace(/[<>]/g, '').trim().slice(0, n);
+        const needBoss = () => boss ? '' : 'Only the host (or an Owner / Co-Owner) can do that.';
+        switch (what) {
+          case 'rsvp': { if (closed) return E('That meeting is over.'); if (!['yes', 'no', 'maybe'].includes(value)) return E('RSVP yes, no or maybe.'); (m.rsvp || (m.rsvp = {}))[key(me)] = value; return OK(value === 'yes' ? '✅ See you there!' : value === 'no' ? '❌ Marked as not going.' : '🤔 Marked as maybe.'); }
+          case 'agendaAdd': { if (closed) return E('That meeting is over.'); const t = clean(text, 140); if (t.length < 2) return E('Type an agenda item.'); if (m.agenda.length >= 30) return E('The agenda is full.'); m.agenda.push({ id:uid(), text:t, by:me, done:false }); return OK('📝 Added to the agenda.'); }
+          case 'agendaToggle': { const e = needBoss(); if (e) return E(e); const a = m.agenda.find(x => x.id === item); if (!a) return E('Item not found.'); a.done = !a.done; return OK(a.done ? '✔️ Item done.' : 'Item reopened.'); }
+          case 'agendaDel': { const a = m.agenda.find(x => x.id === item); if (!a) return E('Item not found.'); if (!boss && key(a.by) !== key(me)) return E('Only the host or whoever added it can remove it.'); m.agenda = m.agenda.filter(x => x !== a); return OK('Removed.'); }
+          case 'start': { const e = needBoss(); if (e) return E(e); if (m.status !== 'scheduled') return E('This meeting isn’t waiting to start.'); m.status = 'live'; m.startedAt = now(); if (!m.present.some(n => key(n) === key(me))) m.present.push(me);
+            meetInvitees(db, m).forEach(a => { if (a !== w.acct) notify(db, a.name, '🔴', `“${m.title}” has started! Join from Meetings or the 🏛️ Meeting Hall.`); });
+            log(db, w, '🔴', `Meeting started: <strong>${esc(m.title)}</strong>.`, 'system'); return OK('🔴 Meeting started. Everyone invited was notified.'); }
+          case 'here': { if (m.status !== 'live') return E('You can check in once the meeting has started.'); if (!m.present.some(n => key(n) === key(me))) m.present.push(me); return OK('🙋 Checked in.'); }
+          case 'notes': { const e = needBoss(); if (e) return E(e); m.notes = clean(text, 4000); return OK('📝 Minutes saved.'); }
+          case 'decision': { if (!boss && m.status !== 'live') return E('Decisions are added during the meeting.'); const t = clean(text, 200); if (t.length < 3) return E('Type the decision.'); m.decisions.push({ id:uid(), text:t, by:me, at:now() }); return OK('✅ Decision recorded.'); }
+          case 'decisionDel': { const e = needBoss(); if (e) return E(e); m.decisions = m.decisions.filter(x => x.id !== item); return OK('Removed.'); }
+          case 'action': { const t = clean(text, 160); if (t.length < 3) return E('Type the action item.'); const owner = target && db.accounts[key(target)] ? db.accounts[key(target)].name : '';
+            m.actions.push({ id:uid(), text:t, who:owner, by:me, done:false }); if (owner && key(owner) !== key(me)) notify(db, owner, '📌', `Action item from “${m.title}”: ${t}`); return OK('📌 Action item added.'); }
+          case 'actionToggle': { const a = m.actions.find(x => x.id === item); if (!a) return E('Item not found.'); if (!boss && key(a.who) !== key(me)) return E('Only the host or the person it’s assigned to can tick it.'); a.done = !a.done; return OK(a.done ? '✔️ Done!' : 'Reopened.'); }
+          case 'actionDel': { const e = needBoss(); if (e) return E(e); m.actions = m.actions.filter(x => x.id !== item); return OK('Removed.'); }
+          case 'end': { const e = needBoss(); if (e) return E(e); if (m.status !== 'live') return E('This meeting isn’t live.'); m.status = 'ended'; m.endedAt = now(); if (text != null) m.notes = clean(text, 4000);
+            const done = m.agenda.filter(x => x.done).length;
+            meetInvitees(db, m).forEach(a => notify(db, a.name, '🏁', `“${m.title}” ended. ${m.decisions.length} decision${m.decisions.length === 1 ? '' : 's'}, ${m.actions.length} action item${m.actions.length === 1 ? '' : 's'}. Minutes are in Meetings.`));
+            log(db, w, '🏁', `Meeting ended: <strong>${esc(m.title)}</strong> · ${m.present.length} present · ${done}/${m.agenda.length} agenda items.`, 'system'); return OK('🏁 Meeting ended. Minutes saved.'); }
+          case 'edit': { const e = needBoss(); if (e) return E(e); if (closed) return E('That meeting is over.'); const t = clean(text, 80); if (t.length >= 3) m.title = t; if (+value > now() && m.status === 'scheduled') { m.when = +value; m.reminded = false;
+              meetInvitees(db, m).forEach(a => { if (a !== w.acct) notify(db, a.name, '🕒', `“${m.title}” moved to ${fmtWhen(m.when)}.`); }); } return OK('Saved.'); }
+          case 'cancel': { const e = needBoss(); if (e) return E(e); if (closed) return E('That meeting is already over.'); m.status = 'cancelled'; m.endedAt = now(); meetInvitees(db, m).forEach(a => { if (a !== w.acct) notify(db, a.name, '🚫', `“${m.title}” was cancelled.`); }); return OK('Meeting cancelled.'); }
+          case 'delete': { if (!(w.lvl >= 4 || (key(m.host) === key(me) && m.status !== 'live'))) return E('Only the host or an Owner / Co-Owner can delete it.'); db.meetings = meetList(db).filter(x => x !== m); return OK('🗑️ Meeting deleted.'); }
+        }
+        return E('Unknown meeting action.');
+      },
       boardPropose(db, actor, { name, scope, reason, now:instant, kind, role, on, rank, team, status, minutes, title, announce }) {
         const w = who(db, actor); if (!isBoard(w)) return E('Only the Management Board can do this.');
         reason = String(reason || '').trim().slice(0, 400);
@@ -3007,6 +3144,19 @@
           return boardOpen(db, w, spec);
         }
         if (kind === 'role') { if (instant && w.lvl < 5) return E('Only Owners can change roles without a vote.'); return setMgmt(db, w, name, role, on !== false, false, reason); }
+        if (kind === 'promo' || kind === 'demo') {   // one step up or down the rank ladder
+          const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
+          if (a === w.acct) return E('You can’t vote on your own rank.');
+          if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`);
+          if (a.status !== 'active') return E(`${a.name} is banned.`);
+          const i = RANK_ORDER.indexOf(a.rank || 'member'), up = kind === 'promo', to = RANK_ORDER[i + (up ? 1 : -1)];
+          if (!to || i < 0) return E(up ? `${a.name} can’t go higher.` : `${a.name} is already a Member.`);
+          if (up && lvlOf(to) >= 4) return E(`The board can promote up to Superadmin. ${a.name} is already ${RANKS[a.rank].label}.`);
+          reason = String(reason || '').trim().slice(0, 400); if (!up && reason.length < 5) return E('Give a reason for the demotion (at least 5 characters).');
+          const spec = { kind:'rank', target:a.name, rank:to, dir:up ? 'up' : 'down', reason };
+          if (instant && w.lvl >= 5) return applyRank(db, w, a, to, `by ${w.label} (Owner)`);
+          return boardOpen(db, w, spec);
+        }
         if (kind === 'rank') { const a = db.accounts[key(name)]; if (!a) return E(`No member called “${String(name || '').slice(0, 20)}”.`);
           if (w.lvl >= 5 && instant) return M.rank(db, w, a.name, rank);
           if (!RANKS[rank] || lvlOf(rank) >= 4) return E('The board can vote on ranks up to Superadmin.'); if (lvlOf(a.rank) >= 4 || a.locked) return E(`${a.name} is ${RANKS[a.rank].label}; only an Owner can change that.`);
@@ -3150,7 +3300,7 @@
       extra = extra || {};
       boardSeats(db);
       const w = who(db, actor), staff = w.lvl >= PERMS.viewStaff, mgView = isMgmt(w), t = now();
-      const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, teams:w.acct.teams || [], locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
+      const me = w.acct ? { name:w.acct.name, rank:w.acct.rank, teams:w.acct.teams || [], locked:!!w.acct.locked, tempPass:!!w.acct.tempPass, noPass:!w.acct.pass, created:w.acct.created, status:w.acct.status, gameBans:w.acct.gameBans || {}, warnings:w.acct.warnings || 0, mutedUntil:w.acct.mutedUntil || 0, muteReason:w.acct.muteReason || '',
                             avatar:w.acct.avatar, mgmt:mgmtOf(w.acct), badge:w.acct.badge ? w.acct.badge.text : null, onDuty:!!w.acct.onDuty, library:w.acct.library, plays:w.acct.plays, best:w.acct.best, saves:w.acct.saves, wishlist:w.acct.wishlist, notifs:w.acct.notifs, annRead:w.acct.annRead, lastMsg:w.acct.lastMsg || 0,
                             email:w.acct.email || '', discordTag:w.acct.discordTag || null, verify:(() => { const t = now(); const e = Object.entries(db.verifyCodes || {}).filter(([, v]) => v.exp > t && key(v.name) === key(w.acct.name)).sort((x, y) => y[1].exp - x[1].exp)[0]; return e ? { code:e[0], tag:e[1].discordTag, exp:e[1].exp } : null; })() } : null;
       const accounts = {};
@@ -3160,7 +3310,7 @@
         if (w.lvl >= 4 && w.acct) p.email = a.email || '';   // emails: Owner and Co-Owners only
         if (w.acct && key(w.acct.name) === 'gamevault' && a.gvPass) Object.assign(p, { gvPass:a.gvPass, gvPassAt:a.gvPassAt || 0 });   // passwords GameVault set: GameVault only, until the member changes it
         if (staff) p.perkUntil = Object.fromEntries(perksOf(a).map(k => [k, a.perks[k]]));
-        if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
+        if (staff) Object.assign(p, { status:a.status, warnings:a.warnings || 0, violations:a.violations || 0, mutedUntil:a.mutedUntil || 0, muteReason:a.muteReason || '', bannedAt:a.bannedAt, banReason:a.banReason, banUntil:a.banUntil || 0, gameBans:a.gameBans || {}, note:a.note || '', lastSeen:a.lastSeen || 0, plays:Object.values(a.plays).reduce((s, x) => s + x.count, 0) });
         accounts[k] = p;
       }
       const audOK = an => an.audience === 'all' || (an.audience === 'members' && w.acct) || (an.audience === 'staff' && staff);
@@ -3180,7 +3330,7 @@
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
         ticketCats:TICKET_CATS, isGV:!!(w.acct && key(w.acct.name) === 'gamevault'),
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
-        reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], announcements,
+        reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], meetings:meetView(db, w), announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
         codeCustom:w.lvl >= 5 ? Object.keys(db.codeOverrides).filter(r => r !== 'owner') : [],
         stats:{ owners, plays, best, members:Object.keys(db.accounts).length, reviews:db.reviews.filter(r => r.status === 'published').length,
@@ -3192,7 +3342,7 @@
 
     function run(db, actor, op, args, extra) {
       if (!Object.prototype.hasOwnProperty.call(ops, op)) return E('Unknown action.');
-      boardSeats(db);
+      boardSeats(db); liftExpired(db);
       try { return ops[op](db, actor || {}, args || {}, extra) || { ok:true }; }
       catch (e) { return E('Something went wrong: ' + e.message); }
     }
@@ -3222,7 +3372,7 @@
       else delete eth.fixedPass;
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
+    return { gameBanOf:(db, name, id) => gameBanOf(db.accounts[key(name || '')], id), run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
@@ -3439,6 +3589,7 @@ function connect() {
       setConn('online');
     }
     if (m.t === 'res') { const r = NET.pending.get(m.id); if (r) { NET.pending.delete(m.id); r(m.res); } }
+    if (m.t === 'gamekick') { if (typeof Game3D !== 'undefined' && Game3D.running && (m.game === '*' || NET.where === m.game || (m.game === 'training-center' && /Training Center/.test(NET.where || '')))) Game3D.quit(); toast('👢', m.why || 'You were removed from the game.', 'bad'); }
     if (m.t === 'kicked') { L.token = null; L.user = null; saveL(); toast('👢', 'You were signed out by staff.', 'bad'); if (typeof Game3D !== 'undefined' && Game3D.running) Game3D.quit(); }
     if (m.t === 'alert' && isStaff()) staffAlert(m.text);
     if (m.t === 'players') { NET.players = m.list; NET.playersAt = performance.now(); NET.host = m.host || null; NET.hostW = m.w; }
@@ -4472,7 +4623,7 @@ function renderGfx() {
 const tabOK = t => t[3] === 'mgmt' ? !!(S && S.isMgmt) : t[3] === 'board' ? !!(S && S.board) : t[3] <= myLvl();
 const TABS = [
   ['dash', '📊', 'Dashboard', 1], ['queue', '📥', 'Queue', 1], ['users', '👥', 'Users', 1], ['online', '🟢', 'Online', 0.3], ['chat', '💬', 'Chat', 1],
-  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 0.3], ['training', '🎓', 'Training', 0.3], ['staffchat', '🛡️', 'Staff chat', 0.3], ['support', '🎫', 'Support', 0.3], ['mgmt', '👔', 'Management', 'mgmt'], ['board', '⚖️', 'Management Board', 'board'], ['super', '🔱', 'Superadmin', 3], ['owner', '👑', 'Owner', 4], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
+  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 0.3], ['training', '🎓', 'Training', 0.3], ['staffchat', '🛡️', 'Staff chat', 0.3], ['support', '🎫', 'Support', 0.3], ['mgmt', '👔', 'Management', 'mgmt'], ['board', '⚖️', 'Management Board', 'board'], ['meetings', '📅', 'Meetings', 0.3], ['super', '🔱', 'Superadmin', 3], ['owner', '👑', 'Owner', 4], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
 ];
 function renderMod() {
   if (!S) return;
@@ -4489,12 +4640,12 @@ function renderMod() {
   $('lockPill').hidden = !lockdownOn();
   const t = TABS.find(x => x[0] === modTab); if (!t || !tabOK(t)) modTab = (TABS.find(tabOK) || TABS[0])[0];
   $('mpNav').innerHTML = TABS.filter(tabOK).map(([id, ic, label]) => {
-    const n = id === 'board' ? ((S.board && S.board.motions) || []).filter(m => m.status === 'open' && !m.myVote && key(m.target) !== S.board.me).length : id === 'queue' ? pendingTotal() : id === 'online' ? S.online.length : id === 'support' ? (S.tickets || []).filter(t => t.status === 'open').length : 0;
+    const n = id === 'board' ? ((S.board && S.board.motions) || []).filter(m => m.status === 'open' && !m.myVote && key(m.target) !== S.board.me).length : id === 'queue' ? pendingTotal() : id === 'online' ? S.online.length : id === 'support' ? (S.tickets || []).filter(t => t.status === 'open').length : id === 'meetings' ? meetBadge() : 0;
     return `<button class="mp-tab ${modTab === id ? 'on' : ''}" data-tab="${id}" onclick="modGo('${id}')"><span>${ic}</span>${label}${n ? `<i class="${id === 'online' ? 'g' : ''}">${n}</i>` : ''}</button>`;
   }).join('') + `<div class="mp-me">${S.user ? `${avatarSVG(avatarOf(S.user), 26)}<div><b>${esc(S.user)}</b>${rankBadge(r, true)}</div>` : `<div class="mp-note">Signed in with a code. <a href="#" onclick="closeMod();openAuth('signin');return false;">Sign in</a> to chat as staff.</div>`}</div>`;
-  const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, board:viewBoard, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
+  const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, board:viewBoard, meetings:viewMeetings, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
   const body = $('mpBody'), y = body.scrollTop, f = document.activeElement, fid = f && body.contains(f) && f.id, sel = fid && f.selectionStart;
-  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
+  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason|mcTitle|mcAgenda|mcAgItem|mcDec|mcAct|mcActWho|mcNotes|gbReason|spReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
     refreshModLive(); return;
   }
   body.innerHTML = views[modTab](); body.dataset.tab = modTab; body.scrollTop = y;
@@ -4622,7 +4773,7 @@ function viewQueue() {
     <div><div class="mod-section-label">User reports (<span id="pendingCount">${S.reports.length}</span>)</div><div id="reportsList">${reports || '<div class="mod-empty">No user reports. All clear.</div>'}</div></div>
     <div><div class="mod-section-label">Auto-flagged (<span id="flaggedCount">${flagged.length}</span>)</div><div id="flaggedList">${flags || '<div class="mod-empty">Nothing held by the auto-filter.</div>'}</div></div></div>`;
 }
-function userStatus(a) { return a.status === 'perm' ? ['🔒 Perm banned', 'red'] : a.status !== 'active' ? ['🚫 Banned', 'red'] : (a.mutedUntil || 0) > Date.now() ? ['🔇 Muted', 'purple'] : a.warnings ? [`⚠️ ${a.warnings} warning${a.warnings > 1 ? 's' : ''}`, 'yellow'] : ['● Good standing', 'green']; }
+function userStatus(a) { return a.status === 'perm' ? ['🔒 Perm banned', 'red'] : a.status !== 'active' && (a.banUntil || 0) > Date.now() ? [`⏸️ Suspended · ${meetIn(a.banUntil).replace('in ', '')} left`, 'red'] : a.status !== 'active' ? ['🚫 Banned', 'red'] : (a.mutedUntil || 0) > Date.now() ? ['🔇 Muted', 'purple'] : a.warnings ? [`⚠️ ${a.warnings} warning${a.warnings > 1 ? 's' : ''}`, 'yellow'] : ['● Good standing', 'green']; }
 const isOnline = name => S.online.some(o => key(o.name) === key(name));
 function viewUsers() {
   const all = Object.values(S.accounts).sort((a, b) => lvlOf(b.rank) - lvlOf(a.rank) || a.name.localeCompare(b.name));
@@ -4663,6 +4814,17 @@ function userDetail(a) {
       ${S.server ? btn('kick', 'Kick', '', 'kick', isOnline(a.name)) : ''}
       ${btn('ban', 'Ban', 'danger', 'ban', a.status === 'active')}${btn('permban', 'Perm ban', 'danger', 'permban', a.status !== 'perm')}${btn('unban', 'Unban', '', 'unban', a.status !== 'active')}
     </div>
+    ${can('ban') && touch ? `<div class="mod-section-label">⏸️ Suspend from GameVault</div>
+      <div class="ud-acts"><select class="select" id="spHours">${[[1,'1 hour'],[6,'6 hours'],[24,'1 day'],[72,'3 days'],[168,'7 days'],[720,'30 days']].map(([v, l]) => `<option value="${v}" ${v === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <input class="input" id="spReason" maxlength="120" placeholder="Reason" style="max-width:200px"><button class="small-btn danger" onclick="run('suspend',{name:'${n}',hours:+$('spHours').value,reason:$('spReason').value})">⏸️ Suspend</button></div>
+      <div class="mp-note">They’re signed out and can’t sign in until it ends; then it lifts by itself (their rank comes back). ${a.banUntil > Date.now() ? `<b>Suspended until ${meetWhen(a.banUntil)}.</b>` : ''}</div>
+      <div class="mod-section-label">🎮 Games</div>
+      <div class="ud-acts"><select class="select" id="gbGame"><option value="*">🎮 All games</option><option value="training-center">🏢 Training Center</option>${games().filter(g => !g.bundle && playable(g.id)).map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
+      <select class="select" id="gbHours">${[[1,'1 hour'],[24,'1 day'],[168,'7 days'],[720,'30 days'],[0,'Forever']].map(([v, l]) => `<option value="${v}" ${v === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      <input class="input" id="gbReason" maxlength="120" placeholder="Reason" style="max-width:180px">
+      <button class="small-btn danger" onclick="run('gameBan',{name:'${n}',game:$('gbGame').value,hours:+$('gbHours').value,reason:$('gbReason').value})">🚫 Ban from game</button>
+      ${S.server && isOnline(a.name) && can('kick') ? `<button class="small-btn" onclick="run('gameKick',{name:'${n}'})">👢 Kick from game</button>` : ''}</div>
+      ${Object.keys(a.gameBans || {}).length ? `<div class="pk-list">${Object.entries(a.gameBans).map(([g, b]) => `<span class="pk-it">🚫 ${esc(g === '*' ? 'All games' : g === 'training-center' ? 'Training Center' : (byId[g] ? byId[g].title : g))} · ${b.until ? meetIn(b.until).replace('in ', '') + ' left' : 'forever'}${b.why ? ` · ${esc(b.why)}` : ''}<button class="mg-del" onclick="run('gameUnban',{name:'${n}',game:'${g === '*' ? 'all' : g}'})" aria-label="Lift">✕</button></span>`).join('')}</div>` : '<div class="mp-note">Not banned from any games.</div>'}` : ''}
     ${opts.length && touch && a.status === 'active' ? `<div class="mod-section-label">Rank</div>
       <div class="ud-acts"><select class="select" id="rankPick" aria-label="Rank for ${n}">${RANK_ORDER.filter(x => opts.includes(x) || x === r).map(x => `<option value="${x}" ${x === r ? 'selected' : ''}>${RANKS[x].label}</option>`).join('')}</select>
       <button class="small-btn" onclick="userAction('${n}','rank',$('rankPick').value)">Set rank</button></div>
@@ -4680,7 +4842,7 @@ function viewOnline() {
   const where = w => { if (!w) return 'Browsing the store'; const g = byId[w]; return g ? `${g.cover.icon} Playing ${esc(g.title)}` : esc(w); };
   return `<div class="mp-h1">Online now <span class="mp-note" style="margin:0;">${S.server ? 'Live from the server' : 'Offline demo: only you'}</span></div>
     ${S.online.length ? S.online.map(o => `<div class="mp-row"><span style="display:flex;align-items:center;gap:8px;">${avatarSVG(avatarOf(o.name), 28)}<b>${esc(o.name)}</b>${rankBadge(o.rank, true)}${dutyChip(o.name)}</span>
-       <span>${where(o.where)}</span><span>${S.server && canTouch(o.name) && can('kick') ? `<button class="small-btn" onclick="userAction('${esc(o.name)}','kick')">Kick</button>` : ''}
+       <span>${where(o.where)}</span><span>${S.server && canTouch(o.name) && can('kick') ? `${o.where ? `<button class="small-btn" onclick="run('gameKick',{name:'${esc(o.name)}'})">👢 From game</button>` : ''}<button class="small-btn" onclick="userAction('${esc(o.name)}','kick')">Kick</button>` : ''}
        ${myLvl() >= 1 ? `<button class="small-btn" onclick="userSel='${esc(o.name)}';userFilter='all';modGo('users')">Manage</button>` : ''}</span></div>`).join('') : '<div class="mod-empty">Nobody is online.</div>'}`;
 }
 function viewChat() {
@@ -10044,6 +10206,83 @@ function renderProfile() {
 /* ── password change ── */
 /* ── Management Board: Deputy Staff Manager+ and Co-Owners vote to terminate; Owners can act alone ── */
 let bdHist = false;
+/* ══ 📅 MEETING CENTER (staff panel): schedule meetings, RSVP, agenda, live check-in, minutes, decisions, action items ══ */
+let meetSel = null, meetFilter = 'upcoming';
+const meetWhen = t => new Date(t).toLocaleString([], { weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' });
+const meetIn = t => { const d = t - Date.now(), m = Math.round(Math.abs(d) / 60000); const s = m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`; return d >= 0 ? `in ${s}` : `${s} ago`; };
+const meetStatus = m => m.status === 'live' ? '<b style="color:#ef4444">🔴 LIVE</b>' : m.status === 'scheduled' ? (m.when < Date.now() ? '⏳ Waiting for host' : `🗓️ ${meetIn(m.when)}`) : m.status === 'ended' ? '🏁 Ended' : '🚫 Cancelled';
+function meetBadge() { const M = S.meetings; if (!M) return 0; return M.list.filter(m => m.status === 'live' && !m.here).length + M.list.filter(m => m.status === 'scheduled' && !m.myRsvp && m.when > Date.now()).length; }
+async function meetC(id, what, extra) { const r = await run('meetCtl', Object.assign({ id, what }, extra || {})); if (!r.err && document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderMod(); return r; }
+function meetGoHall() { closeMod && closeMod(); Game3D.launch('training-center'); let n = 0; const iv = setInterval(() => { n++; try { const t = Game3D.tc && Game3D.tc(); if (t && t.goMeet) { t.goMeet(); clearInterval(iv); } } catch (_) {} if (n > 40) clearInterval(iv); }, 300); }
+function viewMeetings() {
+  const M = S.meetings; if (!M) return '<div class="mod-empty">Meetings are for staff, management and the board.</div>';
+  const F = { upcoming:m => m.status === 'live' || m.status === 'scheduled', past:m => m.status === 'ended' || m.status === 'cancelled', all:() => true };
+  let list = M.list.filter(F[meetFilter]); if (meetFilter !== 'upcoming') list = list.slice().reverse();
+  if (!meetSel || !M.list.some(m => m.id === meetSel)) meetSel = (list[0] || {}).id || null;
+  const sel = M.list.find(m => m.id === meetSel);
+  const live = M.list.filter(m => m.status === 'live');
+  const def = new Date(Date.now() + 864e5); def.setMinutes(0, 0, 0);
+  const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  return `<div class="mp-h1">📅 Meeting Center <button class="small-btn" style="float:right" onclick="meetGoHall()">🏛️ Go to the Meeting Hall</button></div>
+    <div class="mp-note" style="margin-bottom:10px">Schedule staff, management and board meetings. Everyone invited gets a notification and a 15-minute reminder. During a live meeting people check in, and the host records decisions, action items and minutes. Meetings are saved here for 90 days. (Voice and chat in the 🏛️ Meeting Hall stay live only.)</div>
+    ${live.length ? `<div class="notice bad" style="margin-bottom:10px">🔴 Live now: ${live.map(m => `<b>${esc(m.title)}</b> <button class="small-btn" onclick="meetSel='${m.id}';renderMod()">Open</button>${!m.here ? ` <button class="small-btn" onclick="meetC('${m.id}','here')">🙋 Check in</button>` : ''}`).join(' · ')}</div>` : ''}
+    <div class="mt-grid" style="display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px;align-items:start">
+      <div>
+        <div class="tk-row" style="margin-bottom:8px">${['upcoming', 'past', 'all'].map(f => `<button class="small-btn ${meetFilter === f ? 'btn-primary' : ''}" onclick="meetFilter='${f}';meetSel=null;renderMod()">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}</div>
+        ${list.length ? list.map(m => `<button class="mp-row" style="width:100%;text-align:left;background:${m.id === meetSel ? '#1e293b' : 'transparent'};border-radius:8px;padding:8px;cursor:pointer;border:0;display:block" onclick="meetSel='${m.id}';renderMod()">
+            <div style="color:#fff;font-weight:600">${esc(m.title)}</div><div class="mp-note" style="margin:2px 0 0">${meetWhen(m.when)} · ${meetStatus(m)}</div>
+            <div class="mp-note" style="margin:2px 0 0">${esc(m.audLabel)} · host ${esc(m.host)}${m.myRsvp ? ` · you: ${m.myRsvp === 'yes' ? '✅' : m.myRsvp === 'no' ? '❌' : '🤔'}` : m.status === 'scheduled' ? ' · <b style="color:#fbbf24">RSVP!</b>' : ''}</div></button>`).join('') : '<div class="mod-empty">No meetings here yet.</div>'}
+        ${M.canHost ? mpCard('➕ Schedule a meeting', `<div class="sp-form">
+          <input class="input" id="mcTitle" maxlength="80" placeholder="Title, e.g. Weekly staff meeting">
+          <input class="input" id="mcWhen" type="datetime-local" value="${local(def)}">
+          <div class="tk-row"><select class="select" id="mcDur">${[15, 30, 45, 60, 90, 120].map(d => `<option value="${d}" ${d === 30 ? 'selected' : ''}>${d} min</option>`).join('')}</select>
+          <select class="select" id="mcAud"><option value="staff">👥 All staff</option><option value="mgmt">👔 Management</option>${S.board ? '<option value="board">⚖️ Management Board</option>' : ''}</select></div>
+          <textarea class="input" id="mcAgenda" rows="3" maxlength="2000" placeholder="Agenda (one item per line)"></textarea>
+          <button class="btn-primary" onclick="meetCreate()">📅 Schedule</button></div>`) : ''}
+      </div>
+      <div>${sel ? meetDetail(sel) : '<div class="mod-empty">Pick a meeting, or schedule one.</div>'}</div>
+    </div>`;
+}
+function meetDetail(m) {
+  const open = m.status === 'scheduled' || m.status === 'live', rs = Object.entries(m.rsvp || {}), cnt = v => rs.filter(([, x]) => x === v).length;
+  const nm = k => (S.accounts[k] || {}).name || k;
+  return `${mpCard(`${m.status === 'live' ? '🔴' : '📅'} ${esc(m.title)}`, `
+      <div class="mp-row"><span>When</span><b>${meetWhen(m.when)} · ${m.dur} min</b></div>
+      <div class="mp-row"><span>Status</span><span>${meetStatus(m)}</span></div>
+      <div class="mp-row"><span>Who</span><span>${esc(m.audLabel)} · ${m.invited} invited · host <b>${esc(m.host)}</b></span></div>
+      <div class="mp-row"><span>RSVPs</span><span>✅ ${cnt('yes')} · 🤔 ${cnt('maybe')} · ❌ ${cnt('no')}</span></div>
+      ${rs.length ? `<div class="mp-note">${rs.map(([k, v]) => `${v === 'yes' ? '✅' : v === 'no' ? '❌' : '🤔'} ${esc(nm(k))}`).join(' · ')}</div>` : ''}
+      ${m.status === 'live' || m.present.length ? `<div class="mp-row"><span>Present (${m.present.length})</span><span>${m.present.map(esc).join(', ') || 'nobody yet'}</span></div>` : ''}
+      <div class="tk-row" style="margin-top:8px;flex-wrap:wrap">
+        ${m.status === 'scheduled' ? ['yes', 'maybe', 'no'].map(v => `<button class="small-btn ${m.myRsvp === v ? 'btn-primary' : ''}" onclick="meetC('${m.id}','rsvp',{value:'${v}'})">${v === 'yes' ? '✅ Going' : v === 'no' ? '❌ Can’t make it' : '🤔 Maybe'}</button>`).join('') : ''}
+        ${m.status === 'live' && !m.here ? `<button class="small-btn btn-primary" onclick="meetC('${m.id}','here')">🙋 Check in</button>` : ''}
+        ${open ? '<button class="small-btn" onclick="meetGoHall()">🏛️ Meeting Hall</button>' : ''}
+        ${m.boss && m.status === 'scheduled' ? `<button class="small-btn" style="background:#dc2626;color:#fff" onclick="meetC('${m.id}','start')">🔴 Start meeting</button>` : ''}
+        ${m.boss && m.status === 'live' ? `<button class="small-btn" style="background:#16a34a;color:#fff" onclick="meetC('${m.id}','end',{text:$('mcNotes')?$('mcNotes').value:undefined})">🏁 End & save minutes</button>` : ''}
+        ${m.boss && m.status === 'scheduled' ? `<input class="input" type="datetime-local" id="mcRe_${m.id}" style="max-width:190px"><button class="small-btn" onclick="meetResched('${m.id}')">🕒 Reschedule</button><button class="small-btn" onclick="if(confirmTwice(this))meetC('${m.id}','cancel')">🚫 Cancel</button>` : ''}
+        ${m.boss && m.status !== 'live' ? `<button class="small-btn" onclick="if(confirmTwice(this))meetC('${m.id}','delete')">🗑️ Delete</button>` : ''}
+      </div>`)}
+    ${mpCard(`📝 Agenda (${m.agenda.filter(a => a.done).length}/${m.agenda.length})`, `${m.agenda.length ? m.agenda.map(a => `<div class="mp-row"><span>${m.boss ? `<button class="linkbtn" onclick="meetC('${m.id}','agendaToggle',{item:'${a.id}'})">${a.done ? '☑️' : '⬜'}</button>` : (a.done ? '☑️' : '⬜')} <span style="${a.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(a.text)}</span> <span class="mp-note" style="margin:0">· ${esc(a.by)}</span></span>
+        ${m.boss || (S.user && key(a.by) === key(S.user)) ? `<button class="linkbtn danger" onclick="meetC('${m.id}','agendaDel',{item:'${a.id}'})">✕</button>` : ''}</div>`).join('') : '<div class="mp-note">No agenda yet.</div>'}
+      ${open ? `<div class="tk-row" style="margin-top:6px"><input class="input" id="mcAgItem" maxlength="140" placeholder="Add an agenda item"><button class="small-btn" onclick="meetC('${m.id}','agendaAdd',{text:$('mcAgItem').value})">Add</button></div>` : ''}`)}
+    ${mpCard(`✅ Decisions (${m.decisions.length})`, `${m.decisions.length ? m.decisions.map(d => `<div class="mp-row"><span>✅ ${esc(d.text)} <span class="mp-note" style="margin:0">· ${esc(d.by)}</span></span>${m.boss ? `<button class="linkbtn danger" onclick="meetC('${m.id}','decisionDel',{item:'${d.id}'})">✕</button>` : ''}</div>`).join('') : '<div class="mp-note">Nothing decided yet. Real rule changes still go through a ⚖️ board vote.</div>'}
+      ${m.status === 'live' || (m.boss && m.status === 'ended') ? `<div class="tk-row" style="margin-top:6px"><input class="input" id="mcDec" maxlength="200" placeholder="Record a decision"><button class="small-btn" onclick="meetC('${m.id}','decision',{text:$('mcDec').value})">Add</button></div>` : ''}`)}
+    ${mpCard(`📌 Action items (${m.actions.filter(a => a.done).length}/${m.actions.length})`, `${m.actions.length ? m.actions.map(a => `<div class="mp-row"><span><button class="linkbtn" onclick="meetC('${m.id}','actionToggle',{item:'${a.id}'})">${a.done ? '☑️' : '⬜'}</button> <span style="${a.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(a.text)}</span>${a.who ? ` <b>→ ${esc(a.who)}</b>` : ''}</span>${m.boss ? `<button class="linkbtn danger" onclick="meetC('${m.id}','actionDel',{item:'${a.id}'})">✕</button>` : ''}</div>`).join('') : '<div class="mp-note">No action items yet.</div>'}
+      ${m.status !== 'cancelled' ? `<div class="tk-row" style="margin-top:6px"><input class="input" id="mcAct" maxlength="160" placeholder="Action item"><input class="input" id="mcActWho" maxlength="20" placeholder="Who?" list="btNames" style="max-width:130px"><button class="small-btn" onclick="meetC('${m.id}','action',{text:$('mcAct').value,who:$('mcActWho').value})">Add</button></div>` : ''}`)}
+    ${mpCard('🗒️ Minutes', m.boss && m.status !== 'cancelled' ? `<textarea class="input" id="mcNotes" rows="5" maxlength="4000" placeholder="Notes / minutes of the meeting">${esc(m.notes || '')}</textarea><button class="small-btn" style="margin-top:6px" onclick="meetC('${m.id}','notes',{text:$('mcNotes').value})">💾 Save minutes</button>` : (m.notes ? `<div style="white-space:pre-wrap;color:var(--text2);font-size:13px">${esc(m.notes)}</div>` : '<div class="mp-note">No minutes yet.</div>'))}`;
+}
+async function meetCreate() {
+  const when = new Date($('mcWhen').value).getTime();
+  const r = await act('meetCreate', { title:$('mcTitle').value, when, dur:+$('mcDur').value, audience:$('mcAud').value, agenda:$('mcAgenda').value });
+  if (r.err) return toast('⚠️', r.err, 'warn');
+  toast('📅', r.msg, 'ok'); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ['mcTitle', 'mcAgenda'].forEach(i => $(i) && ($(i).value = '')); meetFilter = 'upcoming'; meetSel = r.data && r.data.id; renderMod();
+}
+function meetResched(id) {
+  const v = $('mcRe_' + id) && $('mcRe_' + id).value; const t = v ? new Date(v).getTime() : 0;
+  if (!t || t < Date.now()) return toast('⚠️', 'Pick a new time in the future first.', 'warn');
+  meetC(id, 'edit', { value:t });
+}
+function confirmTwice(b) { if (b.dataset.sure) return true; b.dataset.sure = '1'; const t = b.textContent; b.textContent = 'Click again to confirm'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = t; } }, 3000); return false; }
 function viewBoard() {
   const B = S.board || { motions:[], members:[] }, open = B.motions.filter(m => m.status === 'open'), done = B.motions.filter(m => m.status !== 'open');
   const M = S.mgmtRoles || {}, eligible = Object.values(S.accounts).filter(a => key(a.name) !== B.me && lvlOf(a.rank) < 4 && !a.locked && ((a.mgmt || []).length || ['headmod', 'admin', 'superadmin'].includes(a.rank))).sort((a, b) => a.name.localeCompare(b.name));
@@ -10075,8 +10314,8 @@ function viewBoard() {
       <div class="sp-form"><div class="tk-row"><input class="input" id="btName" maxlength="20" placeholder="Name" list="btNames"><datalist id="btNames">${Object.values(S.accounts).filter(a => lvlOf(a.rank) < 4).map(a => `<option value="${esc(a.name)}">`).join('')}</datalist></div>
         <div class="tk-row"><select class="select" id="btRole">${Object.entries(M).filter(([, r]) => r.lvl < 8 || r.lvl > 11 || B.owner).map(([k, r]) => `<option value="${k}">${r.icon} ${esc(r.label)}</option>`).join('')}</select><button class="small-btn" onclick="btRole(true)">${B.owner ? 'Give role' : '🗳️ Vote: give'}</button><button class="small-btn" onclick="btRole(false)">${B.owner ? 'Remove role' : '🗳️ Vote: remove'}</button></div>
         <div class="tk-row"><select class="select" id="btRank">${['member', 'helper', 'trialmod', 'mod', 'headmod', 'admin', 'superadmin'].map(r => `<option value="${r}">${RANKS[r].label}</option>`).join('')}</select><button class="small-btn" onclick="btRank()">${B.owner ? 'Set rank' : '🗳️ Vote: set rank'}</button></div></div>`)}
-    ${mpCard('🗳️ More board votes', `<div class="mp-note" style="margin-bottom:8px">Ban or unban, mute, clear warnings, board seats, teams, statuses, or a general proposal (rules, events, ideas). ${B.owner ? 'As Owner, “Decide now” applies it straight away.' : 'More than half the board must vote yes.'}</div>
-      <div class="sp-form"><select class="select" id="bxKind" onchange="bxShow()">${[['proposal','📜 Proposal (rule, event or idea)'],['ban','🚫 Ban a member'],['unban','✅ Lift a ban'],['mute','🔇 Mute in chat'],['warnreset','🧽 Clear warnings'],['seat','⚖️ Board seat'],['team','🧩 Team'],['status','🏷️ Status']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+    ${mpCard('🗳️ More board votes', `<div class="mp-note" style="margin-bottom:8px">Promote or demote one rank, ban or unban, mute, clear warnings, board seats, teams, statuses, or a general proposal (rules, events, ideas). ${B.owner ? 'As Owner, “Decide now” applies it straight away.' : 'More than half the board must vote yes.'}</div>
+      <div class="sp-form"><select class="select" id="bxKind" onchange="bxShow()">${[['promo','⬆️ Promote (one rank up)'],['demo','⬇️ Demote (one rank down)'],['proposal','📜 Proposal (rule, event or idea)'],['ban','🚫 Ban a member'],['unban','✅ Lift a ban'],['mute','🔇 Mute in chat'],['warnreset','🧽 Clear warnings'],['seat','⚖️ Board seat'],['team','🧩 Team'],['status','🏷️ Status']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
         <input class="input" id="bxTitle" maxlength="120" placeholder="Proposal title, e.g. Weekly game night on Fridays">
         <input class="input" id="bxName" maxlength="20" placeholder="Who?" list="btNames" hidden>
         <div class="tk-row" id="bxOnRow" hidden><select class="select" id="bxOn"><option value="1">Add / give</option><option value="0">Remove</option></select><select class="select" id="bxTeam" hidden>${['Support Team','Appeals Team','Events Team','Media Team'].map(t => `<option>${t}</option>`).join('')}</select></div>
@@ -10111,7 +10350,7 @@ async function bxPropose(instant) {
   if (kind === 'seat' || kind === 'team') args.on = $('bxOn').value === '1';
   if (kind === 'team') args.team = $('bxTeam').value; if (kind === 'status') args.status = $('bxStatus').value.trim(); if (kind === 'mute') args.minutes = +$('bxMins').value;
   const r = await act('boardPropose', args); if (r && r.err) return toast('⚠️', r.err, 'warn');
-  toast(r.icon || '🗳️', r.msg); ['bxTitle', 'bxName', 'bxStatus', 'bxReason'].forEach(i => $(i) && ($(i).value = '')); renderMod();
+  toast(r.icon || '🗳️', r.msg); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); ['bxTitle', 'bxName', 'bxStatus', 'bxReason'].forEach(i => $(i) && ($(i).value = '')); renderMod();
 }
 async function bdVote(id, vote) { const r = await act('boardVote', { id, vote }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '🗳️', r.msg); renderMod(); }
 async function bdDecide(id, decision) { const r = await act('boardDecide', { id, decision }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '⚖️', r.msg); renderMod(); }
