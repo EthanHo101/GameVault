@@ -1558,7 +1558,7 @@
 <div class="modal small" id="delModal" role="dialog" aria-modal="true" aria-labelledby="delTitle">
   <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
   <div class="auth-body"><div class="auth-title" id="delTitle" style="color:#fca5a5">🗑️ Delete account</div>
-    <div class="auth-sub">This <b>can’t be undone</b>. Your rank, teams, coins, favourites, trainings and profile are removed for good. Your old chat messages stay but show your name without an account.</div>
+    <div class="auth-sub">This <b>can’t be undone</b>. Your account and everything tied to it are erased from the server for good: profile, rank, teams, favourites, chat and staff chat messages, reviews, support requests, trainings, board votes, meeting RSVPs and notes. Anywhere else your name appears, it changes to “Deleted user”.</div>
     <div class="field" id="delPwField"><label for="delPw">Password</label><input class="input" id="delPw" type="password" autocomplete="current-password"></div>
     <div class="field"><label for="delName" id="delNameLbl">Type your username to confirm</label><input class="input" id="delName" autocomplete="off" spellcheck="false"></div>
     <div class="form-error" id="delErr" role="alert"></div>
@@ -1753,6 +1753,7 @@
     { n:'pass',     lvl:0.3, a:'<name|#id>',              d:'Pass someone\'s training (promotes them here and on Discord)' },
     { n:'fail',     lvl:0.3, a:'<name|#id> [feedback]',   d:'Mark someone\'s training as not passed yet' },
     { n:'tc',       lvl:0, a:'',                          d:'Go to the Training Center' },
+    { n:'meet',     lvl:0, a:'',                          d:'Open the Meeting Hall game (staff, management and the board)' },
     { n:'sc',       lvl:0.3, a:'<message>',                 d:'Send a message to staff chat (Helpers+ only)' },
   ];
   const STRONG = ['fuck', 'fucking', 'shit', 'bitch', 'asshole', 'cunt', 'bastard', 'motherfucker', 'kys', 'retard'];
@@ -1854,6 +1855,48 @@
     const findGame = q => { q = String(q || '').toLowerCase().trim(); return q && (byId[q] || GAMES.find(g => g.title.toLowerCase() === q) || GAMES.find(g => g.title.toLowerCase().includes(q) || g.id.includes(q))); };
     const needAcct = w => w.acct ? '' : 'Please sign in first.';
 
+    /* ── delete account: erase the member and everything tied to them ── */
+    function purgeUser(db, name) {
+      const k = key(name), is = n => !!n && key(n) === k; let n = 0;
+      const drop = (arr, test) => { if (!Array.isArray(arr)) return arr; const out = arr.filter(x => !test(x)); n += arr.length - out.length; return out; };
+      const DEL = 'Deleted user', re = name.length >= 2 ? new RegExp(`(^|[^A-Za-z0-9_])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9_])`, 'gi') : null;
+      const scrub = t => typeof t === 'string' && re ? t.replace(re, (m, p1) => p1 + DEL) : t;
+      // chat, staff chat, mentions in system lines
+      db.chat = drop(db.chat, m => is(m.user) || is(m.to)); db.chat.forEach(m => { m.text = scrub(m.text); });
+      if (db.staffChat) { db.staffChat = drop(db.staffChat, m => is(m.user)); db.staffChat.forEach(m => { m.text = scrub(m.text); }); }
+      // reviews and every report on them or by them
+      const revIds = new Set((db.reviews || []).filter(r => is(r.user)).map(r => r.id));
+      db.reviews = drop(db.reviews, r => is(r.user)); db.reports = drop(db.reports, r => is(r.by) || revIds.has(r.reviewId));
+      // support requests, staff notes
+      db.tickets = drop(db.tickets, t => is(t.user) || is(t.contact)); (db.tickets || []).forEach(t => { (t.replies || []).forEach(r => { if (is(r.by)) r.by = DEL; }); });
+      db.mgmtNotes = drop(db.mgmtNotes, x => is(x.by) || is(x.about)); db.ownerNotes = drop(db.ownerNotes, x => is(x.by));
+      // trainings and training sessions
+      const T = trList(db); for (const [id, r] of Object.entries(T)) { if (is(r.user)) { delete T[id]; n++; } else if (is(r.trainerName)) { r.trainerName = DEL; } }
+      for (const sx of Object.values(db.sessions || {})) {
+        if (sx.trainees) for (const t of Object.keys(sx.trainees)) if (is(t)) { delete sx.trainees[t]; n++; }
+        if (sx.roles) for (const t of Object.keys(sx.roles)) if (is(t)) delete sx.roles[t];
+        if (is(sx.hostName)) sx.hostName = DEL;
+      }
+      // board, meetings
+      if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
+      db.motions = drop(db.motions, m => is(m.target)); (db.motions || []).forEach(m => { if (m.votes && m.votes[k]) delete m.votes[k]; if (is(m.by)) m.by = DEL; });
+      db.meetings = drop(db.meetings, m => is(m.host) && m.status !== 'ended'); (db.meetings || []).forEach(m => {
+        if (m.rsvp) delete m.rsvp[k]; m.present = (m.present || []).filter(x => !is(x)); if (is(m.host)) m.host = DEL;
+        (m.agenda || []).forEach(x => { if (is(x.by)) x.by = DEL; }); (m.decisions || []).forEach(x => { if (is(x.by)) x.by = DEL; });
+        (m.actions || []).forEach(x => { if (is(x.by)) x.by = DEL; if (is(x.who)) x.who = ''; });
+      });
+      // daily challenge, codes waiting to be used, announcements they wrote
+      if (db.daily && db.daily.scores && db.daily.scores[k]) { delete db.daily.scores[k]; n++; }
+      for (const [c, v] of Object.entries(db.verifyCodes || {})) if (is(v.name)) { delete db.verifyCodes[c]; n++; }
+      (db.announcements || []).forEach(x => { if (is(x.by)) x.by = DEL; });
+      // the activity log: remove what they did, hide their name everywhere else
+      db.log = drop(db.log, l => typeof l.actor === 'string' && scrub(l.actor) !== l.actor); (db.log || []).forEach(l => { l.html = scrub(l.html); });
+      // other members: notifications that name them
+      for (const o of Object.values(db.accounts)) if (key(o.name) !== k) (o.notifs || []).forEach(x => { x.text = scrub(x.text); });
+      delete db.accounts[k]; n++;
+      return n;
+    }
+
     /* ── suspensions (timed site bans) and per-game bans ── */
     const fmtUntil = t => { const h = Math.max(1, Math.round((t - now()) / 3600000)); return h >= 48 ? `${Math.round(h / 24)} days` : `${h} hour${h === 1 ? '' : 's'}`; };
     function parseHours(v, dflt) { const m = String(v == null ? '' : v).trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|min|h|hr|hours?|d|days?|w|weeks?)?$/); if (!m) return dflt;
@@ -1863,7 +1906,7 @@
       for (const g of [String(id || ''), '*']) { const b = a.gameBans[g]; if (b && (!b.until || b.until > t)) return Object.assign({ game:g }, b); }
       return null;
     }
-    const gameName = id => id === '*' ? 'all games' : (byId[id] ? byId[id].title : id === 'training-center' ? 'the Training Center' : id);
+    const gameName = id => id === '*' ? 'all games' : (byId[id] ? byId[id].title : id === 'training-center' ? 'the Training Center' : id === 'meeting-hall' ? 'the Meeting Hall' : id);
     function liftExpired(db) {
       let changed = false; const t = now();
       for (const a of Object.values(db.accounts)) {
@@ -1873,7 +1916,7 @@
       }
       return changed;
     }
-    const findGameId = q => { q = String(q || '').toLowerCase().trim(); if (['all', '*', 'everything', 'games'].includes(q)) return '*'; if (q === 'training-center' || q === 'tc' || q.startsWith('training')) return 'training-center'; const g = findGame(q); return g && !g.bundle ? g.id : null; };
+    const findGameId = q => { q = String(q || '').toLowerCase().trim(); if (['all', '*', 'everything', 'games'].includes(q)) return '*'; if (q === 'training-center' || q === 'tc' || q.startsWith('training')) return 'training-center'; if (q.startsWith('meet')) return 'meeting-hall'; const g = findGame(q); return g && !g.bundle ? g.id : null; };
 
     /* ── moderation primitives (shared by panel ops and chat commands) ── */
     const M = {
@@ -2024,6 +2067,8 @@
         case 'kick': return name ? fromRes(M.kick(db, w, name)) : R('Usage: /kick <name>', 'warn');
         case 'link': return name ? fromRes(ops.linkDiscord(db, { name:w.name }, { code:name })) : R('Type /link in Discord to get a 6-digit code, then type /link <code> here.' + (w.acct && w.acct.discordTag ? ` (Linked now: ${w.acct.discordTag})` : ''), 'info');
         case 'unlink': return fromRes(ops.unlinkDiscord(db, { name:w.name }));
+        case 'meet': { const okM = w.lvl >= 0.3 || isBoard(w) || isMgmt(w) || (w.acct && meetList(db).some(m => m.status === 'live' && canSeeMeet(w, m)));
+          return okM ? { ok:true, client:{ meeting:true } } : R('🔒 The Meeting Hall is for staff, management and the Management Board.', 'bad'); }
         case 'tc': { const okIn = w.lvl >= 0.3 || (w.acct && (!!liveSessionOf(db, w.acct.name) || Object.values(trList(db)).some(r => (r.status === 'open' || r.status === 'accepted') && r.user && key(r.user) === key(w.acct.name))));
           return okIn ? { ok:true, client:{ training:true } } : R('🔒 The Training Center is for Helpers+ and people with a training request (/training request trial).', 'bad'); }
         case 'pass': case 'fail': { if (!name) return R(`Usage: /${cmd} <name|#id>${cmd === 'fail' ? ' [feedback]' : ''}`, 'warn'); if (!w.acct) return R('Please sign in first.', 'bad'); return fromRes(trAct(db, trActor(db, w), cmd, name, tail)); }
@@ -2132,11 +2177,8 @@
         if (a.status !== 'active') return E('Banned accounts can’t be deleted. You can appeal the ban instead.');
         if (a.pass && !opt.checkPass(a.name, String(pw || ''), a.pass)) return E('Wrong password.');
         if (key(confirm || '') !== k) return E(`Type your username (${a.name}) to confirm.`);
-        for (const r of Object.values(trList(db))) if (r.user && key(r.user) === k && (r.status === 'open' || r.status === 'accepted')) { r.status = 'cancelled'; r.doneAt = now(); r.why = 'Account deleted'; }
-        if (Array.isArray(db.boardSeats)) db.boardSeats = db.boardSeats.filter(x => x !== k);
-        for (const m of (db.motions || [])) if (m.status === 'open' && key(m.target) === k) { m.status = 'cancelled'; m.decidedAt = now(); }
-        delete db.accounts[k];
-        log(db, { name:a.name, label:a.name, lvl:0 }, '🗑️', `<strong>${esc(a.name)}</strong> deleted their own account.`, 'system');
+        const gone = purgeUser(db, a.name);
+        log(db, { name:'Deleted user', label:'Deleted user', lvl:0 }, '🗑️', `A member deleted their account. ${gone} item${gone === 1 ? '' : 's'} of their data were erased.`, 'system');
         return OK('Your account was deleted. Goodbye!', { icon:'🗑️', resetAll:true });
       },
       codeLogin(db, actor, { code }) {
@@ -3589,7 +3631,7 @@ function connect() {
       setConn('online');
     }
     if (m.t === 'res') { const r = NET.pending.get(m.id); if (r) { NET.pending.delete(m.id); r(m.res); } }
-    if (m.t === 'gamekick') { if (typeof Game3D !== 'undefined' && Game3D.running && (m.game === '*' || NET.where === m.game || (m.game === 'training-center' && /Training Center/.test(NET.where || '')))) Game3D.quit(); toast('👢', m.why || 'You were removed from the game.', 'bad'); }
+    if (m.t === 'gamekick') { if (typeof Game3D !== 'undefined' && Game3D.running && (m.game === '*' || NET.where === m.game || (m.game === 'training-center' && /Training Center/.test(NET.where || '')) || (m.game === 'meeting-hall' && /Meeting Hall/.test(NET.where || '')))) Game3D.quit(); toast('👢', m.why || 'You were removed from the game.', 'bad'); }
     if (m.t === 'kicked') { L.token = null; L.user = null; saveL(); toast('👢', 'You were signed out by staff.', 'bad'); if (typeof Game3D !== 'undefined' && Game3D.running) Game3D.quit(); }
     if (m.t === 'alert' && isStaff()) staffAlert(m.text);
     if (m.t === 'players') { NET.players = m.list; NET.playersAt = performance.now(); NET.host = m.host || null; NET.hostW = m.w; }
@@ -4819,12 +4861,12 @@ function userDetail(a) {
       <input class="input" id="spReason" maxlength="120" placeholder="Reason" style="max-width:200px"><button class="small-btn danger" onclick="run('suspend',{name:'${n}',hours:+$('spHours').value,reason:$('spReason').value})">⏸️ Suspend</button></div>
       <div class="mp-note">They’re signed out and can’t sign in until it ends; then it lifts by itself (their rank comes back). ${a.banUntil > Date.now() ? `<b>Suspended until ${meetWhen(a.banUntil)}.</b>` : ''}</div>
       <div class="mod-section-label">🎮 Games</div>
-      <div class="ud-acts"><select class="select" id="gbGame"><option value="*">🎮 All games</option><option value="training-center">🏢 Training Center</option>${games().filter(g => !g.bundle && playable(g.id)).map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
+      <div class="ud-acts"><select class="select" id="gbGame"><option value="*">🎮 All games</option><option value="training-center">🏢 Training Center</option><option value="meeting-hall">🏛️ Meeting Hall</option>${games().filter(g => !g.bundle && playable(g.id)).map(g => `<option value="${g.id}">${esc(g.title)}</option>`).join('')}</select>
       <select class="select" id="gbHours">${[[1,'1 hour'],[24,'1 day'],[168,'7 days'],[720,'30 days'],[0,'Forever']].map(([v, l]) => `<option value="${v}" ${v === 24 ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <input class="input" id="gbReason" maxlength="120" placeholder="Reason" style="max-width:180px">
       <button class="small-btn danger" onclick="run('gameBan',{name:'${n}',game:$('gbGame').value,hours:+$('gbHours').value,reason:$('gbReason').value})">🚫 Ban from game</button>
       ${S.server && isOnline(a.name) && can('kick') ? `<button class="small-btn" onclick="run('gameKick',{name:'${n}'})">👢 Kick from game</button>` : ''}</div>
-      ${Object.keys(a.gameBans || {}).length ? `<div class="pk-list">${Object.entries(a.gameBans).map(([g, b]) => `<span class="pk-it">🚫 ${esc(g === '*' ? 'All games' : g === 'training-center' ? 'Training Center' : (byId[g] ? byId[g].title : g))} · ${b.until ? meetIn(b.until).replace('in ', '') + ' left' : 'forever'}${b.why ? ` · ${esc(b.why)}` : ''}<button class="mg-del" onclick="run('gameUnban',{name:'${n}',game:'${g === '*' ? 'all' : g}'})" aria-label="Lift">✕</button></span>`).join('')}</div>` : '<div class="mp-note">Not banned from any games.</div>'}` : ''}
+      ${Object.keys(a.gameBans || {}).length ? `<div class="pk-list">${Object.entries(a.gameBans).map(([g, b]) => `<span class="pk-it">🚫 ${esc(g === '*' ? 'All games' : g === 'training-center' ? 'Training Center' : g === 'meeting-hall' ? 'Meeting Hall' : (byId[g] ? byId[g].title : g))} · ${b.until ? meetIn(b.until).replace('in ', '') + ' left' : 'forever'}${b.why ? ` · ${esc(b.why)}` : ''}<button class="mg-del" onclick="run('gameUnban',{name:'${n}',game:'${g === '*' ? 'all' : g}'})" aria-label="Lift">✕</button></span>`).join('')}</div>` : '<div class="mp-note">Not banned from any games.</div>'}` : ''}
     ${opts.length && touch && a.status === 'active' ? `<div class="mod-section-label">Rank</div>
       <div class="ud-acts"><select class="select" id="rankPick" aria-label="Rank for ${n}">${RANK_ORDER.filter(x => opts.includes(x) || x === r).map(x => `<option value="${x}" ${x === r ? 'selected' : ''}>${RANKS[x].label}</option>`).join('')}</select>
       <button class="small-btn" onclick="userAction('${n}','rank',$('rankPick').value)">Set rank</button></div>
@@ -5254,7 +5296,7 @@ const Game3D = (() => {
   let G = null;
 
   function launch(id) {
-    const W = id === TC_ID ? { name:'the Training Center' } : WORLDS[id];
+    const W = id === TC_ID ? { name:'the Training Center' } : id === MEET_ID ? { name:'the Meeting Hall' } : WORLDS[id];
     if (!W) return toast('⚠️', 'This world is not available.', 'warn');
     closeAll(true);
     const root = $('g3d');
@@ -5263,7 +5305,7 @@ const Game3D = (() => {
     // signed in but your account hasn't loaded yet? wait a moment so you show up as yourself (and with your own look)
     let waited = 0;
     const go = () => { if (L.token && !S.user && waited < 5000) { waited += 150; return setTimeout(go, 150); } go2(); };
-    const go2 = () => { try { if (id === TC_ID) startTC(); else if (W.roam) startRoam(id, W.roam === 'nights' ? hundredNights() : turboCircuit()); else start(id, W); } catch (e) { console.error(e); fail('Something went wrong starting the 3D world.'); } };
+    const go2 = () => { try { if (id === TC_ID || id === MEET_ID) startTC(id === MEET_ID); else if (W.roam) startRoam(id, W.roam === 'nights' ? hundredNights() : turboCircuit()); else start(id, W); } catch (e) { console.error(e); fail('Something went wrong starting the 3D world.'); } };
     if (T) return setTimeout(go, 30);
     const s = document.createElement('script');
     s.src = THREE_URL;
@@ -7746,7 +7788,7 @@ const Game3D = (() => {
      can walk in), and a practice yard with rule-breaker bots to practise on.
      Entry: Helpers+ or anyone with an open training request.
      ══════════════════════════════════════════════════════════ */
-  const TC_ID = 'training-center';
+  const TC_ID = 'training-center', MEET_ID = 'meeting-hall';   // the Meeting Hall is its own game (same building tech, its own players)
   const TC_APPEALS = [
     { who:'Rex_77', pun:'7-day ban for spamming', says:'I only sent it three times, a week is way too long!', facts:'The log shows 40 copies in two minutes, after two warnings and a mute.', right:'uphold', why:'Forty messages after two warnings and a mute is serious spam. The ban fits.' },
     { who:'skylar', pun:'Permanent ban for swearing', says:'I said one bad word when I lost. I\'m really sorry.', facts:'First offence, no warnings before. One swear word, not aimed at anyone.', right:'reduce', why:'A first, small offence gets a warning or a short mute, not a permanent ban. Reduce it.' },
@@ -7874,9 +7916,11 @@ const Game3D = (() => {
     trainee: { shirt:0x1e2a4a, pants:0x111827, boots:0x0b0c0f, cape:null },
   };
 
-  function startTC() {
-    const root = $('g3d');
-    if (!tcAllowed()) return fail('🔒 The Training Center is for Helpers+ and people with a training request. Type /training in chat to learn more.');
+  const meetAllowed = () => !!S.me && (lvlOf(myRank()) >= 0.3 || !!S.board || !!(S.me.mgmt && S.me.mgmt.length) || ((S.meetings && S.meetings.list) || []).some(m => m.status === 'live'));
+  function startTC(meetMode) {
+    const root = $('g3d'), WID = meetMode ? MEET_ID : TC_ID;
+    if (meetMode && !meetAllowed()) return fail('🔒 The Meeting Hall is for staff, management and the Management Board.');
+    if (!meetMode && !tcAllowed()) return fail('🔒 The Training Center is for Helpers+ and people with a training request. Type /training in chat to learn more.');
     // phones / tablets get a lighter version: no shadows, lower resolution, fewer lights and props
     const GR = gfxResolved(), LOW = GR.q === 'low' || (GR.q === 'medium' && deviceInfo().mobile);
     const renderer = new T.WebGLRenderer({ antialias:GR.aa, powerPreference:'high-performance' });
@@ -7891,11 +7935,11 @@ const Game3D = (() => {
     sun.shadow.mapSize.set(Math.min(GR.smap * 2, 4096), Math.min(GR.smap * 2, 4096)); Object.assign(sun.shadow.camera, { left:-46, right:46, top:36, bottom:-36, near:1, far:90 }); scene.add(sun);
 
     root.innerHTML = `<div class="tc-hud">
-      <div class="tc-tl"><b>GAMEVAULT<span>™</span> TRAINING CENTER</b><span id="tcArea">Lobby</span></div>
+      <div class="tc-tl"><b>GAMEVAULT<span>™</span> ${meetMode ? 'MEETING HALL' : 'TRAINING CENTER'}</b><span id="tcArea">Lobby</span></div>
       <div class="tcs" id="tcSide"></div>
       <div class="tc-ann" id="tcAnn"></div>
       <div class="tc-feed" id="tcFeed"></div>
-      <div class="tc-tr"><span id="tcScore">🎯 Practice 0 / 0</span><button class="tc-btn ghost tcs-top" id="tcGuideTop" onclick="tcsToggle()" title="Plans, guide, host controls and roles (G)">📘 Guide</button><button class="tc-btn ghost" onclick="openGfx()" title="Graphics &amp; device settings">⚙️</button><button class="tc-btn ghost" onclick="Game3D.tcHelp()" title="Controls">?</button><button class="tc-btn" onclick="Game3D.quit()">Leave</button></div>
+      <div class="tc-tr"><span id="tcScore"${meetMode ? ' hidden' : ''}>🎯 Practice 0 / 0</span><button class="tc-btn ghost tcs-top" id="tcGuideTop" onclick="tcsToggle()" title="Plans, guide, host controls and roles (G)">📘 Guide</button><button class="tc-btn ghost" onclick="openGfx()" title="Graphics &amp; device settings">⚙️</button><button class="tc-btn ghost" onclick="Game3D.tcHelp()" title="Controls">?</button><button class="tc-btn" onclick="Game3D.quit()">Leave</button></div>
       <div class="tc-cross" id="tcCross"></div>
       <div class="tc-prompt" id="tcPrompt" hidden></div>
       <div class="tc-hint" id="tcHint"></div>
@@ -8268,7 +8312,7 @@ const Game3D = (() => {
     }
     function wingDirectory() {
       showDlg('🏢 Training Wing directory', `<div class="tc-row">Pick a room to walk straight to its door.</div>${wingRooms.map(w => `<div class="tc-row"><b>${w.L}</b> · ${esc(w.short)} <small style="color:#94a3b8">${esc(wingStatus(w))}</small></div>`).join('')}`,
-        [...wingRooms.map(w => ({ t:`${w.L} · ${w.short}`, ghost:true, f:() => goRoom(w.L) })), { t:'☕ Staff Lounge', ghost:true, f:() => goRoom('lounge') }, { t:'🏛️ Meeting Hall', ghost:true, f:() => goMeet() }, { t:'🏘️ Community Wing', ghost:true, f:() => cwDirectory() }, { t:'Close', ghost:true }]);
+        [...wingRooms.map(w => ({ t:`${w.L} · ${w.short}`, ghost:true, f:() => goRoom(w.L) })), { t:'☕ Staff Lounge', ghost:true, f:() => goRoom('lounge') }, { t:'🏛️ Meeting Hall (own game)', ghost:true, f:() => goMeet() }, { t:'🏘️ Community Wing', ghost:true, f:() => cwDirectory() }, { t:'Close', ghost:true }]);
     }
     const isHostMe = x => !!(S.me && x && key(x.host) === key(S.me.name));
     function wingDesk(L) {
@@ -8580,6 +8624,7 @@ const Game3D = (() => {
       return false;
     }
     function areaName() {
+      if (meetMode) return 'Meeting Hall';
       if (pl.z > MH.z1 + 0.2 && pl.x > MH.x1 - 0.5 && pl.x < MH.x2 + 0.5) return 'Meeting Hall';
       if (pl.x < CW_E + 0.2) { if (pl.x < CW_R) return 'Sessions Hall'; if (pl.z > CZ1 && pl.z < CZ2) return 'Community Wing'; const R = cwRooms.find(r => Math.abs(pl.x - r.cx) < CWW / 2 && (r.south ? pl.z < CZ1 : pl.z > CZ2)); return R ? cwName(R) : 'Community Wing'; }
       if (pl.x > WX1 - 0.2) { if (pl.x > WX2) return 'Staff Lounge'; if (pl.z > CZ1 && pl.z < CZ2) return 'Training Wing'; const w = wingRooms.find(r => Math.abs(pl.x - r.cx) < WRW / 2 && (r.south ? pl.z < CZ1 : pl.z > CZ2)); return w ? `Room ${w.L} · ${w.short}` : 'Training Wing'; }
@@ -8835,6 +8880,7 @@ const Game3D = (() => {
       for (const x of [6, 12, 18]) for (const z of [36, 42, 47]) { const p = new T.Mesh(new T.PlaneGeometry(2.6, 0.5), panelM); p.rotation.x = Math.PI / 2; p.position.set(x, H - 0.02, z); scene.add(p); }
       wall(0, 32, 0, 50); wall(24, 32, 24, 50); wall(0, 50, 24, 50);
       addBox(4, H - 3.4, 0.4, wallM, 12, 3.4 + (H - 3.4) / 2, 32, false); addBox(4, 0.08, 0.46, goldM, 12, 3.4, 32, false);
+      wall(10, 32, 14, 32); addBox(4, 3.4, 0.12, sm(0x4c1d95, { roughness:0.5 }), 12, 1.7, 32, false); addBox(0.08, 0.5, 0.18, goldM, 11.6, 1.6, 31.9, false); addBox(0.08, 0.5, 0.18, goldM, 12.4, 1.6, 32.1, false);   // a closed double door: the hall is its own game now
       label('🏛️ MEETING HALL', 12, 4.65, 31.74, 5, 0.8, '#f5f5f4', 'rgba(8,9,12,.97)', Math.PI, '#c9a227');
       label('🏛️ MEETING HALL · Management Board', 12, 4.65, 32.26, 8, 0.8, '#f5f5f4', 'rgba(8,9,12,.97)', 0, '#a78bfa');
       // the oval board table
@@ -8882,7 +8928,7 @@ const Game3D = (() => {
       }
       const txt = L.join('\n'); if (meetScreen.last !== txt) { meetScreen.last = txt; meetScreen.set(txt); }
     }
-    function goMeet() { pl.x = MH.cx; pl.z = 34; pl.y = 0; pl.vx = pl.vz = 0; yaw = Math.PI; toast('🚪 Meeting Hall'); }
+    function goMeet() { if (!meetMode) return openMeetGame(); pl.x = MH.cx; pl.z = 34; pl.y = 0; pl.vx = pl.vz = 0; yaw = Math.PI; }
     function seatMenu() {
       const B = S.board, open = B ? (B.motions || []).filter(m => m.status === 'open') : [];
       const btns = [];
@@ -8945,10 +8991,13 @@ const Game3D = (() => {
     const meetSpots = [
       { x:MH.cx, z:46.6, r:1.9, label:'Podium: run the meeting', f:() => podiumMenu() },
       ...meetSeats.map(s => ({ x:s.x, z:s.z, r:1.1, label:'Sit at the board table: vote, raise hand, polls', f:() => seatMenu() })),
-      { x:MH.cx, z:33.6, r:1.6, label:'Meeting Hall: what happens here', f:() => showDlg('🏛️ Meeting Hall', '<div class="tc-row">The Management Board meets here. The <b>podium</b> starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts 📊 straw polls and puts a ⚖️ board vote on the big screen.</div><div class="tc-row">At the <b>table</b> you can raise your hand, answer a poll, and (board members) vote on open board votes.</div><div class="tc-row">Meetings, hands and polls are live only and never saved. Real decisions go through board votes.</div>', [{ t:'Close', ghost:true }]) },
+      ...(meetMode ? [{ x:MH.cx, z:33.4, r:1.2, label:'Leave the Meeting Hall', f:() => showDlg('🚪 Leave', '<div class="tc-row">Leave the Meeting Hall?</div>', [{ t:'🚪 Leave', f:() => Game3D.quit() }, ...(tcAllowed() ? [{ t:'🏢 Go to the Training Center', ghost:true, f:() => { Game3D.quit(); setTimeout(() => Game3D.launch(TC_ID), 350); } }] : []), { t:'Stay', ghost:true }]) }] : [{ x:12, z:30.6, r:1.8, label:'Meeting Hall (its own game): go to meetings', f:() => openMeetGame() }]),
+      { x:MH.cx, z:35.2, r:1.4, label:'Meeting Hall: what happens here', f:() => showDlg('🏛️ Meeting Hall', '<div class="tc-row">The Management Board meets here. The <b>podium</b> starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts 📊 straw polls and puts a ⚖️ board vote on the big screen.</div><div class="tc-row">At the <b>table</b> you can raise your hand, answer a poll, and (board members) vote on open board votes.</div><div class="tc-row">Meetings, hands and polls are live only and never saved. Real decisions go through board votes.</div>', [{ t:'Close', ghost:true }]) },
     ];
     drawMeet();
     setTimeout(() => syncSend({ k:'meet', a:'hello' }), 1500);
+    if (meetMode) { pl.x = MH.cx; pl.z = 36; pl.y = 0; yaw = Math.PI; }
+    function openMeetGame() { if (!meetAllowed()) return toast('🔒 The Meeting Hall is for staff, management and the board.'); Game3D.quit(); setTimeout(() => Game3D.launch(MEET_ID), 350); }
     const spots = [
       { x:11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
       { x:-11.4, z:-5.2, r:2.9, label:'Open the guide panel (G)', f:() => tcsToggle(true) },
@@ -8976,7 +9025,7 @@ const Game3D = (() => {
       saidL.set(key(from), { text, at:Date.now() });
       feed.push({ from, text, at:Date.now() }); if (feed.length > 6) feed.shift();
       el('tcFeed').innerHTML = feed.map(m => `<div><b>📣 ${esc(m.from)}</b> ${esc(m.text)}</div>`).join(''); el('tcFeed').classList.add('on');
-      const a = el('tcAnn'); a.innerHTML = `<small>📣 ${esc(from)} · Training Center</small>${esc(text)}`; a.classList.remove('on'); void a.offsetWidth; a.classList.add('on');
+      const a = el('tcAnn'); a.innerHTML = `<small>📣 ${esc(from)} · ${meetMode ? 'Meeting Hall' : 'Training Center'}</small>${esc(text)}`; a.classList.remove('on'); void a.offsetWidth; a.classList.add('on');
       clearTimeout(annT); annT = setTimeout(() => { a.classList.remove('on'); el('tcFeed').classList.remove('on'); }, 7000);
     }
     function preset(text) {
@@ -8996,7 +9045,7 @@ const Game3D = (() => {
       if ((me.mutedUntil || 0) > Date.now()) return gcLocal(`You're muted for ${Math.ceil((me.mutedUntil - Date.now()) / 60000)} more min.`, 'bad');
       syncSend({ k:'chat', text:String(text).slice(0, 200) }); tcHear(me.name, text);
     }
-    syncOn(TC_ID, (d, from) => {
+    syncOn(WID, (d, from) => {
       if (d && d.k === 'chat') tcHear(from, d.text);
       else if (d && d.k === 'preset' && lvlOf(rankOf(from)) >= 0.3) centerMsg(from, d.text);
       else if (d && d.k === 'meet') meetSync(d, from);
@@ -9174,7 +9223,7 @@ const Game3D = (() => {
       if (el('tcArea').textContent !== an) el('tcArea').textContent = an;
       if (meet.on) { meetT += dt; if (meetT > 0.5) { meetT = 0; drawMeet(); } }
       boardT += dt; if (boardT > 2) { boardT = 0; trWatch(); drawBoard(); drawRoomSigns(); refreshLooks(); renderTcSide(); drawScreens(); if (practice.total && Math.random() < 0.25) shareScore(); }
-      posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:TC_ID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
+      posT += dt; if (posT > 0.1 && S.me) { posT = 0; sendPos({ w:WID, x:+pl.x.toFixed(2), y:+pl.y.toFixed(2), z:+pl.z.toFixed(2), f:+pl.face.toFixed(2), mv:moving, sw:false, fp:false }); }
       tagT += dt; if (tagT > (LOW ? 0.066 : 0.033)) { tagT = 0; drawTags(); }
       // adaptive resolution: if the device can't keep up, render fewer pixels
       fpsT += dt; fpsN++;
@@ -9190,7 +9239,7 @@ const Game3D = (() => {
       tc:{ decide, pl, bots, look:(y, p) => { yaw = y; pitch = p; }, help, interact, preset, spots, goRoom, goMeet, meet:() => meet, wingRooms, cwRooms, goCW, areaName, walls, npc:{ ava }, ghostX:() => { const g = [...ghosts.values()][0]; return g ? +g.x.toFixed(2) : null; } } };
     G.teleport = (x, y, z) => { pl.x = x + 1.2; pl.z = z; pl.vy = 0; };
     G.applyGfx = () => { const n = gfxResolved(); Object.assign(GR, { adaptive:n.adaptive, pr:n.pr }); maxPR = pixR = n.adaptive ? maxPR : n.pr; renderer.setPixelRatio(pixR); camera.fov = n.fov - 2; camera.updateProjectionMatrix(); onResize(); };
-    setWhere('🎓 Training Center');
+    setWhere(meetMode ? '🏛️ Meeting Hall' : '🎓 Training Center');
     drawBoard(); drawRoomSigns();
     toast(`Welcome to the Training Center! Click to look around. Talk to Ava at reception (E).`, 5000);
     G.raf = requestAnimationFrame(frame);
@@ -9421,7 +9470,7 @@ const TCG_PLACES = [
   ['👔', 'Rooms D–X', 'One room for every training: T = Helper Training, U = Trial Mod Training, V = Mod Training, W = Head Mod Training, Q = Admin Training, X = ⚖️ Management Board Training (5+ people), D–P = the management trainings, and the team tryout rooms K = Support, N = Appeals, O = Events, R = Media. The sign over the door says LIVE, In use, how many are waiting, or Available. The board inside shows the plan. E at the table: host, join or request that training, the interview cards and the full plan.'],
   ['⚖️', 'Room S · Appeals Court', 'Practice ban appeals: read the punishment, the player\'s words and the facts, then Uphold, Reduce or Overturn. You\'re told if it was fair and why.'],
   ['☕', 'Staff Lounge', 'End of the wing corridor. The noticeboard shows who\'s in the center, live sessions and recent promotions (E: full training board).'],
-  ['🏛️', 'Meeting Hall', 'Through the north door of the lobby (right of the logo). The Management Board meets here: the podium (E) starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts a 📊 straw poll and puts a ⚖️ board vote on the big screen. Sit at the table (E on a chair) to raise your hand, answer a poll or cast board votes. Meetings and polls are live only, never saved.'],
+  ['🏛️', 'Meeting Hall', 'Its own game now: walk to the purple doors in the north wall of the lobby and press E, type /meet in chat, or use 📅 Meetings in the staff panel. The Management Board meets here: the podium (E) starts a meeting with a timer, runs the ✋ speaker queue, bangs the gavel, starts a 📊 straw poll and puts a ⚖️ board vote on the big screen. Sit at the table (E on a chair) to raise your hand, answer a poll or cast board votes. Meetings and polls are live only, never saved.'],
   ['🏘️', 'Community Wing', 'Through the west door (past the Wall of Fame). A directory just inside (E) walks you to any room.'],
   ['🛟', 'Team HQs', 'One headquarters per staff team: 🛟 Support, ⚖️ Appeals, 🎉 Events, 📸 Media. The board shows who\'s on the team and the tryout status. E at the desk: team info, request, join or host a tryout. Each HQ also has team practice: help tickets (Support), practice appeals (Appeals), event planning (Events) and media decisions (Media).'],
   ['📅', 'Daily Challenge Arena', 'Today\'s top 3 stand on the podium. E at the station: play the daily challenge (first try counts). The side station has the practice modes and scores.'],
@@ -10004,6 +10053,7 @@ function handleClient(c) {
   if (c.mod) { closeChat(); openMod(); }
   if (c.play) { closeChat(); play(c.play); }
   if (c.training) { closeChat(); Game3D.launch('training-center'); }
+  if (c.meeting) { closeChat(); meetGoHall(); }
   if (c.news) { closeChat(); openNews(); }
   if (c.profile) { openProfile(c.profile); }
 }
@@ -10213,7 +10263,7 @@ const meetIn = t => { const d = t - Date.now(), m = Math.round(Math.abs(d) / 600
 const meetStatus = m => m.status === 'live' ? '<b style="color:#ef4444">🔴 LIVE</b>' : m.status === 'scheduled' ? (m.when < Date.now() ? '⏳ Waiting for host' : `🗓️ ${meetIn(m.when)}`) : m.status === 'ended' ? '🏁 Ended' : '🚫 Cancelled';
 function meetBadge() { const M = S.meetings; if (!M) return 0; return M.list.filter(m => m.status === 'live' && !m.here).length + M.list.filter(m => m.status === 'scheduled' && !m.myRsvp && m.when > Date.now()).length; }
 async function meetC(id, what, extra) { const r = await run('meetCtl', Object.assign({ id, what }, extra || {})); if (!r.err && document.activeElement && document.activeElement.blur) document.activeElement.blur(); renderMod(); return r; }
-function meetGoHall() { closeMod && closeMod(); Game3D.launch('training-center'); let n = 0; const iv = setInterval(() => { n++; try { const t = Game3D.tc && Game3D.tc(); if (t && t.goMeet) { t.goMeet(); clearInterval(iv); } } catch (_) {} if (n > 40) clearInterval(iv); }, 300); }
+function meetGoHall() { if (typeof closeMod === 'function') closeMod(); if (Game3D.running) { Game3D.quit(); setTimeout(() => Game3D.launch('meeting-hall'), 350); } else Game3D.launch('meeting-hall'); }
 function viewMeetings() {
   const M = S.meetings; if (!M) return '<div class="mod-empty">Meetings are for staff, management and the board.</div>';
   const F = { upcoming:m => m.status === 'live' || m.status === 'scheduled', past:m => m.status === 'ended' || m.status === 'cancelled', all:() => true };
@@ -10223,8 +10273,8 @@ function viewMeetings() {
   const live = M.list.filter(m => m.status === 'live');
   const def = new Date(Date.now() + 864e5); def.setMinutes(0, 0, 0);
   const local = d => new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  return `<div class="mp-h1">📅 Meeting Center <button class="small-btn" style="float:right" onclick="meetGoHall()">🏛️ Go to the Meeting Hall</button></div>
-    <div class="mp-note" style="margin-bottom:10px">Schedule staff, management and board meetings. Everyone invited gets a notification and a 15-minute reminder. During a live meeting people check in, and the host records decisions, action items and minutes. Meetings are saved here for 90 days. (Voice and chat in the 🏛️ Meeting Hall stay live only.)</div>
+  return `<div class="mp-h1">📅 Meeting Center <button class="small-btn" style="float:right" onclick="meetGoHall()">🏛️ Open the Meeting Hall game</button></div>
+    <div class="mp-note" style="margin-bottom:10px">Schedule staff, management and board meetings. Everyone invited gets a notification and a 15-minute reminder. During a live meeting people check in, and the host records decisions, action items and minutes. Meetings are saved here for 90 days. The 🏛️ Meeting Hall is its own 3D game (/meet): podium, speaker queue, straw polls and live board votes. Chat in there stays live only.</div>
     ${live.length ? `<div class="notice bad" style="margin-bottom:10px">🔴 Live now: ${live.map(m => `<b>${esc(m.title)}</b> <button class="small-btn" onclick="meetSel='${m.id}';renderMod()">Open</button>${!m.here ? ` <button class="small-btn" onclick="meetC('${m.id}','here')">🙋 Check in</button>` : ''}`).join(' · ')}</div>` : ''}
     <div class="mt-grid" style="display:grid;grid-template-columns:minmax(220px,300px) 1fr;gap:12px;align-items:start">
       <div>
