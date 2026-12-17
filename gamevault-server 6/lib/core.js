@@ -1364,6 +1364,22 @@
         audLabel:MEET_AUD[m.audience] || m.audience, boss:meetBoss(w, m), myRsvp:(m.rsvp || {})[me] || '', here:(m.present || []).some(n => key(n) === me),
         invited:meetInvitees(db, m).length })) };
     }
+    // for the Discord bot: every meeting, plain data (the bot decides which channel can see what)
+    function meetFeed(db) {
+      return meetList(db).map(m => { const rs = Object.entries(m.rsvp || {}), nm = k => (db.accounts[k] || {}).name || 'Deleted user';
+        return { id:m.id, title:m.title, when:m.when, dur:m.dur, audience:m.audience, audLabel:MEET_AUD[m.audience] || m.audience, host:m.host, status:m.status, startedAt:m.startedAt || 0, endedAt:m.endedAt || 0,
+          invited:meetInvitees(db, m).length, going:rs.filter(([, v]) => v === 'yes').map(([k]) => nm(k)), maybe:rs.filter(([, v]) => v === 'maybe').map(([k]) => nm(k)), no:rs.filter(([, v]) => v === 'no').map(([k]) => nm(k)),
+          present:(m.present || []).slice(), agenda:(m.agenda || []).map(a => ({ text:a.text, done:!!a.done })), decisions:(m.decisions || []).map(d => d.text),
+          actions:(m.actions || []).map(a => ({ text:a.text, who:a.who || '', done:!!a.done })), notes:m.notes || '' }; });
+    }
+    // a Discord user acting on a meeting through their linked GameVault account
+    function meetDiscord(db, discordId, op, args) {
+      const a = Object.values(db.accounts).find(x => x.discordId && String(x.discordId) === String(discordId));
+      if (!a) return E('Your Discord isn’t linked to a GameVault account yet. Use /verify first.');
+      if (op === 'create') return ops.meetCreate(db, { name:a.name }, args || {});
+      if (op === 'ctl') return ops.meetCtl(db, { name:a.name }, args || {});
+      return E('Unknown meeting request.');
+    }
     function boardView(db, w) {
       if (!isBoard(w)) return null;
       const ms = (db.motions || []); ms.forEach(m => boardSettle(db, m, { label:'Management Board' }));
@@ -1745,7 +1761,7 @@
       else delete eth.fixedPass;
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { gameBanOf:(db, name, id) => gameBanOf(db.accounts[key(name || '')], id), run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
+    return { meetFeed, meetDiscord:(db, d, op, x) => { liftExpired(db); return meetDiscord(db, d, op, x); }, gameBanOf:(db, name, id) => gameBanOf(db.accounts[key(name || '')], id), run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
