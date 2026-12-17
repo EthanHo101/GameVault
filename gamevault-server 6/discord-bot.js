@@ -1232,6 +1232,175 @@ async function siteApi(op, args) {
   } catch (e) { return { err:'The website didn\'t answer (it may be waking up). Try again in a minute.' }; }
   finally { clearTimeout(to); }
 }
+/* ════════════════ 📅 MEETINGS CHANNEL ════════════════
+   Everything about GameVault meetings shows up in Discord on its own:
+   • #meetings (all-staff meetings), #management-meetings and #board-meetings (only if those channels exist)
+   • a card for every meeting with live RSVP counts and ✅ / 🤔 / ❌ buttons (uses your linked GameVault account)
+   • a 15-minute reminder, a 🔴 "starting now" ping, and the minutes (present, decisions, action items, notes) when it ends
+   • /meetings setup makes the channels, /meetings list shows what's coming, /meeting schedule books one from Discord */
+const MEET_CH = { staff:'meetings', mgmt:'management-meetings', board:'board-meetings' };
+const MEET_ROLE = { staff:'Staff Team', mgmt:'Management Team', board:'Management Board' };
+const mts = (ms, f = 'F') => `<t:${Math.floor(ms / 1000)}:${f}>`;
+const mcut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+async function meetFeed() {
+  if (HOOKS) return { meetings:HOOKS.core.meetFeed(HOOKS.db) };
+  return siteApi('meetFeed', {});
+}
+async function meetAct(i, op, args) {
+  if (HOOKS) { const r = HOOKS.core.meetDiscord(HOOKS.db, i.user.id, op, args); HOOKS.persist(); return r; }
+  return siteApi('meetAct', { discordId:i.user.id, op, args });
+}
+function meetCard(m) {
+  const col = m.status === 'live' ? RED : m.status === 'scheduled' ? PURPLE : m.status === 'ended' ? GREEN : GREY;
+  const st = m.status === 'live' ? '🔴 **LIVE NOW**, join in the Meeting Hall' : m.status === 'scheduled' ? `🗓️ Starts ${mts(m.when, 'R')}` : m.status === 'ended' ? '🏁 Ended' : '🚫 Cancelled';
+  const names = a => a.length ? mcut(a.join(', '), 300) : '—';
+  const e = emb(`📅 ${mcut(m.title, 200)}`, `${st}\n\n**When:** ${mts(m.when)} · ${m.dur} min\n**Who:** ${m.audLabel} (${m.invited} invited)\n**Host:** ${m.host}`, col)
+    .addFields(
+      { name:`✅ Going (${m.going.length})`, value:names(m.going), inline:true },
+      { name:`🤔 Maybe (${m.maybe.length})`, value:names(m.maybe), inline:true },
+      { name:`❌ Can't (${m.no.length})`, value:names(m.no), inline:true });
+  if (m.agenda.length) e.addFields({ name:`📝 Agenda (${m.agenda.filter(a => a.done).length}/${m.agenda.length})`, value:mcut(m.agenda.map(a => `${a.done ? '☑️' : '▫️'} ${a.text}`).join('\n'), 1000) });
+  e.addFields({ name:'How to join', value:`RSVP with the buttons below (your Discord must be linked: /verify), or in **📅 Meetings** on the staff panel.\nAt start time: open ${SITE} and type \`/meet\` in the chat for the 🏛️ Meeting Hall.` });
+  e.setFooter({ text:`Meeting ${m.id}` });
+  return e;
+}
+function meetButtons(m) {
+  const open = m.status === 'scheduled' || m.status === 'live';
+  const row = new ActionRowBuilder();
+  if (m.status === 'scheduled') row.addComponents(
+    new ButtonBuilder().setCustomId(`mt:rsvp:${m.id}:yes`).setLabel('Going').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`mt:rsvp:${m.id}:maybe`).setLabel('Maybe').setEmoji('🤔').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`mt:rsvp:${m.id}:no`).setLabel('Can\'t make it').setEmoji('❌').setStyle(ButtonStyle.Danger));
+  if (m.status === 'live') row.addComponents(new ButtonBuilder().setCustomId(`mt:here:${m.id}`).setLabel('Check in').setEmoji('🙋').setStyle(ButtonStyle.Success));
+  if (open) row.addComponents(new ButtonBuilder().setLabel('Open GameVault').setStyle(ButtonStyle.Link).setURL(SITE));
+  return row.components.length ? [row] : [];
+}
+function meetMinutes(m) {
+  const e = emb(`🗒️ Minutes: ${mcut(m.title, 200)}`, `${mts(m.startedAt || m.when)} → ${mts(m.endedAt || Date.now(), 't')} · host **${m.host}**`, GREEN)
+    .addFields({ name:`🙋 Present (${m.present.length})`, value:m.present.length ? mcut(m.present.join(', '), 1000) : 'Nobody checked in.' });
+  if (m.agenda.length) e.addFields({ name:`📝 Agenda (${m.agenda.filter(a => a.done).length}/${m.agenda.length} done)`, value:mcut(m.agenda.map(a => `${a.done ? '☑️' : '▫️'} ${a.text}`).join('\n'), 1000) });
+  e.addFields({ name:`✅ Decisions (${m.decisions.length})`, value:m.decisions.length ? mcut(m.decisions.map(d => `• ${d}`).join('\n'), 1000) : 'None recorded.' });
+  e.addFields({ name:`📌 Action items (${m.actions.length})`, value:m.actions.length ? mcut(m.actions.map(a => `${a.done ? '☑️' : '▫️'} ${a.text}${a.who ? ` → **${a.who}**` : ''}`).join('\n'), 1000) : 'None.' });
+  if (m.notes) e.addFields({ name:'Notes', value:mcut(m.notes, 1000) });
+  return e;
+}
+const meetHash = m => JSON.stringify([m.title, m.when, m.dur, m.status, m.going, m.maybe, m.no, m.agenda, m.invited]);
+let meetBusy = false;
+async function meetSync(client) {
+  if (meetBusy) return; meetBusy = true;
+  try {
+    const g = client.guilds.cache.first(); if (!g) return;
+    const r = await meetFeed(); if (!r || !Array.isArray(r.meetings)) return;
+    if (!HOOKS && r.siteBot) return;   // the copy of the bot inside the website already posts meetings: don't double up
+    const S = DB.meet ||= { msgs:{} }, first = !S.seeded, t = Date.now();
+    for (const m of r.meetings) {
+      const ch = chanByWord(g, MEET_CH[m.audience] || 'meetings'); if (!ch) continue;   // no channel for that group = it stays private
+      const role = roleByWord(g, MEET_ROLE[m.audience] || 'Staff Team'), ping = role ? `<@&${role.id}>` : '';
+      let rec = S.msgs[m.id];
+      if (!rec) {
+        if (m.status === 'ended' || m.status === 'cancelled') { if (first || t - (m.endedAt || m.when) > 864e5) { S.msgs[m.id] = { done:true }; continue; } }
+        const msg = await ch.send({ content:m.status === 'live' ? `🔴 ${ping} **${m.title}** is happening now!` : `📅 ${ping} New meeting: **${m.title}** · ${mts(m.when)}`, embeds:[meetCard(m)], components:meetButtons(m), allowedMentions:{ roles:role ? [role.id] : [] } }).catch(e => { console.log('meetings post: ' + e.message); return null; });
+        if (!msg) continue;
+        rec = S.msgs[m.id] = { ch:ch.id, msg:msg.id, hash:meetHash(m), reminded:m.status !== 'scheduled', started:m.status === 'live', closed:false };
+        if (m.status === 'ended' || m.status === 'cancelled') rec.closed = false; else continue;
+      }
+      if (rec.done) continue;
+      const card = await ch.messages.fetch(rec.msg).catch(() => null);
+      if (meetHash(m) !== rec.hash && card) { await card.edit({ embeds:[meetCard(m)], components:meetButtons(m) }).catch(() => {}); rec.hash = meetHash(m); }
+      const replyTo = card ? { messageReference:card.id, failIfNotExists:false } : undefined;
+      const say = (content, embeds) => ch.send({ content, embeds:embeds || [], reply:replyTo, allowedMentions:{ roles:role ? [role.id] : [] } }).catch(() => {});
+      if (m.status === 'scheduled' && !rec.reminded && m.when - t <= 15 * 60000 && m.when > t - 5 * 60000) { rec.reminded = true; await say(`⏰ ${ping} **${m.title}** starts ${mts(m.when, 'R')}. RSVP if you haven't, then type \`/meet\` on ${SITE}.`); }
+      if (m.status === 'live' && !rec.started) { rec.started = true; rec.reminded = true; await say(`🔴 ${ping} **${m.title}** has started! Open ${SITE}, type \`/meet\` and check in.`); }
+      if (m.status === 'ended' && !rec.closed) { rec.closed = true; rec.done = true; await say(`🏁 **${m.title}** has ended. Here are the minutes:`, [meetMinutes(m)]); }
+      if (m.status === 'cancelled' && !rec.closed) { rec.closed = true; rec.done = true; await say(`🚫 **${m.title}** (${mts(m.when)}) was cancelled.`); }
+    }
+    for (const id of Object.keys(S.msgs)) if (!r.meetings.some(m => m.id === id)) {   // deleted on the site
+      const rec = S.msgs[id]; delete S.msgs[id];
+      if (rec && rec.msg && !rec.done) { const ch = g.channels.cache.get(rec.ch), card = ch && await ch.messages.fetch(rec.msg).catch(() => null); if (card) await card.edit({ content:'🗑️ This meeting was deleted.', embeds:[], components:[] }).catch(() => {}); }
+    }
+    S.seeded = true; save();
+  } catch (e) { console.log('meetings sync: ' + e.message); }
+  finally { meetBusy = false; }
+}
+async function onMeetButton(i) {
+  const [, what, id, val] = i.customId.split(':');
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const r = await meetAct(i, 'ctl', what === 'rsvp' ? { id, what:'rsvp', value:val } : { id, what:'here' });
+  await i.editReply(r && r.err ? `⚠️ ${r.err}` : (r && r.msg) || 'Done.').catch(() => {});
+  if (!(r && r.err)) setTimeout(() => meetSync(i.client), 1500);
+}
+// "2026-12-18 19:30" in New York time → ms (handles daylight saving), or "in 2h" / "in 45m" / "in 3d"
+function parseMeetTime(s) {
+  s = String(s || '').trim().toLowerCase();
+  const rel = s.match(/^in\s+(\d+(?:\.\d+)?)\s*(m|min|mins|minutes?|h|hr|hrs|hours?|d|days?)$/);
+  if (rel) { const n = +rel[1], u = rel[2][0]; return Date.now() + n * (u === 'm' ? 60000 : u === 'h' ? 3600000 : 864e5); }
+  const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})[ t]+(\d{1,2}):(\d{2})\s*(am|pm)?$/); if (!m) return 0;
+  let h = +m[4]; if (m[6] === 'pm' && h < 12) h += 12; if (m[6] === 'am' && h === 12) h = 0;
+  const guess = Date.UTC(+m[1], +m[2] - 1, +m[3], h, +m[5]);
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone:'America/New_York', hourCycle:'h23', year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }).formatToParts(new Date(guess)).map(x => [x.type, x.value]));
+  const asNY = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute);
+  return guess + (guess - asNY);
+}
+cmd(LV.helper, new SlashCommandBuilder().setName('meetings').setDescription('GameVault meetings')
+  .addSubcommand(s => s.setName('list').setDescription('Upcoming and live meetings'))
+  .addSubcommand(s => s.setName('setup').setDescription('Make the meeting channels and post the guide (Admin+)'))
+  .addSubcommand(s => s.setName('sync').setDescription('Check the website for meeting changes now')),
+async i => {
+  const sub = i.options.getSubcommand();
+  if (sub === 'setup') {
+    if (levelOf(i.member) < LV.admin) return reply(i, '🔒 Admin+ only.');
+    await i.deferReply({ ephemeral:true }).catch(() => {});
+    const g = i.guild, made = [], cat = (chanByWord(g, 'staff-announcements') || chanByWord(g, 'staff-chat') || {}).parentId || null;
+    const bot = g.members.me;
+    for (const [aud, name, emoji] of [['staff', 'meetings', '📅'], ['mgmt', 'management-meetings', '👔'], ['board', 'board-meetings', '⚖️']]) {
+      if (chanByWord(g, name)) { made.push(`${emoji} #${name} (already there)`); continue; }
+      const role = roleByWord(g, MEET_ROLE[aud]);
+      if (!role) { made.push(`${emoji} #${name} skipped: no **${MEET_ROLE[aud]}** role`); continue; }
+      const ch = await g.channels.create({ name:`${emoji}・${name}`, type:ChannelType.GuildText, parent:cat || undefined,
+        topic:`${MEET_ROLE[aud]} meetings from GameVault: schedules, RSVPs, reminders and minutes. Posted automatically.`,
+        permissionOverwrites:[
+          { id:g.roles.everyone.id, deny:[PermissionFlagsBits.ViewChannel] },
+          { id:role.id, allow:[PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny:[PermissionFlagsBits.SendMessages] },
+          { id:bot.id, allow:[PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.MentionEveryone] }] }).catch(e => { made.push(`${emoji} #${name} failed: ${e.message}`); return null; });
+      if (!ch) continue;
+      const guide = await ch.send({ embeds:[emb(`${emoji} ${MEET_ROLE[aud]} meetings`,
+        `Everything about ${MEET_ROLE[aud]} meetings is posted here by me, straight from GameVault.\n\n` +
+        `📅 **New meeting:** a card with the time (shown in your own time zone), host, agenda and RSVP buttons.\n` +
+        `✅ **RSVP:** press Going / Maybe / Can't make it. Your Discord must be linked to your GameVault account (/verify).\n` +
+        `⏰ **15 minutes before:** a reminder ping.\n🔴 **Start:** a ping when the host starts it. Open ${SITE}, type \`/meet\` and press **Check in**.\n` +
+        `🗒️ **After:** the minutes: who was there, decisions, action items and notes.\n\n` +
+        `Hosts schedule meetings in **📅 Meetings** on the staff panel, or here with \`/meeting schedule\`.`)] }).catch(() => null);
+      if (guide) await guide.pin().catch(() => {});
+      made.push(`${emoji} ${ch} made`);
+    }
+    setTimeout(() => meetSync(i.client), 2000);
+    return i.editReply(`📅 Meeting channels:\n${made.join('\n')}\n\nThey're read-only for staff (only I post). Meetings show up within a minute.`).catch(() => {});
+  }
+  if (sub === 'sync') { await i.deferReply({ ephemeral:true }).catch(() => {}); await meetSync(i.client); return i.editReply('🔄 Checked the website. The meeting channels are up to date.').catch(() => {}); }
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const r = await meetFeed(); if (!r || r.err) return i.editReply(`⚠️ ${(r && r.err) || 'The website didn\'t answer.'}`).catch(() => {});
+  const lvl = levelOf(i.member), seeBoard = lvl >= LV.co || !!(roleByWord(i.guild, 'Management Board') && i.member.roles.cache.has(roleByWord(i.guild, 'Management Board').id));
+  const seeMgmt = seeBoard || !!(roleByWord(i.guild, 'Management Team') && i.member.roles.cache.has(roleByWord(i.guild, 'Management Team').id));
+  const list = r.meetings.filter(m => (m.status === 'scheduled' || m.status === 'live') && (m.audience === 'staff' || (m.audience === 'mgmt' && seeMgmt) || (m.audience === 'board' && seeBoard))).sort((a, b) => a.when - b.when).slice(0, 10);
+  return i.editReply({ embeds:[emb('📅 Upcoming meetings', list.length ? list.map(m => `${m.status === 'live' ? '🔴 **LIVE**' : '🗓️'} **${mcut(m.title, 80)}** · ${mts(m.when)} (${mts(m.when, 'R')})\n　${m.audLabel} · host ${m.host} · ✅ ${m.going.length} 🤔 ${m.maybe.length} ❌ ${m.no.length}`).join('\n\n') : 'No meetings coming up.')] }).catch(() => {});
+});
+cmd(LV.head, new SlashCommandBuilder().setName('meeting').setDescription('Book a GameVault meeting')
+  .addSubcommand(s => s.setName('schedule').setDescription('Schedule a meeting (uses your linked GameVault account)')
+    .addStringOption(o => o.setName('title').setDescription('e.g. Weekly staff meeting').setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName('when').setDescription('New York time: 2026-12-18 19:30 (or 7:30pm), or "in 2h"').setRequired(true).setMaxLength(30))
+    .addIntegerOption(o => o.setName('minutes').setDescription('How long (default 30)').setMinValue(5).setMaxValue(240))
+    .addStringOption(o => o.setName('who').setDescription('Who is invited (default all staff)').addChoices({ name:'All staff', value:'staff' }, { name:'Management', value:'mgmt' }, { name:'Management Board', value:'board' }))
+    .addStringOption(o => o.setName('agenda').setDescription('Agenda items, split with ;').setMaxLength(900))),
+async i => {
+  const when = parseMeetTime(i.options.getString('when'));
+  if (!when) return reply(i, '⚠️ I couldn\'t read that time. Use **2026-12-18 19:30** (New York time), **2026-12-18 7:30pm**, or **in 2h**.');
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const r = await meetAct(i, 'create', { title:i.options.getString('title'), when, dur:i.options.getInteger('minutes') || 30, audience:i.options.getString('who') || 'staff', agenda:(i.options.getString('agenda') || '').split(';').map(x => x.trim()).filter(Boolean).join('\n') });
+  if (r && r.err) return i.editReply(`⚠️ ${r.err}`).catch(() => {});
+  await i.editReply(`📅 Scheduled for ${mts(when)} (${mts(when, 'R')}). It'll show up in the meeting channel in a moment.`).catch(() => {});
+  setTimeout(() => meetSync(i.client), 1500);
+});
+
 async function vStart(i, name) {
   if (HOOKS) { const r = HOOKS.core.verifyStart(HOOKS.db, name, i.user.id, i.user.username); HOOKS.persist(); return r; }
   if (!i.deferred && !i.replied) await i.deferReply({ ephemeral:true }).catch(() => {});
@@ -1388,6 +1557,7 @@ function stopOtherCopies() {
     console.log(`✅ Online as ${client.user.tag} in ${client.guilds.cache.size} server(s).`);
     BOT_CLIENT = client;
     if (!HOOKS) setInterval(() => trTickLocal(client).catch(e => console.log('training timer: ' + e.message)), 60000);   // on the website server, the site runs these
+    setTimeout(() => meetSync(client), 15000); setInterval(() => meetSync(client), 60000);   // 📅 meeting channels
     if (HOOKS) {   // let the website ask for Discord ranks and tell us about training
       for (const g of client.guilds.cache.values()) await g.members.fetch().catch(() => {});
       global.GV_BOT = {
@@ -1436,6 +1606,7 @@ function stopOtherCopies() {
       }
       if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^tr(_m|_dm|_tm|_pm)?:/.test(i.customId)) return await onTraining(i);
       if ((i.isButton() || i.isModalSubmit()) && /^vf:/.test(i.customId)) return await onVerify(i);
+      if (i.isButton() && /^mt:/.test(i.customId)) return await onMeetButton(i);
       if (i.isModalSubmit()) return await onModal(i);
       if (i.isButton() && /^(claim|close):/.test(i.customId)) return await onStaffButton(i);
       if (i.isStringSelectMenu() && i.customId.startsWith('selfrole:')) return await onSelfRole(i);
