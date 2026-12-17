@@ -102,6 +102,8 @@ function botApi(req, res, headers) {
     if (m.op === 'verifyStart') r = core.verifyStart(db, String(a.name || '').slice(0, 30), String(a.discordId || ''), String(a.tag || '').slice(0, 40));
     else if (m.op === 'verifyFinish') r = core.verifyFinish(db, String(a.discordId || ''), String(a.code || '').slice(0, 10));
     else if (m.op === 'linkCode') r = core.linkCode(db, String(a.discordId || ''), String(a.tag || '').slice(0, 40));
+    else if (m.op === 'meetFeed') return out(200, { meetings:core.meetFeed(db), siteBot:!!global.GV_BOT });
+    else if (m.op === 'meetAct') r = core.meetDiscord(db, String(a.discordId || ''), String(a.op || ''), a.args && typeof a.args === 'object' ? a.args : {});
     else return out(400, { err:'Unknown request.' });
     persist(); pushAll(); out(200, r);
   });
