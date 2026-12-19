@@ -3682,11 +3682,15 @@ function connect() {
   if (!/^https?:$/.test(location.protocol)) return startLocal('file');
   let ws;
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); } catch (_) { return startLocal('no-ws'); }
+  NET.sock = ws;
   const fallback = setTimeout(() => { if (!NET.ready) { try { ws.close(); } catch (_) {} startLocal('timeout'); } }, 2500);
   ws.onopen = () => { NET.ws = ws; ws.send(JSON.stringify({ t:'hello', token:L.token })); };
   ws.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch (_) { return; }
-    if (m.t === 'welcome') { clearTimeout(fallback); NET.mode = 'server'; NET.retry = 0; if (!m.name && L.token) { L.token = null; L.user = null; saveL(); } else L.user = m.name; }
+    if (m.t === 'welcome') { clearTimeout(fallback); NET.mode = 'server'; NET.retry = 0; if (!m.name && L.token) { L.token = null; L.user = null; saveL(); } else L.user = m.name;
+      // back after a drop (phones close the connection in the background): tell the game where you are right away so others see you again
+      if (NET.where) ws.send(JSON.stringify({ t:'where', where:NET.where }));
+      if (NET.lastPos && typeof Game3D !== 'undefined' && Game3D.running) setTimeout(() => sendPos(Object.assign({}, NET.lastPos, { mv:false })), 50); }
     if (m.t === 'state') {
       const first = !NET.ready; S = m.state; NET.codeRole = S.codeRole; NET.ready = true; L.user = S.me ? S.me.name : null;
       if (first) bootUI(); else scheduleRefresh();
@@ -3701,12 +3705,25 @@ function connect() {
     if (m.t === 'sync' && SYNC.h && m.w === SYNC.w) { try { SYNC.h(m.d || {}, m.from); } catch (err) { console.error(err); } }
   };
   ws.onclose = () => {
-    if (NET.mode !== 'server') return;
-    NET.ws = null; setConn('offline');
-    setTimeout(connect, Math.min(10000, 800 * 2 ** NET.retry++));
+    if (NET.mode !== 'server' || NET.sock !== ws) return;
+    NET.ws = null; NET.sock = null; setConn('offline');
+    clearTimeout(NET.retryT); NET.retryT = setTimeout(connect, Math.min(10000, 800 * 2 ** NET.retry++));
   };
   ws.onerror = () => {};
 }
+/* phones: when the site comes back to the front, reconnect at once instead of waiting for the next retry.
+   After a long time in the background the connection can look open but be dead, so start a fresh one. */
+function wakeNet() {
+  if (NET.mode !== 'server') return;
+  const away = Date.now() - (NET.hiddenAt || Date.now());
+  if (NET.ws && NET.ws.readyState === 1 && away < 30000) { if (NET.lastPos && typeof Game3D !== 'undefined' && Game3D.running) sendPos(Object.assign({}, NET.lastPos, { mv:false })); return; }
+  if (NET.sock && NET.sock.readyState === 0) return;                 // already reconnecting
+  const old = NET.sock; NET.sock = null; NET.ws = null; try { if (old) old.close(); } catch (_) {}
+  clearTimeout(NET.retryT); NET.retry = 0; connect();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) NET.hiddenAt = Date.now(); else { wakeNet(); NET.hiddenAt = 0; } });
+addEventListener('pageshow', e => { if (e.persisted) { NET.hiddenAt = NET.hiddenAt || 1; wakeNet(); } });
+addEventListener('online', () => { NET.hiddenAt = NET.hiddenAt || 1; wakeNet(); });
 function startLocal(why) {
   if (NET.mode === 'server' || NET.ready) return;
   NET.mode = 'local'; loadLocal(); localView(); NET.ready = true; bootUI(); setConn('local');
