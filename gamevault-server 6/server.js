@@ -87,6 +87,20 @@ const server = http.createServer((req, res) => {
 
 /* ── the Discord bot running on a PC asks the site to verify people ──
    Each request is signed with the bot token, which the site also has as DISCORD_TOKEN. Nothing else can call it. */
+/* Discord commands that act in the game: they run as the member's linked GameVault account, so the site's own rank rules decide what's allowed */
+const BOT_OPS = new Set(['chat', 'warn', 'unwarn', 'mute', 'unmute', 'kick', 'gameKick', 'gameBan', 'gameUnban', 'suspend', 'ban', 'unban', 'announce', 'slow', 'lockdown', 'clearChat']);
+function botAct(discordId, op, args) {
+  const a = Object.values(db.accounts).find(x => x.discordId && String(x.discordId) === String(discordId || ''));
+  if (!a) return { err:'Your Discord isn’t linked to a GameVault account yet. Use /verify first.' };
+  if (!BOT_OPS.has(op)) return { err:'That can’t be done from Discord.' };
+  args = args && typeof args === 'object' ? args : {};
+  if (op === 'chat') args = { text:String(args.text || '').replace(/^\/+/, '').slice(0, 300) };   // plain chat only, no site commands
+  const res = core.run(db, { name:a.name }, op, args, { online:online() });
+  if (res.kick) kick(res.kick, res.msg);
+  if (res.gameKick) gameKick(res.gameKick.name, res.gameKick.game, res.msg || res.reply);
+  persist(); pushAll();
+  return res;
+}
 function botApi(req, res, headers) {
   const out = (code, obj) => { res.writeHead(code, { ...headers, 'Content-Type':'application/json' }); res.end(JSON.stringify(obj)); };
   const key = String(process.env.DISCORD_TOKEN || '').replace(/^Bot\s+/i, '').trim();
@@ -102,6 +116,8 @@ function botApi(req, res, headers) {
     if (m.op === 'verifyStart') r = core.verifyStart(db, String(a.name || '').slice(0, 30), String(a.discordId || ''), String(a.tag || '').slice(0, 40));
     else if (m.op === 'verifyFinish') r = core.verifyFinish(db, String(a.discordId || ''), String(a.code || '').slice(0, 10));
     else if (m.op === 'linkCode') r = core.linkCode(db, String(a.discordId || ''), String(a.tag || '').slice(0, 40));
+    else if (m.op === 'gvInfo') return out(200, core.botInfo(db, String(a.what || ''), String(a.q || '').slice(0, 40), online()));
+    else if (m.op === 'gvAct') return out(200, botAct(a.discordId, String(a.op || ''), a.args));
     else if (m.op === 'meetFeed') return out(200, { meetings:core.meetFeed(db), siteBot:!!global.GV_BOT });
     else if (m.op === 'meetAct') r = core.meetDiscord(db, String(a.discordId || ''), String(a.op || ''), a.args && typeof a.args === 'object' ? a.args : {});
     else return out(400, { err:'Unknown request.' });
@@ -218,7 +234,7 @@ process.on('SIGTERM', async () => {
 });
 /* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
 if (process.env.DISCORD_TOKEN) {
-  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); } };   // lets the bot share training, /link and its data with the site
+  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); }, online:() => online(), act:botAct };   // lets the bot share training, /link and its data with the site
   try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
   catch (e) { console.log('Discord bot could not start: ' + e.message); }
 }
