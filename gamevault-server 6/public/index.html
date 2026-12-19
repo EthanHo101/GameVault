@@ -3069,6 +3069,14 @@
         return { players:accts.filter(a => a.status === 'active').map(a => ({ name:a.name, plays:total(a) })).filter(x => x.plays).sort((x, y) => y.plays - x.plays).slice(0, 10), daily:d.map(x => ({ name:x.name, r:x.r })) };
       }
       if (what === 'staff') return { staff:accts.filter(a => staffLvl(a) >= 0.3).sort((x, y) => lvlOf(y.rank) - lvlOf(x.rank) || x.name.localeCompare(y.name)).map(a => ({ name:a.name, rank:RANKS[a.rank].label, online:isOn(a.name), board:boardSeats(db).includes(key(a.name)) })) };
+      if (what === 'training') {
+        const T = id => TR_TYPES[id] || { label:id === 'all' ? 'All Training' : id, emoji:'🎓' };
+        const sessions = Object.values(db.sessions || {}).filter(x => x.status === 'live' || x.status === 'grading').map(x => ({ id:x.id, type:x.type, label:T(x.type).label, emoji:T(x.type).emoji, host:x.hostName, mode:x.mode, section:x.section || '', joinOpen:x.joinOpen,
+          trainees:Object.entries(x.trainees || {}).map(([n, t]) => ({ name:n, result:t.result || '' })), roles:Object.keys(x.roles || {}) }));
+        const requests = Object.values(trList(db)).filter(r => r.status === 'open' || r.status === 'accepted').sort((a, b) => (a.at || 0) - (b.at || 0)).map(r => ({ id:r.id, type:r.type, label:T(r.type).label, emoji:T(r.type).emoji,
+          user:r.user || r.discordTag || '?', status:r.status, trainer:r.trainerName || r.trainer || '', room:r.room || '', when:r.when || 0, at:r.at || 0 }));
+        return { sessions, requests };
+      }
       if (what === 'chat') return { chat:db.chat.filter(m => m.user && !m.to && m.type !== 'system').slice(-12).map(m => ({ name:m.user, text:String(m.text || '').slice(0, 200), at:m.at || 0 })) };
       return E('Unknown info request.');
     }
