@@ -3033,6 +3033,45 @@
         audLabel:MEET_AUD[m.audience] || m.audience, boss:meetBoss(w, m), myRsvp:(m.rsvp || {})[me] || '', here:(m.present || []).some(n => key(n) === me),
         invited:meetInvitees(db, m).length })) };
     }
+    // for the Discord bot: read-only facts about the game (online list comes from the server)
+    function botInfo(db, what, q, online) {
+      online = Array.isArray(online) ? online : [];
+      const accts = Object.values(db.accounts), acctOf = x => db.accounts[key(x || '')] || accts.find(a => a.discordId && String(a.discordId) === String(x)) || null;
+      const total = a => Object.values(a.plays || {}).reduce((n, p) => n + (p.count || 0), 0);
+      const gameTitle = id => byId[id] ? byId[id].title : id === 'training-center' ? 'Training Center' : id === 'meeting-hall' ? 'Meeting Hall' : id;
+      const staffLvl = a => a.status === 'active' ? lvlOf(a.rank) : 0;
+      const isOn = n => online.some(o => key(o.name) === key(n));
+      if (what === 'online') return { online:online.map(o => ({ name:o.name, rank:RANKS[o.rank] ? RANKS[o.rank].label : o.rank, where:o.where || '' })), total:online.length };
+      if (what === 'profile') {
+        const a = acctOf(q); if (!a) return E(`No GameVault account called “${String(q || '').slice(0, 20)}”.`);
+        const top = Object.entries(a.plays || {}).sort((x, y) => y[1].count - x[1].count).slice(0, 3).map(([id, p]) => `${gameTitle(id)} (${p.count})`);
+        const susp = a.status === 'banned' && a.banUntil > now();
+        return { name:a.name, rank:RANKS[a.rank] ? RANKS[a.rank].label : a.rank, staff:staffLvl(a) >= 0.3, teams:a.teams || [], mgmt:(a.mgmt || []).length, badge:a.badge ? a.badge.text : '', created:a.created || 0, lastSeen:a.lastSeen || 0,
+          plays:total(a), games:(a.library || []).length, top, online:isOn(a.name), where:(online.find(o => key(o.name) === key(a.name)) || {}).where || '', linked:!!a.discordId,
+          status:a.status === 'perm' ? 'Permanently banned' : susp ? 'Suspended' : a.status !== 'active' ? 'Banned' : isMuted(a) ? 'Muted' : 'Good standing', board:boardSeats(db).includes(key(a.name)) };
+      }
+      if (what === 'stats') {
+        const act = accts.filter(a => a.status === 'active'), plays = accts.reduce((n, a) => n + total(a), 0);
+        return { accounts:accts.length, staff:act.filter(a => staffLvl(a) >= 0.3).length, online:online.length, games:GAMES.filter(g => !g.bundle).length, plays,
+          trainings:Object.values(trList(db)).filter(r => r.status === 'open' || r.status === 'accepted').length, meetings:meetList(db).filter(m => m.status === 'scheduled' || m.status === 'live').length,
+          lockdown:!!(db.lockdown && db.lockdown.on), slow:db.slowMode || 0, banned:accts.filter(a => a.status !== 'active').length };
+      }
+      if (what === 'games' || what === 'game') {
+        const rows = {};
+        for (const a of accts) for (const [id, p] of Object.entries(a.plays || {})) { const r = rows[id] || (rows[id] = { id, title:gameTitle(id), plays:0, players:0, best:[] }); r.plays += p.count || 0; r.players++; if (a.best && a.best[id]) r.best.push({ name:a.name, score:a.best[id] }); }
+        for (const r of Object.values(rows)) r.best = r.best.sort((x, y) => y.score - x.score).slice(0, 5);
+        if (what === 'game') { const g = findGame(q); if (!g) return E(`No game called “${String(q || '').slice(0, 30)}”.`); const r = rows[g.id] || { plays:0, players:0, best:[] };
+          return { id:g.id, title:g.title, desc:g.desc || g.description || '', cat:g.cat || g.category || '', plays:r.plays, players:r.players, best:r.best, playingNow:online.filter(o => o.where === g.title || o.where === g.id).map(o => o.name) }; }
+        return { games:Object.values(rows).sort((x, y) => y.plays - x.plays).slice(0, 15), list:GAMES.filter(g => !g.bundle).map(g => ({ id:g.id, title:g.title })) };
+      }
+      if (what === 'top') {
+        const d = db.daily && db.daily.date === dayKey() ? Object.values(db.daily.scores || {}).sort((x, y) => y.r - x.r || x.at - y.at).slice(0, 10) : [];
+        return { players:accts.filter(a => a.status === 'active').map(a => ({ name:a.name, plays:total(a) })).filter(x => x.plays).sort((x, y) => y.plays - x.plays).slice(0, 10), daily:d.map(x => ({ name:x.name, r:x.r })) };
+      }
+      if (what === 'staff') return { staff:accts.filter(a => staffLvl(a) >= 0.3).sort((x, y) => lvlOf(y.rank) - lvlOf(x.rank) || x.name.localeCompare(y.name)).map(a => ({ name:a.name, rank:RANKS[a.rank].label, online:isOn(a.name), board:boardSeats(db).includes(key(a.name)) })) };
+      if (what === 'chat') return { chat:db.chat.filter(m => m.user && !m.to && m.type !== 'system').slice(-12).map(m => ({ name:m.user, text:String(m.text || '').slice(0, 200), at:m.at || 0 })) };
+      return E('Unknown info request.');
+    }
     // for the Discord bot: every meeting, plain data (the bot decides which channel can see what)
     function meetFeed(db) {
       return meetList(db).map(m => { const rs = Object.entries(m.rsvp || {}), nm = k => (db.accounts[k] || {}).name || 'Deleted user';
@@ -3430,7 +3469,7 @@
       else delete eth.fixedPass;
       return { ethanCreated:ethanNew, gamevaultCreated:gvNew };
     }
-    return { meetFeed, meetDiscord:(db, d, op, x) => { liftExpired(db); return meetDiscord(db, d, op, x); }, gameBanOf:(db, name, id) => gameBanOf(db.accounts[key(name || '')], id), run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
+    return { botInfo, meetFeed, meetDiscord:(db, d, op, x) => { liftExpired(db); return meetDiscord(db, d, op, x); }, gameBanOf:(db, name, id) => gameBanOf(db.accounts[key(name || '')], id), run, view, who, ops, newDb, migrate, seed, trCreate, trAct, trSchedule, trStatsText, tick, linkCode, siteNameFor, TR_TYPES, setDuty, verifyStart, verifyFinish };
   }
 
   const API = { createCore, newDb, migrate, RANKS, RANK_ORDER, PERMS, LOCK_AREAS, DEFAULT_SETTINGS, ANN_KINDS, AV_OPTS, AV_DEFAULT, CMDS, REASON_LABEL, NAME_RE, RESERVED, LINK_RE, profanityScore, maskBad, lvlOf, key, esc };
