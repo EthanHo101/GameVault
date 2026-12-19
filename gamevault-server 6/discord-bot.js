@@ -1023,6 +1023,7 @@ async function onTraining(i) {
     const u = await i.client.users.fetch(r.user).catch(() => null);
     if (u) dm(u, emb(failed ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`,
       (failed ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (why ? `\n\n**Feedback:** ${why}` : '') + `\n\nYou can request again whenever you're ready.`, failed ? ORANGE : RED));
+    if (failed) { const fm = await i.guild.members.fetch(r.user).catch(() => null); trPostResult(i.guild, { type:r.type, name:fm ? fm.displayName : (u ? u.username : 'Unknown'), discordId:r.user, result:'fail', trainer:i.member.displayName }).catch(() => {}); }
     return reply(i, failed ? '📝 Marked as not passed. They got your feedback by DM.' : '❌ Denied. They got your reason by DM.');
   }
   if (act === 'tr_tm') {                                           // trainer set the start time
@@ -1068,6 +1069,7 @@ async function onTraining(i) {
     const pc = chanByWord(i.guild, 'promotions'); if (pc) pc.send({ embeds:[emb('📈 Promotion', `📈 ${m} passed their **${t.label}** and is now **${next.word}**!\nTrainer: ${i.user}`, GREEN)] }).catch(() => {});
     const sa = chanByWord(i.guild, 'staff-announcements'); if (sa) sa.send(`🎉 Congrats ${m} on passing your ${t.label} and becoming **${next.word}**!`).catch(() => {});
     dm(m.user, emb(`🎉 You passed your ${t.label}!`, `You're now **${next.word}** in GameVault. Check #staff-handbook for your new duties.`, GREEN));
+    trPostResult(i.guild, { type:r.type, name:m.displayName, discordId:m.id, result:'pass', trainer:i.member.displayName, panel:r.panel || null }).catch(() => {});
   }
 }
 
@@ -1147,6 +1149,7 @@ async function trSync(evt, r) {
   if (evt === 'expire' && u) dm(u, emb(`⌛ ${t.label} request closed`, `Nobody picked up your **${t.label}** request in 7 days, sorry! Request it again whenever you're ready.`, GREY));
   if ((evt === 'deny' || evt === 'fail') && u) dm(u, emb(evt === 'fail' ? `📝 ${t.label} result: not yet` : `❌ ${t.label} request denied`, (evt === 'fail' ? `You didn't pass your **${t.label}** this time, but you're close!` : `Your **${t.label}** request was denied.`) + (r.why ? `\n\n**Feedback:** ${r.why}` : '') + '\n\nYou can request again whenever you\'re ready.', evt === 'fail' ? ORANGE : RED));
   if ((evt === 'pass' || evt === 'fail') && u && r.card && r.card.length) dm(u, emb(`🎓 Your ${t.label} scorecard`, `${r.card.map(c => `${['✗', '〜', '✓'][c.s] || '•'} ${c.c}`).join('\n')}\n**Score ${r.card.reduce((n, c) => n + c.s, 0)}/${r.card.length * 2}**${r.why ? `\n💬 ${r.why}` : ''}\nRate your trainer on the website: \`/training rate ${r.id} 5\` (1–5 stars).`, BLUE));
+  if (evt === 'pass' || evt === 'fail') trPostResult(g, { type:r.type, name:r.user || r.discordTag || 'Unknown', discordId:r.discordId, result:evt, trainer:r.by || r.trainer || '', score:cardScore(r.card), panel:r.panel || null }).catch(() => {});
   if (evt === 'pass') {
     let promoted = false;
     const mem = r.discordId && await g.members.fetch(r.discordId).catch(() => null);
@@ -1172,6 +1175,7 @@ async function sessSync(evt, s) {
       `\n\n**Sections:** ${Object.values(SEC_NAMES).join(' · ')}`, BLUE);
     return out.send({ content:s.mode === 'group' && role ? `${role}` : undefined, embeds:[e], allowedMentions:{ roles:s.mode === 'group' && role ? [role.id] : [] } }).catch(() => {});
   }
+  if (evt === 'session_end' && !s.cancelled) for (const n of names) { const x = s.trainees[n]; if (x && (x.result === 'pass' || x.result === 'fail')) trPostResult(g, { type:s.type === 'all' ? (x.type || s.type) : s.type, label:t.label, name:n, discordId:x.discordId || null, result:x.result, trainer:s.hostName, score:cardScore(x.card), session:s.id }).catch(() => {}); }
   if (evt === 'session_end') {
     const lines = names.map(n => { const x = s.trainees[n]; return `${x.result === 'pass' ? '🎉' : x.result === 'fail' ? '📝' : '•'} **${n}**${x.result === 'pass' ? ' passed' : x.result === 'fail' ? ': not yet' : ''}`; });
     const e = emb(s.cancelled ? `🚫 ${t.label} session #${s.id} cancelled` : `🏁 ${t.label} session #${s.id} finished`,
@@ -1291,6 +1295,7 @@ async function meetSync(client) {
   try {
     const g = client.guilds.cache.first(); if (!g) return;
     const r = await meetFeed(); if (!r || !Array.isArray(r.meetings)) return;
+    MEET_CACHE = r.meetings;
     if (!HOOKS && r.siteBot) return;   // the copy of the bot inside the website already posts meetings: don't double up
     const S = DB.meet ||= { msgs:{} }, first = !S.seeded, t = Date.now();
     for (const m of r.meetings) {
@@ -1506,6 +1511,187 @@ cmd(LV.helper, new SlashCommandBuilder().setName('staffchat').setDescription('Se
   .addStringOption(o => o.setName('message').setDescription('Message').setRequired(true).setMaxLength(500)),
 i => { const r = siteRun(i, 'staffChat', { text:i.options.getString('message') }); return reply(i, r.err ? '❌ ' + r.err : '🛡️ Sent to the website staff chat.'); });
 
+/* ════════════════ 📋 TRAINING RESULTS CHANNEL ════════════════
+   Every training and tryout result (pass or not yet) is posted to #training-results by itself:
+   website requests, live website sessions and requests handled with the Discord buttons.
+   /training-results setup · post · history · stats · config */
+const TRR_KEEP = 1000;
+function trrList() { return DB.trResults || (DB.trResults = []); }
+function trrCfg() { return DB.trResultsCfg || (DB.trResultsCfg = { showFails:true, showScore:true }); }
+function trrEmbed(x) {
+  const t = TRAINING[x.type] || { emoji:'🎓', label:x.label || 'Training' }, pass = x.result === 'pass', cfg = trrCfg();
+  const e = new EmbedBuilder().setColor(pass ? GREEN : ORANGE).setTimestamp(x.at || Date.now())
+    .setTitle(`${pass ? '🎉' : '📝'} ${t.label}: ${pass ? 'PASSED' : 'not passed yet'}`)
+    .setDescription(`${x.mention || `**${x.name}**`} ${pass ? `passed their **${t.label}**${t.to ? ` and is now **${t.to}**` : ''}!` : `took their **${t.label}**. Not this time, but they can try again.`}`)
+    .addFields({ name:'Trainee', value:x.mention || x.name, inline:true }, { name:'Trainer', value:x.trainer || '—', inline:true }, { name:'Result', value:pass ? '✅ Pass' : '📝 Not yet', inline:true });
+  if (cfg.showScore && x.score) e.addFields({ name:'Score', value:String(x.score), inline:true });
+  if (x.session) e.addFields({ name:'Session', value:`#${x.session}`, inline:true });
+  if (x.panel && x.panel.length) e.addFields({ name:'Panel', value:x.panel.join(', ').slice(0, 300), inline:false });
+  if (pass && x.notes) e.addFields({ name:'Notes', value:String(x.notes).slice(0, 500) });
+  e.setFooter({ text:`Result #${x.n}${x.manual ? ' · posted by hand' : ''}` });
+  return e;
+}
+// x: { type, name, discordId?, result:'pass'|'fail', trainer, score?, notes?, session?, panel?, manual? }
+async function trPostResult(g, x) {
+  if (!g || !x || !x.name) return;
+  const L = trrList(), now = Date.now();
+  if (L.some(y => y.name === x.name && y.type === x.type && y.result === x.result && now - y.at < 10 * 60000)) return;   // the same result from two places
+  const rec = { n:(DB.trResultsN = (DB.trResultsN || 0) + 1), at:now, type:x.type, label:(TRAINING[x.type] || {}).label || x.label || 'Training', name:x.name, discordId:x.discordId || null,
+    result:x.result === 'pass' ? 'pass' : 'fail', trainer:String(x.trainer || '').slice(0, 80), score:x.score ? String(x.score).slice(0, 20) : '', notes:x.notes ? String(x.notes).slice(0, 500) : '', session:x.session || null, panel:x.panel || null, manual:!!x.manual };
+  L.push(rec); if (L.length > TRR_KEEP) L.splice(0, L.length - TRR_KEEP); save();
+  if (rec.result === 'fail' && !trrCfg().showFails) return;
+  const ch = chanByWord(g, 'training-results'); if (!ch) return;
+  const mem = rec.discordId && await g.members.fetch(rec.discordId).catch(() => null);
+  const sent = await ch.send({ embeds:[trrEmbed(Object.assign({}, rec, { mention:mem ? `${mem}` : null }))], allowedMentions:{ parse:[] } }).catch(e => { console.log('training results: ' + e.message); return null; });
+  if (sent) { rec.msg = sent.id; save(); }
+}
+const cardScore = card => card && card.length ? `${card.reduce((n, c) => n + (c.s || 0), 0)}/${card.length * 2}` : '';
+const trrFindType = q => { q = String(q || '').toLowerCase().trim(); if (TRAINING[q]) return q; return Object.keys(TRAINING).find(k => TRAINING[k].label.toLowerCase() === q) || Object.keys(TRAINING).find(k => TRAINING[k].label.toLowerCase().includes(q)) || null; };
+cmd(LV.helper, new SlashCommandBuilder().setName('training-results').setDescription('Training and tryout results')
+  .addSubcommand(s => s.setName('post').setDescription('Post a result by hand (Head Mod+). Doesn\'t change roles')
+    .addUserOption(o => o.setName('member').setDescription('Who took it').setRequired(true))
+    .addStringOption(o => o.setName('training').setDescription('Which training or tryout').setRequired(true).setAutocomplete(true))
+    .addStringOption(o => o.setName('result').setDescription('Result').setRequired(true).addChoices({ name:'🎉 Pass', value:'pass' }, { name:'📝 Not yet', value:'fail' }))
+    .addStringOption(o => o.setName('score').setDescription('e.g. 9/10').setMaxLength(20))
+    .addStringOption(o => o.setName('notes').setDescription('Shown on passes only').setMaxLength(400))
+    .addStringOption(o => o.setName('panel').setDescription('Others on the panel, comma separated').setMaxLength(200)))
+  .addSubcommand(s => s.setName('history').setDescription('Someone\'s training results').addUserOption(o => o.setName('member').setDescription('Member (default you)')))
+  .addSubcommand(s => s.setName('stats').setDescription('Pass rates and busiest trainers').addIntegerOption(o => o.setName('days').setDescription('Last how many days (default 30)').setMinValue(1).setMaxValue(365)))
+  .addSubcommand(s => s.setName('setup').setDescription('Make #training-results (Admin+)'))
+  .addSubcommand(s => s.setName('config').setDescription('What results show (Admin+)')
+    .addBooleanOption(o => o.setName('show-fails').setDescription('Post “not yet” results too'))
+    .addBooleanOption(o => o.setName('show-score').setDescription('Show scores'))),
+async i => {
+  const sub = i.options.getSubcommand(), lvl = levelOf(i.member);
+  if (sub === 'setup') {
+    if (lvl < LV.admin) return reply(i, '🔒 Admin+ only.');
+    if (chanByWord(i.guild, 'training-results')) return reply(i, `📋 ${chanByWord(i.guild, 'training-results')} is already set up.`);
+    const cat = (chanByWord(i.guild, 'training-requests') || chanByWord(i.guild, 'promotions') || {}).parentId || undefined;
+    const ch = await i.guild.channels.create({ name:'📋・training-results', type:ChannelType.GuildText, parent:cat, topic:'Every GameVault training and tryout result, posted automatically.',
+      permissionOverwrites:[{ id:i.guild.roles.everyone.id, allow:[PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny:[PermissionFlagsBits.SendMessages, PermissionFlagsBits.AddReactions] },
+        { id:i.guild.members.me.id, allow:[PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks] }] }).catch(e => ({ err:e.message }));
+    if (!ch || ch.err) return reply(i, `❌ Couldn't make the channel: ${(ch && ch.err) || 'unknown error'}`);
+    const p = await ch.send({ embeds:[emb('📋 Training results', 'Every training and tryout result shows up here by itself: who took it, who ran it, the result and the score.\n\n🎉 **Pass**: they\'re promoted (or join the team) straight away.\n📝 **Not yet**: they get feedback by DM and can request again.\n\nRequest a training with `/request-training`. Staff can look someone up with `/training-results history`.')] }).catch(() => null);
+    if (p) await p.pin().catch(() => {});
+    return reply(i, `📋 Made ${ch}. Results will be posted there from now on.`);
+  }
+  if (sub === 'config') {
+    if (lvl < LV.admin) return reply(i, '🔒 Admin+ only.');
+    const c = trrCfg(), f = i.options.getBoolean('show-fails'), s = i.options.getBoolean('show-score');
+    if (f !== null) c.showFails = f; if (s !== null) c.showScore = s; save();
+    return reply(i, `⚙️ “Not yet” results: **${c.showFails ? 'shown' : 'hidden'}** · Scores: **${c.showScore ? 'shown' : 'hidden'}**.`);
+  }
+  if (sub === 'post') {
+    if (lvl < LV.head) return reply(i, '🔒 Head Moderator+ only.');
+    const type = trrFindType(i.options.getString('training')); if (!type) return reply(i, '❌ I don\'t know that training. Pick one from the list.');
+    const u = i.options.getUser('member'), mem = await i.guild.members.fetch(u.id).catch(() => null), site = siteAcct(u.id);
+    const panel = (i.options.getString('panel') || '').split(',').map(x => x.trim()).filter(Boolean).slice(0, 10);
+    const before = trrList().length;
+    await trPostResult(i.guild, { type, name:site ? site.name : (mem ? mem.displayName : u.username), discordId:u.id, result:i.options.getString('result'), trainer:`${i.member.displayName}`, score:i.options.getString('score') || '', notes:i.options.getString('notes') || '', panel:panel.length ? panel : null, manual:true });
+    if (trrList().length === before) return reply(i, '⚠️ That exact result was already posted in the last 10 minutes.');
+    const ch = chanByWord(i.guild, 'training-results');
+    return reply(i, `📋 Result saved${ch ? ` and posted in ${ch}` : ' (make the channel with `/training-results setup` to post it)'}. Roles weren't changed: use \`/promote\` or the training request buttons for that.`);
+  }
+  if (sub === 'history') {
+    const u = i.options.getUser('member') || i.user;
+    if (u.id !== i.user.id && lvl < LV.helper) return reply(i, '🔒 Staff only.');
+    const site = siteAcct(u.id), mine = trrList().filter(x => x.discordId === u.id || (site && x.name === site.name)).slice(-15).reverse();
+    return reply(i, { embeds:[emb(`📋 ${u.username}'s training results`, mine.length ? mine.map(x => `${x.result === 'pass' ? '🎉' : '📝'} **${x.label}** · ${x.result === 'pass' ? 'passed' : 'not yet'}${x.score ? ` (${x.score})` : ''} · by ${x.trainer || '—'} · <t:${Math.floor(x.at / 1000)}:d>`).join('\n') : 'No results yet.')] });
+  }
+  if (sub === 'stats') {
+    const days = i.options.getInteger('days') || 30, from = Date.now() - days * 864e5, L = trrList().filter(x => x.at >= from);
+    if (!L.length) return reply(i, `No results in the last ${days} days.`);
+    const by = {}, tr = {};
+    for (const x of L) { (by[x.label] ||= { p:0, f:0 })[x.result === 'pass' ? 'p' : 'f']++; if (x.trainer) tr[x.trainer] = (tr[x.trainer] || 0) + 1; }
+    const pass = L.filter(x => x.result === 'pass').length;
+    const e = emb(`📊 Training results · last ${days} days`, `**${L.length}** results · **${pass}** passed · pass rate **${Math.round(pass / L.length * 100)}%**`)
+      .addFields({ name:'By training', value:Object.entries(by).sort((a, b) => (b[1].p + b[1].f) - (a[1].p + a[1].f)).slice(0, 12).map(([k, v]) => `**${k}**: ${v.p}/${v.p + v.f} passed (${Math.round(v.p / (v.p + v.f) * 100)}%)`).join('\n').slice(0, 1024) },
+        { name:'Busiest trainers', value:Object.entries(tr).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v], n) => `${['🥇', '🥈', '🥉'][n] || '•'} **${k}**: ${v}`).join('\n') || '—' });
+    return reply(i, { embeds:[e] });
+  }
+});
+
+/* ── 📅 /meeting: everything about a meeting from Discord (uses your linked GameVault account) ── */
+let MEET_CACHE = [];
+function meetVisible(i, m) {
+  const lvl = levelOf(i.member), has = w => { const r = roleByWord(i.guild, w); return !!(r && i.member.roles.cache.has(r.id)); };
+  const seeBoard = lvl >= LV.co || has('Management Board'), seeMgmt = seeBoard || has('Management Team');
+  return m.audience === 'staff' || (m.audience === 'mgmt' && seeMgmt) || (m.audience === 'board' && seeBoard);
+}
+async function meetPick(i, need) {   // the meeting named in the option, else the live one, else the next one
+  const r = await meetFeed(); const all = (r && r.meetings) || MEET_CACHE; if (r && r.meetings) MEET_CACHE = r.meetings;
+  const vis = all.filter(m => meetVisible(i, m)), q = (i.options.getString('meeting') || '').trim();
+  if (q) return vis.find(m => m.id === q) || vis.find(m => m.title.toLowerCase() === q.toLowerCase()) || vis.find(m => m.title.toLowerCase().includes(q.toLowerCase())) || null;
+  const open = vis.filter(m => need ? need.includes(m.status) : (m.status === 'live' || m.status === 'scheduled')).sort((a, b) => (a.status === 'live' ? -1 : 0) - (b.status === 'live' ? -1 : 0) || a.when - b.when);
+  return open[0] || null;
+}
+const meetOpt = (s, d) => s.addStringOption(o => o.setName('meeting').setDescription(d || 'Which meeting (default: the live one, or the next one)').setAutocomplete(true));
+const C_meeting = C.findIndex(x => x.data.name === 'meeting'); if (C_meeting >= 0) C.splice(C_meeting, 1);   // replaced by the full /meeting below
+cmd(LV.helper, new SlashCommandBuilder().setName('meeting').setDescription('GameVault meetings: schedule, RSVP, run and record them')
+  .addSubcommand(s => s.setName('schedule').setDescription('Schedule a meeting (Head Mod+, management or the board)')
+    .addStringOption(o => o.setName('title').setDescription('e.g. Weekly staff meeting').setRequired(true).setMaxLength(80))
+    .addStringOption(o => o.setName('when').setDescription('New York time: 2026-12-18 19:30 (or 7:30pm), or "in 2h"').setRequired(true).setMaxLength(30))
+    .addIntegerOption(o => o.setName('minutes').setDescription('How long (default 30)').setMinValue(5).setMaxValue(240))
+    .addStringOption(o => o.setName('who').setDescription('Who is invited (default all staff)').addChoices({ name:'All staff', value:'staff' }, { name:'Management', value:'mgmt' }, { name:'Management Board', value:'board' }))
+    .addStringOption(o => o.setName('agenda').setDescription('Agenda items, split with ;').setMaxLength(900)))
+  .addSubcommand(s => meetOpt(s.setName('info').setDescription('Details, RSVPs and agenda')))
+  .addSubcommand(s => meetOpt(s.setName('rsvp').setDescription('Say if you\'re coming').addStringOption(o => o.setName('answer').setDescription('Your answer').setRequired(true).addChoices({ name:'✅ Going', value:'yes' }, { name:'🤔 Maybe', value:'maybe' }, { name:'❌ Can\'t make it', value:'no' }))))
+  .addSubcommand(s => meetOpt(s.setName('checkin').setDescription('Check in to the live meeting')))
+  .addSubcommand(s => meetOpt(s.setName('agenda').setDescription('Add an agenda item').addStringOption(o => o.setName('item').setDescription('Agenda item').setRequired(true).setMaxLength(140))))
+  .addSubcommand(s => meetOpt(s.setName('start').setDescription('Start the meeting (host)')))
+  .addSubcommand(s => meetOpt(s.setName('decision').setDescription('Record a decision').addStringOption(o => o.setName('text').setDescription('What was decided').setRequired(true).setMaxLength(200))))
+  .addSubcommand(s => meetOpt(s.setName('action').setDescription('Add an action item').addStringOption(o => o.setName('text').setDescription('What needs doing').setRequired(true).setMaxLength(160)).addUserOption(o => o.setName('member').setDescription('Who does it (linked account)'))))
+  .addSubcommand(s => meetOpt(s.setName('end').setDescription('End the meeting and save the minutes (host)').addStringOption(o => o.setName('notes').setDescription('Minutes / notes').setMaxLength(1500))))
+  .addSubcommand(s => meetOpt(s.setName('cancel').setDescription('Cancel the meeting (host)')))
+  .addSubcommand(s => s.setName('announce').setDescription('Announce the next meeting in #staff-announcements (Head Mod+)').addStringOption(o => o.setName('meeting').setDescription('Which meeting').setAutocomplete(true)).addStringOption(o => o.setName('message').setDescription('Extra message').setMaxLength(500))),
+async i => {
+  const sub = i.options.getSubcommand();
+  if (sub === 'schedule') {
+    const when = parseMeetTime(i.options.getString('when'));
+    if (!when) return reply(i, '⚠️ I couldn\'t read that time. Use **2026-12-18 19:30** (New York time), **2026-12-18 7:30pm**, or **in 2h**.');
+    await i.deferReply({ ephemeral:true }).catch(() => {});
+    const r = await meetAct(i, 'create', { title:i.options.getString('title'), when, dur:i.options.getInteger('minutes') || 30, audience:i.options.getString('who') || 'staff', agenda:(i.options.getString('agenda') || '').split(';').map(x => x.trim()).filter(Boolean).join('\n') });
+    if (r && r.err) return i.editReply(`⚠️ ${r.err}`).catch(() => {});
+    await i.editReply(`📅 Scheduled for ${mts(when)} (${mts(when, 'R')}). It'll show up in the meeting channel in a moment.`).catch(() => {});
+    return setTimeout(() => meetSync(i.client), 1500);
+  }
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const m = await meetPick(i, sub === 'checkin' || sub === 'decision' || sub === 'end' ? ['live'] : sub === 'start' || sub === 'rsvp' ? ['scheduled'] : null);
+  if (!m) return i.editReply(sub === 'checkin' || sub === 'end' || sub === 'decision' ? '🔍 No live meeting right now.' : '🔍 I couldn\'t find that meeting. Try `/meetings list`.').catch(() => {});
+  if (sub === 'info') return i.editReply({ embeds:[meetCard(m)], components:meetButtons(m) }).catch(() => {});
+  if (sub === 'announce') {
+    if (levelOf(i.member) < LV.head) return i.editReply('🔒 Head Moderator+ only.').catch(() => {});
+    if (m.audience !== 'staff') return i.editReply('🔒 Only all-staff meetings are announced in #staff-announcements; management and board meetings stay in their own channels.').catch(() => {});
+    const ch = chanByWord(i.guild, 'staff-announcements'), role = roleByWord(i.guild, 'Staff Team'); if (!ch) return i.editReply('No #staff-announcements channel.').catch(() => {});
+    const msg = i.options.getString('message');
+    const e = emb(`📅 STAFF MEETING SCHEDULED: ${mcut(m.title, 150)}`, `${msg ? msg + '\n\n' : ''}🗓️ **${mts(m.when)}** (${mts(m.when, 'R')}) · ${m.dur} min\n🎤 Host: **${m.host}**\n` +
+      (m.agenda.length ? `\n**Agenda**\n${mcut(m.agenda.map(a => `▫️ ${a.text}`).join('\n'), 900)}\n` : '') + `\n✅ RSVP in ${chanByWord(i.guild, 'meetings') || '#meetings'} or with \`/meeting rsvp\`.\n🏛️ At start time open ${SITE} and type \`/meet\`.`, PURPLE);
+    await ch.send({ content:role ? `${role}` : undefined, embeds:[e], allowedMentions:{ roles:role ? [role.id] : [] } }).catch(() => {});
+    return i.editReply(`📣 Announced in ${ch}.`).catch(() => {});
+  }
+  const args = { id:m.id };
+  if (sub === 'rsvp') Object.assign(args, { what:'rsvp', value:i.options.getString('answer') });
+  if (sub === 'checkin') args.what = 'here';
+  if (sub === 'agenda') Object.assign(args, { what:'agendaAdd', text:i.options.getString('item') });
+  if (sub === 'start') args.what = 'start';
+  if (sub === 'decision') Object.assign(args, { what:'decision', text:i.options.getString('text') });
+  if (sub === 'action') { const u = i.options.getUser('member'), a = u && (siteAcct(u.id) || null); Object.assign(args, { what:'action', text:i.options.getString('text'), who:a ? a.name : (u ? (await i.guild.members.fetch(u.id).catch(() => null) || {}).displayName || u.username : '') }); }
+  if (sub === 'end') Object.assign(args, { what:'end', text:i.options.getString('notes') == null ? undefined : i.options.getString('notes') });
+  if (sub === 'cancel') args.what = 'cancel';
+  const r = await meetAct(i, 'ctl', args);
+  await i.editReply(r && r.err ? `⚠️ ${r.err}` : `${(r && r.msg) || 'Done.'} · **${mcut(m.title, 80)}**`).catch(() => {});
+  if (!(r && r.err)) setTimeout(() => meetSync(i.client), 1500);
+});
+async function onAutocomplete(i) {
+  const f = i.options.getFocused(true), q = String(f.value || '').toLowerCase();
+  if (f.name === 'training') return i.respond(Object.keys(TRAINING).filter(k => !q || TRAINING[k].label.toLowerCase().includes(q)).slice(0, 25).map(k => ({ name:`${TRAINING[k].label}`.slice(0, 100), value:k }))).catch(() => {});
+  if (f.name === 'meeting') {
+    const sub = i.options.getSubcommand(false), vis = MEET_CACHE.filter(m => meetVisible(i, m) && (m.status === 'live' || m.status === 'scheduled' || sub === 'info'));
+    return i.respond(vis.filter(m => !q || m.title.toLowerCase().includes(q)).sort((a, b) => a.when - b.when).slice(0, 25).map(m => ({ name:`${m.status === 'live' ? '🔴 ' : ''}${m.title} · ${new Date(m.when).toLocaleString('en-US', { timeZone:'America/New_York', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })} ET`.slice(0, 100), value:m.id }))).catch(() => {});
+  }
+  return i.respond([]).catch(() => {});
+}
+
 const HANDLED_BY_OTHER_BOTS = new Set(["warn", "warnings", "unwarn", "timeout", "untimeout", "kick", "ban", "unban", "purge", "slowmode", "lock", "unlock", "lockdown", "note", "notes", "history", "case", "reason", "nick", "restrict", "clearwarnings", "modstats", "voicekick", "role", "report", "appeal", "apply", "userinfo", "serverinfo", "avatar", "afk", "announce", "poll", "remind", "8ball", "coinflip", "roll"]);
 for (let k = C.length - 1; k >= 0; k--) if (HANDLED_BY_OTHER_BOTS.has(C[k].data.name)) C.splice(k, 1);
 // levels/XP turned off (Dec 2026): /rank and /leaderboard removed, no XP from chat. Saved XP data is kept.
@@ -1599,6 +1785,7 @@ function stopOtherCopies() {
   client.on('interactionCreate', async i => {
     try {
       if (!i.inGuild()) return;
+      if (i.isAutocomplete()) return await onAutocomplete(i);
       if (i.isChatInputCommand()) {
         const c = C.find(x => x.data.name === i.commandName); if (!c) return;
         if (levelOf(i.member) < c.need) return reply(i, `🔒 That's for **${rankName(c.need)}** and above.`);
