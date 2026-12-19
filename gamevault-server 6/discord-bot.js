@@ -1200,7 +1200,7 @@ async function onTrainingShared(i) {
     const res = core.trAct(db, sharedActor(i), a, b, f('why')); HOOKS.persist();
     return reply(i, res.err ? '❌ ' + res.err : res.msg);
   }
-  if (act === 'tr_tm') return reply(i, siteOut(siteRun(i, 'chat', { text:`/training time #${a} ${f('when')}` })));
+  if (act === 'tr_tm') return siteDo(i, 'trainingCmd', { text:`time #${a} ${f('when')}` });
   if (act !== 'tr') return;
   if (a === 'time') return i.showModal(modal(`tr_tm:${b}`, 'When does the training start?', [['when', 'In how long? (e.g. 30m, 2h, 1d)', false, true, '2h']]));
   if (a === 'deny' || a === 'fail') return i.showModal(modal(`tr_dm:${a}:${b}`, a === 'deny' ? 'Deny request' : 'Not passed yet', [['why', a === 'deny' ? 'Reason (sent to them)' : 'Feedback (sent to them)', true, false]]));
@@ -1467,49 +1467,123 @@ async i => {
 /* ── live training sessions from Discord (shared with the website) ── */
 const TYPE_CHOICES = [{ name:'ALL TRAINING (rooms A, B and C)', value:'all' }, ...Object.entries(TRAINING).map(([k, t]) => ({ name:`${t.label} (${t.from} → ${t.to})${t.exec ? ' · 3+ people' : ''}`.slice(0, 100), value:k }))].slice(0, 25);
 const SEC_CHOICES = [{ name:'👋 Introduction', value:'intro' }, { name:'📝 Rules quiz', value:'quiz' }, { name:'🎯 Practice yard', value:'practice' }, { name:'🧭 Situations', value:'situations' }, { name:'🎤 Interview', value:'interview' }];
-function siteRun(i, op, args) {
-  if (!HOOKS) return { err:'This works when the bot runs on the GameVault website server.' };
-  const name = siteAcct(i.user.id) && siteAcct(i.user.id).name;
-  if (!name) return { err:'Link your website account first: use `/link` here, then type the code in the site chat.' };
-  const r = HOOKS.core.run(HOOKS.db, { name }, op, args || {}); HOOKS.persist(); return r;
+/* website training from Discord: works when the bot runs inside the website AND when it runs on a PC (it goes through the signed /api/bot link) */
+async function siteRun(i, op, args) {
+  if (HOOKS) {
+    const name = siteAcct(i.user.id) && siteAcct(i.user.id).name;
+    if (!name) return { err:'Link your website account first: use `/verify` (or `/link`) here.' };
+    if (op === 'trainingCmd') { op = 'chat'; args = { text:'/training ' + String((args || {}).text || '').slice(0, 200) }; }
+    const r = HOOKS.core.run(HOOKS.db, { name }, op, args || {}); HOOKS.persist(); return r;
+  }
+  return (await siteApi('gvAct', { discordId:i.user.id, op, args:args || {} })) || { err:'The website didn\'t answer. Try again in a minute.' };
 }
-const siteOut = r => r.err ? '❌ ' + r.err : r.reply ? r.reply : r.msg || '✅ Done.';
+async function siteName(id) {   // a Discord member's GameVault name
+  if (HOOKS) { const a = siteAcct(id); return a ? a.name : null; }
+  const r = await gvInfo('profile', String(id)); return r && !r.err ? r.name : null;
+}
+const siteOut = r => !r ? '❌ The website didn\'t answer.' : r.err ? '❌ ' + r.err : r.ok === false ? '❌ ' + (r.reply || 'That didn\'t work.') : r.reply ? r.reply : r.msg || '✅ Done.';
+async function siteDo(i, op, args, after) {   // defer, run on the site, show the answer
+  if (!i.deferred && !i.replied) await i.deferReply({ ephemeral:true }).catch(() => {});
+  const r = await siteRun(i, op, args);
+  await i.editReply(siteOut(r) + (after && r && !r.err && r.ok !== false ? after : '')).catch(() => {});
+  return r;
+}
+const reqRef = i => '#' + String(i.options.getInteger('request'));
 cmd(LV.head, new SlashCommandBuilder().setName('training-host').setDescription('Host a live training session on the website')
   .addStringOption(o => o.setName('type').setDescription('Group session for this training type').addChoices(...TYPE_CHOICES))
   .addIntegerOption(o => o.setName('request').setDescription('Or: a request number for a 1-on-1')),
 i => {
   const type = i.options.getString('type'), req = i.options.getInteger('request');
   if (!type && !req) return reply(i, 'Pick a **type** for a group session, or a **request** number for a 1-on-1.');
-  return reply(i, siteOut(siteRun(i, 'trainingHost', { ref:req ? '#' + req : type })) + `\n\nRun it from the website's training panel, or here with \`/training-section\`, \`/training-grade\` and \`/training-cancel\`.`);
+  return siteDo(i, 'trainingHost', { ref:req ? '#' + req : type }, `\n\nRun it from the website's training panel, or here with \`/training-section\`, \`/training-grade\`, \`/training-grade-all\`, \`/training-kick\`, \`/training-announce\` and \`/training-session\`. It finishes by itself once everyone is graded.`);
 });
 cmd(0, new SlashCommandBuilder().setName('training-join').setDescription('Join a live training session (any rank: practice run if it isn\'t yours)'),
-i => reply(i, siteOut(siteRun(i, 'trainingJoin', {})) + `\n\nOpen ${SITE} and type \`/training panel\` in the chat to answer the quiz.`));
+i => siteDo(i, 'trainingJoin', {}, `\n\nOpen ${SITE} and type \`/training panel\` in the chat to answer the quiz.`));
 cmd(LV.head, new SlashCommandBuilder().setName('training-section').setDescription('Start or end a section of the session you are hosting')
   .addStringOption(o => o.setName('section').setDescription('Section').setRequired(true).addChoices(...SEC_CHOICES))
   .addStringOption(o => o.setName('action').setDescription('Start or end').setRequired(true).addChoices({ name:'Start', value:'start' }, { name:'End', value:'end' })),
-i => reply(i, siteOut(siteRun(i, 'trainingSection', { section:i.options.getString('section'), start:i.options.getString('action') === 'start' }))));
-cmd(LV.head, new SlashCommandBuilder().setName('training-grade').setDescription('Grade a trainee in the session you are hosting')
-  .addUserOption(o => o.setName('member').setDescription('Trainee (linked account)').setRequired(true))
+i => siteDo(i, 'trainingSection', { section:i.options.getString('section'), start:i.options.getString('action') === 'start' }));
+cmd(LV.head, new SlashCommandBuilder().setName('training-grade').setDescription('Grade trainees in the session you are hosting (up to 4 at once)')
+  .addStringOption(o => o.setName('result').setDescription('Result').setRequired(true).addChoices({ name:'🎉 Pass', value:'pass' }, { name:'📝 Not yet', value:'fail' }))
+  .addUserOption(o => o.setName('member').setDescription('Trainee (linked account)'))
+  .addStringOption(o => o.setName('player').setDescription('…or their GameVault name').setMaxLength(20))
+  .addUserOption(o => o.setName('member2').setDescription('Another trainee, same result'))
+  .addUserOption(o => o.setName('member3').setDescription('Another trainee, same result'))
+  .addUserOption(o => o.setName('member4').setDescription('Another trainee, same result'))
+  .addStringOption(o => o.setName('feedback').setDescription('Feedback for them').setMaxLength(400)),
+async i => {
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const names = [], missing = [];
+  for (const k of ['member', 'member2', 'member3', 'member4']) { const u = i.options.getUser(k); if (!u) continue; const n = await siteName(u.id); if (n) names.push(n); else missing.push(u.username); }
+  const p = (i.options.getString('player') || '').trim(); if (p) names.push(p);
+  if (!names.length) return i.editReply(missing.length ? `❌ ${missing.join(', ')} ha${missing.length > 1 ? 've' : 's'}n't linked a website account. Use their GameVault name in **player**, or grade on the website.` : 'Pick a **member** or type a **player** name.').catch(() => {});
+  const result = i.options.getString('result'), feedback = i.options.getString('feedback') || '';
+  const r = await siteRun(i, 'trainingGrade', { results:names.map(name => ({ name, result, feedback })) });
+  return i.editReply(siteOut(r) + (missing.length ? `\n⚠️ Not linked, so not graded: ${missing.join(', ')}` : '')).catch(() => {});
+});
+cmd(LV.head, new SlashCommandBuilder().setName('training-grade-all').setDescription('Give everyone not graded yet in your session the same result')
   .addStringOption(o => o.setName('result').setDescription('Result').setRequired(true).addChoices({ name:'🎉 Pass', value:'pass' }, { name:'📝 Not yet', value:'fail' }))
   .addStringOption(o => o.setName('feedback').setDescription('Feedback for them').setMaxLength(400)),
-i => {
-  const t = siteAcct(i.options.getUser('member').id);
-  if (!t) return reply(i, '❌ That member hasn\'t linked their website account (`/link`). Grade them on the website instead.');
-  return reply(i, siteOut(siteRun(i, 'trainingGrade', { results:[{ name:t.name, result:i.options.getString('result'), feedback:i.options.getString('feedback') || '' }] })));
+async i => {
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const me = await siteName(i.user.id); if (!me) return i.editReply('❌ Link your website account first with `/verify`.').catch(() => {});
+  const t = await gvInfo('training'); if (!t || t.err) return i.editReply('❌ ' + ((t && t.err) || 'The website didn\'t answer.')).catch(() => {});
+  const s = (t.sessions || []).find(x => x.host && x.host.toLowerCase() === me.toLowerCase()); if (!s) return i.editReply('❌ You aren\'t hosting a live session.').catch(() => {});
+  const todo = s.trainees.filter(x => !x.result).map(x => x.name); if (!todo.length) return i.editReply('✅ Everyone in your session already has a result.').catch(() => {});
+  const r = await siteRun(i, 'trainingGrade', { results:todo.map(name => ({ name, result:i.options.getString('result'), feedback:i.options.getString('feedback') || '' })) });
+  return i.editReply(siteOut(r)).catch(() => {});
 });
+cmd(LV.head, new SlashCommandBuilder().setName('training-kick').setDescription('Remove someone from the session you are hosting').addStringOption(o => o.setName('player').setDescription('Their GameVault name').setRequired(true).setMaxLength(20)),
+i => siteDo(i, 'trainingCtl', { what:'kick', name:i.options.getString('player') }));
+cmd(LV.head, new SlashCommandBuilder().setName('training-announce').setDescription('Message everyone in the session you are hosting').addStringOption(o => o.setName('message').setDescription('Message').setRequired(true).setMaxLength(200)),
+i => siteDo(i, 'trainingCtl', { what:'announce', text:i.options.getString('message') }));
+cmd(LV.head, new SlashCommandBuilder().setName('training-lock').setDescription('Open or close your session to new trainees').addBooleanOption(o => o.setName('open').setDescription('Let new trainees join?').setRequired(true)),
+i => siteDo(i, 'trainingCtl', { what:'join', on:i.options.getBoolean('open') }));
 cmd(LV.helper, new SlashCommandBuilder().setName('training-cancel').setDescription('Cancel the session you host (or leave the one you joined)'),
-i => reply(i, siteOut(siteRun(i, 'trainingCancelSession', {}))));
+i => siteDo(i, 'trainingCancelSession', {}));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-session').setDescription('Your live training session: trainees, roles and results'),
+async i => {
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const me = await siteName(i.user.id); if (!me) return i.editReply('❌ Link your website account first with `/verify`.').catch(() => {});
+  const t = await gvInfo('training'); if (!t || t.err) return i.editReply('❌ ' + ((t && t.err) || 'The website didn\'t answer.')).catch(() => {});
+  const s = (t.sessions || []).find(x => x.host.toLowerCase() === me.toLowerCase() || x.trainees.some(y => y.name.toLowerCase() === me.toLowerCase()) || x.roles.some(y => y.toLowerCase() === me.toLowerCase()));
+  if (!s) return i.editReply('You\'re not in a live training session. `/training-status` shows the live ones.').catch(() => {});
+  return i.editReply({ embeds:[emb(`${s.emoji} ${s.label} · session #${s.id}`, `Host **${s.host}** · ${s.mode === 'group' ? 'group session' : '1-on-1'}${s.section ? ` · now **${SEC_NAMES[s.section] || s.section}**` : ''}${s.joinOpen === false ? ' · 🔒 joining closed' : ''}\n\n` +
+    (s.trainees.length ? s.trainees.map(x => `${x.result === 'pass' ? '🎉' : x.result === 'fail' ? '📝' : '⏳'} **${x.name}**${x.result ? (x.result === 'pass' ? ' passed' : ': not yet') : ''}`).join('\n') : '*No trainees yet.*') +
+    (s.roles.length ? `\n\n🎭 Helping: ${s.roles.join(', ')}` : '') + `\n\nThe session finishes by itself once everyone is graded.`, BLUE)] }).catch(() => {});
+});
+cmd(LV.helper, new SlashCommandBuilder().setName('training-queue').setDescription('Website training requests: waiting and in progress')
+  .addStringOption(o => o.setName('show').setDescription('Which ones').addChoices({ name:'Waiting', value:'open' }, { name:'In progress', value:'accepted' }, { name:'Both', value:'both' })),
+async i => {
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const t = await gvInfo('training'); if (!t || t.err) return i.editReply('❌ ' + ((t && t.err) || 'The website didn\'t answer.')).catch(() => {});
+  const show = i.options.getString('show') || 'both', L = t.requests.filter(r => show === 'both' || r.status === show).slice(0, 20);
+  return i.editReply({ embeds:[emb('🎓 Training queue', L.length ? L.map(r => `${r.emoji} **#${r.id}** ${r.label} · **${r.user}** · ${r.status === 'accepted' ? `with ${r.trainer}${r.room ? ` (Room ${r.room})` : ''}${r.when ? ` · <t:${Math.floor(r.when / 1000)}:R>` : ''}` : `waiting <t:${Math.floor(r.at / 1000)}:R>`}`).join('\n') : 'Nothing here. 🎉', BLUE).setFooter({ text:'/training-accept · /training-schedule · /training-pass · /training-fail · /training-deny' })] }).catch(() => {});
+});
+const reqOpt = o => o.setName('request').setDescription('Request number (see /training-queue)').setRequired(true).setMinValue(1);
+cmd(LV.helper, new SlashCommandBuilder().setName('training-accept').setDescription('Take a website training request').addIntegerOption(reqOpt),
+i => siteDo(i, 'trainingAct', { action:'accept', id:reqRef(i) }, '\n\nSet a time with `/training-schedule`.'));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-deny').setDescription('Deny a website training request').addIntegerOption(reqOpt).addStringOption(o => o.setName('reason').setDescription('Sent to them').setRequired(true).setMaxLength(300)),
+i => siteDo(i, 'trainingAct', { action:'deny', id:reqRef(i), why:i.options.getString('reason') }));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-pass').setDescription('Pass a website training you ran (promotes them)').addIntegerOption(reqOpt),
+i => siteDo(i, 'trainingAct', { action:'pass', id:reqRef(i) }));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-fail').setDescription('Mark a website training as not passed yet').addIntegerOption(reqOpt).addStringOption(o => o.setName('feedback').setDescription('Sent to them').setRequired(true).setMaxLength(300)),
+i => siteDo(i, 'trainingAct', { action:'fail', id:reqRef(i), why:i.options.getString('feedback') }));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-schedule').setDescription('Set when a training you accepted starts').addIntegerOption(reqOpt).addStringOption(o => o.setName('when').setDescription('e.g. 30m, 2h, 1d').setRequired(true).setMaxLength(20)),
+i => siteDo(i, 'trainingCmd', { text:`time ${reqRef(i)} ${i.options.getString('when')}` }));
+cmd(LV.helper, new SlashCommandBuilder().setName('training-drop').setDescription('Give a request you accepted back to the waiting list, or cancel it').addIntegerOption(reqOpt),
+i => siteDo(i, 'trainingAct', { action:'cancel', id:reqRef(i) }));
 cmd(0, new SlashCommandBuilder().setName('training-status').setDescription('Live training sessions and waiting requests'),
-i => {
-  if (!HOOKS) return reply(i, 'This works when the bot runs on the GameVault website server.');
-  const db = HOOKS.db, live = Object.values(db.sessions || {}).filter(x => x.status === 'live' || x.status === 'grading'), wait = Object.values(db.training || {}).filter(r => r.status === 'open' || r.status === 'accepted');
-  const e = emb('🎓 Training status', (live.length ? '**Live sessions**\n' + live.map(x => `${(TRAINING[x.type] || { emoji:'🎓' }).emoji} #${x.id} **${(TRAINING[x.type] || { label:'All Training' }).label}** · host **${x.hostName}** · ${Object.keys(x.trainees).length} trainee(s)${x.section ? ` · now ${SEC_NAMES[x.section]}` : ''}`).join('\n') : '*No live sessions.*') +
-    '\n\n' + (wait.length ? '**Requests**\n' + wait.slice(0, 15).map(r => `${(TRAINING[r.type] || { emoji:'🎓' }).emoji} #${r.id} ${r.user || r.discordTag} · ${r.status === 'accepted' ? `with ${r.trainer} (Room ${r.room})` : 'waiting'}`).join('\n') : '*No requests waiting.*'), BLUE);
-  return reply(i, { embeds:[e] });
+async i => {
+  await i.deferReply({ ephemeral:true }).catch(() => {});
+  const t = await gvInfo('training'); if (!t || t.err) return i.editReply('❌ ' + ((t && t.err) || 'The website didn\'t answer.')).catch(() => {});
+  const e = emb('🎓 Training status', (t.sessions.length ? '**Live sessions**\n' + t.sessions.map(x => `${x.emoji} #${x.id} **${x.label}** · host **${x.host}** · ${x.trainees.length} trainee(s)${x.section ? ` · now ${SEC_NAMES[x.section] || x.section}` : ''}${x.joinOpen === false ? ' · 🔒 closed' : ''}`).join('\n') : '*No live sessions.*') +
+    '\n\n' + (t.requests.length ? '**Requests**\n' + t.requests.slice(0, 15).map(r => `${r.emoji} #${r.id} ${r.user} · ${r.status === 'accepted' ? `with ${r.trainer}${r.room ? ` (Room ${r.room})` : ''}` : 'waiting'}`).join('\n') : '*No requests waiting.*'), BLUE);
+  return i.editReply({ embeds:[e] }).catch(() => {});
 });
 cmd(LV.helper, new SlashCommandBuilder().setName('staffchat').setDescription('Send a message to the website staff chat')
   .addStringOption(o => o.setName('message').setDescription('Message').setRequired(true).setMaxLength(500)),
-i => { const r = siteRun(i, 'staffChat', { text:i.options.getString('message') }); return reply(i, r.err ? '❌ ' + r.err : '🛡️ Sent to the website staff chat.'); });
+async i => { await i.deferReply({ ephemeral:true }).catch(() => {}); const r = await siteRun(i, 'staffChat', { text:i.options.getString('message') }); return i.editReply(r && !r.err && r.ok !== false ? '🛡️ Sent to the website staff chat.' : siteOut(r)).catch(() => {}); });
 
 /* ════════════════ 📋 TRAINING RESULTS CHANNEL ════════════════
    Every training and tryout result (pass or not yet) is posted to #training-results by itself:
