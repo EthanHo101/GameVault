@@ -103,6 +103,13 @@ function botAct(discordId, op, args) {
   persist(); pushAll();
   return res;
 }
+// only one copy of the Discord bot may act at a time (website copy or a PC copy): the newest live one keeps the lease
+let botLease = null;
+function leaseBot(id, force) {
+  const t = Date.now(); id = String(id || '').slice(0, 80);
+  if (force || !botLease || botLease.id === id || t - botLease.at > 90000) { botLease = { id, at:t }; return { leader:true }; }
+  return { leader:false, other:botLease.id };
+}
 function botApi(req, res, headers) {
   const out = (code, obj) => { res.writeHead(code, { ...headers, 'Content-Type':'application/json' }); res.end(JSON.stringify(obj)); };
   const key = String(process.env.DISCORD_TOKEN || '').replace(/^Bot\s+/i, '').trim();
@@ -118,6 +125,7 @@ function botApi(req, res, headers) {
     if (m.op === 'verifyStart') r = core.verifyStart(db, String(a.name || '').slice(0, 30), String(a.discordId || ''), String(a.tag || '').slice(0, 40));
     else if (m.op === 'verifyFinish') r = core.verifyFinish(db, String(a.discordId || ''), String(a.code || '').slice(0, 10));
     else if (m.op === 'linkCode') r = core.linkCode(db, String(a.discordId || ''), String(a.tag || '').slice(0, 40));
+    else if (m.op === 'lease') return out(200, leaseBot(a.id, false));
     else if (m.op === 'gvInfo') return out(200, core.botInfo(db, String(a.what || ''), String(a.q || '').slice(0, 40), online()));
     else if (m.op === 'gvAct') return out(200, botAct(a.discordId, String(a.op || ''), a.args));
     else if (m.op === 'meetFeed') return out(200, { meetings:core.meetFeed(db), siteBot:!!global.GV_BOT });
@@ -177,13 +185,14 @@ wss.on('connection', (ws, req) => {
       }
       const d = JSON.stringify(m.d === undefined ? null : m.d); if (d.length > 8000) return;
       const out = JSON.stringify({ t:'sync', w:c.pos.w, from:c.name, d:m.d });
-      for (const o of conns) if (o !== c && o.name && o.pos && o.pos.w === c.pos.w && t - o.pos.at < 8000 && o.ws.readyState === 1) o.ws.send(out);
+      for (const o of conns) if (o !== c && o.name && o.pos && o.pos.w === c.pos.w && t - o.pos.at < IDLE_MS && o.ws.readyState === 1) o.ws.send(out);
       return;
     }
     if (m.t === 'pos' && c.name && m.w && core.gameBanOf(db, c.name, String(m.w).slice(0, 40))) {   // banned from this game: no position, no sync
       c.pos = null; const t = Date.now(); if (!c.gkAt || t - c.gkAt > 4000) { c.gkAt = t; send(c, { t:'gamekick', game:String(m.w).slice(0, 40), why:'You are banned from this game.' }); } return;
     }
-    if (m.t === 'pos') { if (c.name && m.w) { const fresh = !c.pos || c.pos.w !== String(m.w).slice(0, 40) || Date.now() - c.pos.at > 8000; c.since = fresh ? Date.now() : c.since; } if (c.name && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now() }; return; }
+    if (m.t === 'pos' && m.leave) { c.pos = null; return; }   // left the game
+    if (m.t === 'pos') { const who = pn(c); if (who && m.w) { const fresh = !c.pos || c.pos.w !== String(m.w).slice(0, 40) || Date.now() - c.pos.at > 8000; c.since = fresh ? Date.now() : c.since; } if (who && m.w) c.pos = { w:String(m.w).slice(0, 40), x:+m.x || 0, y:+m.y || 0, z:+m.z || 0, f:+m.f || 0, mv:!!m.mv, sw:!!m.sw, fp:!!m.fp, s:String(m.s || '').slice(0, 80), at:Date.now(), moved:(() => { const o = c.pos, now = Date.now(); if (!o || o.w !== String(m.w).slice(0, 40) || m.mv || Math.abs(o.x - (+m.x || 0)) + Math.abs(o.z - (+m.z || 0)) + Math.abs(o.f - (+m.f || 0)) > 0.05 || m.act) return now; return o.moved || now; })() }; return; }
     if (m.t !== 'op') return;
     const { id, op } = m, args = m.args || {};
     if (op === 'signout') { if (m.token) delete sessions[m.token]; c.name = null; c.codeRole = null; persist(); send(c, { t:'res', id, res:{ ok:true } }); return pushAll(); }
@@ -211,15 +220,21 @@ wss.on('connection', (ws, req) => {
   });
   ws.on('close', () => { conns.delete(c); pushAll(); });
 });
-/* live player positions: 10 times a second, each world gets everyone else's position */
+/* live player positions: 10 times a second, each world gets everyone else's position.
+   Players stay visible to everyone while they're in the game, even with the tab in the background;
+   only 20 minutes without moving takes them out (and tells them why). */
+const IDLE_MS = 20 * 60000;
+// guests (not signed in) are shown too, as “Guest 1234”
+function pn(c) { return c.name || c.guest || (c.guest = 'Guest ' + (1000 + Math.floor(Math.random() * 9000))); }
 setInterval(() => {
   const worlds = new Map(), t = Date.now();
-  for (const c of conns) if (c.pos && t - c.pos.at < 8000 && c.name) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
+  for (const c of conns) if (c.pos && pn(c) && (t - c.pos.at > IDLE_MS || t - (c.pos.moved || c.pos.at) > IDLE_MS)) { send(c, { t:'gamekick', game:'*', why:'💤 You were idle for 20 minutes, so you left the game. Come back any time!' }); c.pos = null; }
+  for (const c of conns) if (c.pos && pn(c)) { if (!worlds.has(c.pos.w)) worlds.set(c.pos.w, []); worlds.get(c.pos.w).push(c); }
   for (const [w, list] of worlds) for (const c of list) {
-    const host = list.reduce((a, b) => ((a.since || 0) <= (b.since || 0) ? a : b));
-    const others = list.filter(o => o !== c && Core.key(o.name) !== Core.key(c.name)).map(o => { const a = db.accounts[Core.key(o.name)]; return { n:a ? a.name : o.name, r:a ? a.rank : 'member', av:a && a.avatar, ...o.pos }; });
-    const ha = db.accounts[Core.key(host.name)];
-    send(c, { t:'players', w, list:others, host:ha ? ha.name : host.name });
+    const host = (list.filter(o => o.name).length ? list.filter(o => o.name) : list).reduce((a, b) => ((a.since || 0) <= (b.since || 0) ? a : b));   // guests can't run the world
+    const others = list.filter(o => o !== c && Core.key(pn(o)) !== Core.key(pn(c))).map(o => { const a = o.name && db.accounts[Core.key(o.name)]; return { n:a ? a.name : pn(o), guest:!o.name, r:a ? a.rank : 'member', av:a && a.avatar, ...o.pos, idle:t - (o.pos.moved || o.pos.at) > 120000 }; });
+    const ha = host.name && db.accounts[Core.key(host.name)];
+    send(c, { t:'players', w, list:others, host:ha ? ha.name : pn(host) });
   }
 }, 100);
 /* training: 15-minute reminders and closing requests nobody picked up in 7 days */
@@ -236,7 +251,7 @@ process.on('SIGTERM', async () => {
 });
 /* Discord bot: runs alongside the site when DISCORD_TOKEN is set (see discord-bot.js) */
 if (process.env.DISCORD_TOKEN) {
-  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); }, online:() => online(), act:botAct };   // lets the bot share training, /link and its data with the site
+  global.GV_HOOKS = { get db() { return db; }, core, persist:() => { persist(); pushAll(); }, online:() => online(), act:botAct, lease:leaseBot };   // lets the bot share training, /link and its data with the site
   try { require('./discord-bot.js'); console.log('Discord bot starting…'); }
   catch (e) { console.log('Discord bot could not start: ' + e.message); }
 }
