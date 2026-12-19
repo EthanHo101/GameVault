@@ -1685,11 +1685,148 @@ async i => {
 async function onAutocomplete(i) {
   const f = i.options.getFocused(true), q = String(f.value || '').toLowerCase();
   if (f.name === 'training') return i.respond(Object.keys(TRAINING).filter(k => !q || TRAINING[k].label.toLowerCase().includes(q)).slice(0, 25).map(k => ({ name:`${TRAINING[k].label}`.slice(0, 100), value:k }))).catch(() => {});
+  if (i.commandName === 'gv' && (f.name === 'player' || f.name === 'name' || f.name === 'game')) {
+    const d = await Promise.race([gvNames(), new Promise(r => setTimeout(() => r(GV_NAMES), 2000))]);
+    if (f.name === 'player') return i.respond([...new Set([...(q ? [f.value] : []), ...d.list.filter(n => !q || n.toLowerCase().includes(q))])].filter(Boolean).slice(0, 25).map(n => ({ name:String(n).slice(0, 100), value:String(n).slice(0, 20) }))).catch(() => {});
+    const gl = [...(f.name === 'game' ? [{ id:'all', title:'🎮 All games' }, { id:'training-center', title:'🏢 Training Center' }, { id:'meeting-hall', title:'🏛️ Meeting Hall' }] : []), ...d.games];
+    return i.respond(gl.filter(g => !q || g.title.toLowerCase().includes(q)).slice(0, 25).map(g => ({ name:g.title.slice(0, 100), value:g.id }))).catch(() => {});
+  }
   if (f.name === 'meeting') {
     const sub = i.options.getSubcommand(false), vis = MEET_CACHE.filter(m => meetVisible(i, m) && (m.status === 'live' || m.status === 'scheduled' || sub === 'info'));
     return i.respond(vis.filter(m => !q || m.title.toLowerCase().includes(q)).sort((a, b) => a.when - b.when).slice(0, 25).map(m => ({ name:`${m.status === 'live' ? '🔴 ' : ''}${m.title} · ${new Date(m.when).toLocaleString('en-US', { timeZone:'America/New_York', month:'short', day:'numeric', hour:'numeric', minute:'2-digit' })} ET`.slice(0, 100), value:m.id }))).catch(() => {});
   }
   return i.respond([]).catch(() => {});
+}
+
+/* ════════════════ 🎮 /gv: Discord ⇄ GameVault ════════════════
+   Look things up in the game, and (staff) moderate the game from Discord.
+   Actions run as your linked GameVault account (/verify), so the website's own rank rules decide what you may do. */
+async function gvInfo(what, q) {
+  if (HOOKS) return HOOKS.core.botInfo(HOOKS.db, what, q || '', HOOKS.online ? HOOKS.online() : []);
+  return siteApi('gvInfo', { what, q:q || '' });
+}
+async function gvAct(i, op, args) {
+  if (HOOKS && HOOKS.act) return HOOKS.act(i.user.id, op, args);
+  return siteApi('gvAct', { discordId:i.user.id, op, args });
+}
+const gvAgo = ms => ms ? `<t:${Math.floor(ms / 1000)}:R>` : 'never';
+const gvDur = s => { const m = String(s || '').trim().toLowerCase().match(/^(\d+(?:\.\d+)?)\s*(m|min|h|hr|d|w)?/); if (!m) return null; const n = +m[1], u = (m[2] || 'm')[0]; return u === 'm' ? n : u === 'h' ? n * 60 : u === 'd' ? n * 1440 : n * 10080; };
+const gvName = o => o.setName('player').setDescription('GameVault username').setRequired(true).setMaxLength(20).setAutocomplete(true);
+const gvReason = o => o.setName('reason').setDescription('Reason').setMaxLength(120);
+const GV_STAFF_SUBS = new Set(['warn', 'unwarn', 'mute', 'unmute', 'kick', 'gamekick', 'gameban', 'gameunban', 'suspend', 'ban', 'unban', 'announce', 'slowmode', 'lockdown', 'clearchat']);
+cmd(0, new SlashCommandBuilder().setName('gv').setDescription('GameVault: look things up in the game, or moderate it from Discord')
+  .addSubcommand(s => s.setName('online').setDescription('Who is on GameVault right now, and what they are playing'))
+  .addSubcommand(s => s.setName('profile').setDescription('A player\'s GameVault profile').addStringOption(o => o.setName('player').setDescription('GameVault username (default: you)').setMaxLength(20).setAutocomplete(true)).addUserOption(o => o.setName('member').setDescription('…or a Discord member with a linked account')))
+  .addSubcommand(s => s.setName('stats').setDescription('GameVault in numbers'))
+  .addSubcommand(s => s.setName('games').setDescription('Most played games'))
+  .addSubcommand(s => s.setName('game').setDescription('One game: plays, top scores, who\'s playing').addStringOption(o => o.setName('name').setDescription('Game').setRequired(true).setAutocomplete(true)))
+  .addSubcommand(s => s.setName('top').setDescription('Leaderboard: most active players and today\'s daily challenge'))
+  .addSubcommand(s => s.setName('staff').setDescription('GameVault staff and who is online'))
+  .addSubcommand(s => s.setName('chat').setDescription('The latest messages in the GameVault community chat'))
+  .addSubcommand(s => s.setName('say').setDescription('Send a message to the GameVault community chat (linked account)').addStringOption(o => o.setName('message').setDescription('Message').setRequired(true).setMaxLength(300)))
+  .addSubcommand(s => s.setName('warn').setDescription('Staff: warn a player on GameVault').addStringOption(gvName).addStringOption(o => gvReason(o).setRequired(true)))
+  .addSubcommand(s => s.setName('unwarn').setDescription('Staff: remove a warning').addStringOption(gvName))
+  .addSubcommand(s => s.setName('mute').setDescription('Staff: mute a player in GameVault chat').addStringOption(gvName).addStringOption(o => o.setName('time').setDescription('e.g. 10m, 2h, 1d (default 10m)').setMaxLength(10)).addStringOption(gvReason))
+  .addSubcommand(s => s.setName('unmute').setDescription('Staff: unmute a player').addStringOption(gvName))
+  .addSubcommand(s => s.setName('kick').setDescription('Staff: sign a player out of GameVault').addStringOption(gvName))
+  .addSubcommand(s => s.setName('gamekick').setDescription('Staff: pull a player out of the game they are playing').addStringOption(gvName).addStringOption(o => o.setName('game').setDescription('Only this game (default: whatever they are in)').setAutocomplete(true)))
+  .addSubcommand(s => s.setName('gameban').setDescription('Staff: ban a player from a game or all games').addStringOption(gvName).addStringOption(o => o.setName('game').setDescription('Game, or "all"').setRequired(true).setAutocomplete(true)).addStringOption(o => o.setName('time').setDescription('e.g. 1h, 1d, 7d, or "perm" (default 1d)').setMaxLength(10)).addStringOption(gvReason))
+  .addSubcommand(s => s.setName('gameunban').setDescription('Staff: lift a game ban').addStringOption(gvName).addStringOption(o => o.setName('game').setDescription('Game, or "all" (default all)').setAutocomplete(true)))
+  .addSubcommand(s => s.setName('suspend').setDescription('Staff: suspend a player from GameVault for a while').addStringOption(gvName).addStringOption(o => o.setName('time').setDescription('e.g. 12h, 3d, 1w').setRequired(true).setMaxLength(10)).addStringOption(gvReason))
+  .addSubcommand(s => s.setName('ban').setDescription('Staff: ban a player on GameVault').addStringOption(gvName).addStringOption(o => gvReason(o).setRequired(true)))
+  .addSubcommand(s => s.setName('unban').setDescription('Staff: unban a player').addStringOption(gvName))
+  .addSubcommand(s => s.setName('announce').setDescription('Admin: post an announcement on the GameVault website').addStringOption(o => o.setName('title').setDescription('Title').setRequired(true).setMaxLength(80)).addStringOption(o => o.setName('message').setDescription('Message').setMaxLength(1000)).addStringOption(o => o.setName('kind').setDescription('Style').addChoices({ name:'ℹ️ Info', value:'info' }, { name:'🎉 Event', value:'event' }, { name:'⚠️ Important', value:'warning' }, { name:'🛠️ Update', value:'update' })))
+  .addSubcommand(s => s.setName('slowmode').setDescription('Staff: set GameVault chat slow mode').addIntegerOption(o => o.setName('seconds').setDescription('0 turns it off').setRequired(true).setMinValue(0).setMaxValue(600)))
+  .addSubcommand(s => s.setName('lockdown').setDescription('Superadmin: lock or unlock the GameVault website').addBooleanOption(o => o.setName('on').setDescription('On or off').setRequired(true)).addStringOption(gvReason))
+  .addSubcommand(s => s.setName('clearchat').setDescription('Staff: clear the GameVault community chat')),
+async i => {
+  const sub = i.options.getSubcommand();
+  if (GV_STAFF_SUBS.has(sub) && levelOf(i.member) < LV.helper) return reply(i, '🔒 That\'s for staff.');
+  await i.deferReply({ ephemeral:!['online', 'stats', 'games', 'game', 'top', 'staff', 'profile'].includes(sub) }).catch(() => {});
+  const out = x => i.editReply(x).catch(() => {});
+  const bad = r => !r || r.err ? out(`⚠️ ${(r && r.err) || 'The website didn\'t answer (it may be waking up). Try again in a minute.'}`) : null;
+  // ── look-ups
+  if (sub === 'online') {
+    const r = await gvInfo('online'); if (bad(r)) return;
+    const byWhere = {}; for (const o of r.online) (byWhere[o.where || 'Browsing'] ||= []).push(o);
+    return out({ embeds:[emb(`🟢 ${r.total} online on GameVault`, r.total ? Object.entries(byWhere).sort((a, b) => b[1].length - a[1].length).map(([w, l]) => `**${w}** (${l.length})\n${l.slice(0, 15).map(o => `${o.name}${o.rank && o.rank !== 'Member' ? ` · ${o.rank}` : ''}`).join(', ')}`).join('\n\n').slice(0, 4000) : 'Nobody is on right now.', GREEN).setURL(SITE)] });
+  }
+  if (sub === 'profile') {
+    const u = i.options.getUser('member'), q = i.options.getString('player') || (u ? u.id : i.user.id);
+    const r = await gvInfo('profile', q); if (bad(r)) return;
+    const e = emb(`${r.online ? '🟢' : '⚫'} ${r.name}`, `${r.badge ? `🏷️ **${r.badge}**\n` : ''}**${r.rank}**${r.board ? ' · ⚖️ Management Board' : ''}${r.teams.length ? `\n🧩 ${r.teams.join(', ')}` : ''}`, r.staff ? PURPLE : BLUE)
+      .addFields({ name:'Status', value:r.status, inline:true }, { name:'Joined', value:r.created ? `<t:${Math.floor(r.created / 1000)}:D>` : '—', inline:true }, { name:'Last seen', value:r.online ? `Online now${r.where ? ` · ${r.where}` : ''}` : gvAgo(r.lastSeen), inline:true },
+        { name:'Plays', value:String(r.plays), inline:true }, { name:'Library', value:`${r.games} games`, inline:true }, { name:'Discord', value:r.linked ? '✅ Linked' : '❌ Not linked', inline:true });
+    if (r.top.length) e.addFields({ name:'Most played', value:r.top.join('\n') });
+    return out({ embeds:[e] });
+  }
+  if (sub === 'stats') {
+    const r = await gvInfo('stats'); if (bad(r)) return;
+    return out({ embeds:[emb('📊 GameVault in numbers', null, PURPLE).setURL(SITE).addFields(
+      { name:'👥 Accounts', value:String(r.accounts), inline:true }, { name:'🟢 Online', value:String(r.online), inline:true }, { name:'⭐ Staff', value:String(r.staff), inline:true },
+      { name:'🎮 Games', value:String(r.games), inline:true }, { name:'▶️ Total plays', value:r.plays.toLocaleString(), inline:true }, { name:'🎓 Open trainings', value:String(r.trainings), inline:true },
+      { name:'📅 Upcoming meetings', value:String(r.meetings), inline:true }, { name:'🐢 Slow mode', value:r.slow ? `${r.slow}s` : 'Off', inline:true }, { name:'🔒 Lockdown', value:r.lockdown ? 'ON' : 'Off', inline:true })] });
+  }
+  if (sub === 'games') {
+    const r = await gvInfo('games'); if (bad(r)) return;
+    return out({ embeds:[emb('🎮 Most played on GameVault', r.games.length ? r.games.map((g, n) => `${['🥇', '🥈', '🥉'][n] || `**${n + 1}.**`} **${g.title}** · ${g.plays.toLocaleString()} plays · ${g.players} players`).join('\n') : 'Nothing played yet.', PURPLE).setURL(SITE).setFooter({ text:`${r.list.length} games on GameVault · /gv game for details` })] });
+  }
+  if (sub === 'game') {
+    const r = await gvInfo('game', i.options.getString('name')); if (bad(r)) return;
+    const e = emb(`🎮 ${r.title}`, r.desc ? mcut(r.desc, 300) : null, PURPLE).setURL(SITE).addFields({ name:'Plays', value:r.plays.toLocaleString(), inline:true }, { name:'Players', value:String(r.players), inline:true }, { name:'Playing now', value:r.playingNow.length ? r.playingNow.slice(0, 10).join(', ') : 'Nobody', inline:true });
+    if (r.best.length) e.addFields({ name:'🏆 Top scores', value:r.best.map((b, n) => `${['🥇', '🥈', '🥉'][n] || `${n + 1}.`} **${b.name}** · ${Number(b.score).toLocaleString()}`).join('\n') });
+    return out({ embeds:[e] });
+  }
+  if (sub === 'top') {
+    const r = await gvInfo('top'); if (bad(r)) return;
+    return out({ embeds:[emb('🏆 GameVault leaderboard', null, 0xF5B300).setURL(SITE).addFields(
+      { name:'Most active players', value:r.players.length ? r.players.map((p, n) => `${['🥇', '🥈', '🥉'][n] || `${n + 1}.`} **${p.name}** · ${p.plays} plays`).join('\n') : '—', inline:true },
+      { name:'📅 Today\'s daily challenge', value:r.daily.length ? r.daily.map((d, n) => `${['🥇', '🥈', '🥉'][n] || `${n + 1}.`} **${d.name}** · ${d.r}/10`).join('\n') : 'Nobody yet: play it on the site!', inline:true })] });
+  }
+  if (sub === 'staff') {
+    const r = await gvInfo('staff'); if (bad(r)) return;
+    const by = {}; for (const s of r.staff) (by[s.rank] ||= []).push(s);
+    return out({ embeds:[emb(`⭐ GameVault staff (${r.staff.length})`, Object.entries(by).map(([rk, l]) => `**${rk}**\n${l.map(s => `${s.online ? '🟢' : '⚫'} ${s.name}${s.board ? ' ⚖️' : ''}`).join(' · ')}`).join('\n\n').slice(0, 4000) || 'No staff yet.', PURPLE).setFooter({ text:'🟢 online on the website · ⚖️ Management Board' })] });
+  }
+  if (sub === 'chat') {
+    const r = await gvInfo('chat'); if (bad(r)) return;
+    return out({ embeds:[emb('💬 GameVault community chat', r.chat.length ? r.chat.map(m => `**${m.name}**: ${m.text.replace(/[*_`~|]/g, '')}`).join('\n').slice(0, 4000) : 'Quiet in there.', BLUE).setURL(SITE)] });
+  }
+  // ── actions (as your linked account)
+  const p = (i.options.getString('player') || '').trim(), reason = i.options.getString('reason') || '';
+  let op, args;
+  if (sub === 'say') { op = 'chat'; args = { text:i.options.getString('message') }; }
+  if (sub === 'warn') { op = 'warn'; args = { name:p, reason }; }
+  if (sub === 'unwarn') { op = 'unwarn'; args = { name:p }; }
+  if (sub === 'mute') { const m = gvDur(i.options.getString('time') || '10m'); if (!m) return out('⚠️ Time like 10m, 2h or 1d.'); op = 'mute'; args = { name:p, minutes:Math.round(m), reason }; }
+  if (sub === 'unmute') { op = 'unmute'; args = { name:p }; }
+  if (sub === 'kick') { op = 'kick'; args = { name:p }; }
+  if (sub === 'gamekick') { op = 'gameKick'; args = { name:p, game:i.options.getString('game') || '' }; }
+  if (sub === 'gameban') { const t = (i.options.getString('time') || '1d').toLowerCase(); const perm = /^(perm|forever)/.test(t), m = perm ? 0 : gvDur(t); if (!perm && !m) return out('⚠️ Time like 1h, 1d, 7d or perm.'); op = 'gameBan'; args = { name:p, game:i.options.getString('game'), hours:perm ? 0 : Math.max(1, Math.round(m / 60)), reason }; }
+  if (sub === 'gameunban') { op = 'gameUnban'; args = { name:p, game:i.options.getString('game') || 'all' }; }
+  if (sub === 'suspend') { const m = gvDur(i.options.getString('time')); if (!m) return out('⚠️ Time like 12h, 3d or 1w.'); op = 'suspend'; args = { name:p, hours:Math.max(1, Math.round(m / 60)), reason }; }
+  if (sub === 'ban') { op = 'ban'; args = { name:p, reason }; }
+  if (sub === 'unban') { op = 'unban'; args = { name:p }; }
+  if (sub === 'announce') { op = 'announce'; args = { title:i.options.getString('title'), body:i.options.getString('message') || '', kind:i.options.getString('kind') || 'info', audience:'all' }; }
+  if (sub === 'slowmode') { op = 'slow'; args = { s:i.options.getInteger('seconds') }; }
+  if (sub === 'lockdown') { op = 'lockdown'; args = { on:i.options.getBoolean('on'), reason }; }
+  if (sub === 'clearchat') { op = 'clearChat'; args = {}; }
+  if (!op) return out('Unknown command.');
+  const r = await gvAct(i, op, args);
+  if (!r) return out('⚠️ The website didn\'t answer. Try again in a minute.');
+  if (r.err || r.ok === false) return out(`⚠️ ${r.err || r.reply || 'That didn\'t work.'}`);
+  const msg = r.msg || r.reply || (sub === 'say' ? '💬 Sent to the GameVault chat.' : 'Done.');
+  await out(`${r.icon || '✅'} ${msg}`.replace(/^(\S+) \1/, '$1'));
+  if (sub !== 'say') { const ml = chanByWord(i.guild, 'mod-log'); if (ml) ml.send({ embeds:[emb('🎮 GameVault action from Discord', `${i.user} (${i.member.displayName}) used \`/gv ${sub}\`${p ? ` on **${p}**` : ''}${reason ? `\n**Reason:** ${reason}` : ''}\n${msg}`, ORANGE)], allowedMentions:{ parse:[] } }).catch(() => {}); }
+});
+let GV_NAMES = { at:0, list:[], games:[] };
+async function gvNames() {
+  if (Date.now() - GV_NAMES.at < 120000) return GV_NAMES;
+  GV_NAMES.at = Date.now();   // don't hammer the site while a request is out
+  const [s, g, o] = await Promise.all([gvInfo('staff'), gvInfo('games'), gvInfo('online')]);
+  const names = new Set([...(o && o.online || []).map(x => x.name), ...(s && s.staff || []).map(x => x.name), ...((g && g.games) || []).flatMap(x => x.best.map(b => b.name))]);
+  GV_NAMES = { at:Date.now(), list:[...names], games:(g && g.list) || [] };
+  return GV_NAMES;
 }
 
 const HANDLED_BY_OTHER_BOTS = new Set(["warn", "warnings", "unwarn", "timeout", "untimeout", "kick", "ban", "unban", "purge", "slowmode", "lock", "unlock", "lockdown", "note", "notes", "history", "case", "reason", "nick", "restrict", "clearwarnings", "modstats", "voicekick", "role", "report", "appeal", "apply", "userinfo", "serverinfo", "avatar", "afk", "announce", "poll", "remind", "8ball", "coinflip", "roll"]);
