@@ -88,13 +88,15 @@ const server = http.createServer((req, res) => {
 /* ── the Discord bot running on a PC asks the site to verify people ──
    Each request is signed with the bot token, which the site also has as DISCORD_TOKEN. Nothing else can call it. */
 /* Discord commands that act in the game: they run as the member's linked GameVault account, so the site's own rank rules decide what's allowed */
-const BOT_OPS = new Set(['chat', 'warn', 'unwarn', 'mute', 'unmute', 'kick', 'gameKick', 'gameBan', 'gameUnban', 'suspend', 'ban', 'unban', 'announce', 'slow', 'lockdown', 'clearChat']);
+const BOT_OPS = new Set(['chat', 'warn', 'unwarn', 'mute', 'unmute', 'kick', 'gameKick', 'gameBan', 'gameUnban', 'suspend', 'ban', 'unban', 'announce', 'slow', 'lockdown', 'clearChat',
+  'staffChat', 'trainingRequest', 'trainingAct', 'trainingStep', 'trainingHost', 'trainingJoin', 'trainingSection', 'trainingGrade', 'trainingCancelSession', 'trainingCtl', 'trainingCmd']);
 function botAct(discordId, op, args) {
   const a = Object.values(db.accounts).find(x => x.discordId && String(x.discordId) === String(discordId || ''));
   if (!a) return { err:'Your Discord isn’t linked to a GameVault account yet. Use /verify first.' };
   if (!BOT_OPS.has(op)) return { err:'That can’t be done from Discord.' };
   args = args && typeof args === 'object' ? args : {};
   if (op === 'chat') args = { text:String(args.text || '').replace(/^\/+/, '').slice(0, 300) };   // plain chat only, no site commands
+  if (op === 'trainingCmd') { op = 'chat'; args = { text:'/training ' + String(args.text || '').replace(/^\/+/, '').slice(0, 200) }; }   // only /training … site commands
   const res = core.run(db, { name:a.name }, op, args, { online:online() });
   if (res.kick) kick(res.kick, res.msg);
   if (res.gameKick) gameKick(res.gameKick.name, res.gameKick.game, res.msg || res.reply);
