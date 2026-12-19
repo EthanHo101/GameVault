@@ -822,6 +822,7 @@ function scheduleGiveaway(client, id) {
   gwTimers[id] = setTimeout(() => wait > 2 ** 31 - 1 ? scheduleGiveaway(client, id) : endGiveaway(client, id), Math.max(0, Math.min(wait, 2 ** 31 - 1)));
 }
 async function endGiveaway(client, id, reroll = false) {
+  if (STANDBY) return setTimeout(() => endGiveaway(client, id, reroll), 60000);   // the active copy ends it
   const g = DB.giveaways[id]; if (!g) return; clearTimeout(gwTimers[id]);
   const ch = await client.channels.fetch(g.ch).catch(() => null); if (!ch) return;
   const pool = [...g.entries], won = [];
@@ -848,6 +849,7 @@ async i => {
 let remTimer = null;
 function scheduleReminders(client) {
   clearTimeout(remTimer); DB.reminders ||= [];
+  if (STANDBY) { remTimer = setTimeout(() => scheduleReminders(client), 60000); return; }
   const due = DB.reminders.filter(r => r.at <= Date.now());
   for (const r of due) client.users.fetch(r.user).then(u => dm(u, emb('⏰ Reminder', r.text, BLUE))).catch(() => {});
   if (due.length) { DB.reminders = DB.reminders.filter(r => r.at > Date.now()); save(); }
@@ -1075,6 +1077,7 @@ async function onTraining(i) {
 
 // bot on a PC: 15-minute reminders and closing requests nobody picked up in 7 days
 async function trTickLocal(client) {
+  if (STANDBY) return;
   const g = client.guilds.cache.first(); if (!g) return; let changed = false; const now = Date.now();
   for (const r of Object.values(DB.training || {})) {
     const t = TRAINING[r.type]; if (!t) continue;
@@ -1291,7 +1294,7 @@ function meetMinutes(m) {
 const meetHash = m => JSON.stringify([m.title, m.when, m.dur, m.status, m.going, m.maybe, m.no, m.agenda, m.invited]);
 let meetBusy = false;
 async function meetSync(client) {
-  if (meetBusy) return; meetBusy = true;
+  if (meetBusy || STANDBY) return; meetBusy = true;
   try {
     const g = client.guilds.cache.first(); if (!g) return;
     const r = await meetFeed(); if (!r || !Array.isArray(r.meetings)) return;
@@ -1921,6 +1924,21 @@ function startKeepAlive() {
   setInterval(() => fetch(url.replace(/\/$/, '') + '/api/health').catch(() => {}), 10 * 60000);
 }
 
+/* ════════════════ ONE ACTIVE COPY ════════════════
+   The bot can run inside the website AND on a PC with the same token. Both would answer every command and post
+   every message, so everything showed up twice. Now the copies take turns through the website: only the one holding
+   the "lease" acts, the other waits quietly (the copy inside the website always wins). */
+let STANDBY = false;
+const INSTANCE = `${HOOKS ? 'website' : (process.env.COMPUTERNAME || require('os').hostname() || 'pc')}:${process.pid}:${crypto.randomBytes(3).toString('hex')}`;
+async function leaseTick() {
+  let r = null;
+  try { r = HOOKS && HOOKS.lease ? HOOKS.lease(INSTANCE, true) : await siteApi('lease', { id:INSTANCE }); } catch (_) {}
+  if (!r || typeof r.leader !== 'boolean') return;            // website unreachable: keep doing what we were doing
+  const was = STANDBY; STANDBY = !r.leader;
+  if (STANDBY && !was) console.log(`💤 Another copy of the bot is active (${String(r.other || 'the website').split(':')[0]}). This copy is waiting quietly so nothing is posted twice.`);
+  if (!STANDBY && was) console.log('✅ This copy of the bot is now the active one.');
+}
+
 /* ════════════════ CLIENT ════════════════ */
 async function getToken() {
   const envFile = path.join(__dirname, '.env');
@@ -1948,7 +1966,9 @@ function stopOtherCopies() {
 (async () => {
   stopOtherCopies();
   const TOKEN = (await getToken()).replace(/^Bot\s+/i, ''); API_TOKEN = TOKEN;
+  await leaseTick(); setInterval(() => leaseTick().catch(() => {}), 30000);
   const client = new Client({ intents:[GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildModeration], partials:[Partials.GuildMember] });
+  { const on = client.on.bind(client); client.on = (ev, fn) => on(ev, ev === 'ready' || ev === 'clientReady' || ev === 'error' ? fn : (...a) => { if (!STANDBY) return fn(...a); }); }   // a waiting copy ignores everything
 
   client.once('ready', async () => {
     console.log(`✅ Online as ${client.user.tag} in ${client.guilds.cache.size} server(s).`);
