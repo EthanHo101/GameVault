@@ -3726,7 +3726,10 @@ function syncHost() {
   if (!NET.host || NET.hostW !== SYNC.w || performance.now() - (NET.playersAt || 0) > 3000) return true;
   return key(NET.host) === key(S.me.name);
 }
-function sendPos(p) { if (NET.mode === 'server' && NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify(Object.assign({ t:'pos' }, p))); }
+function sendPos(p) { if (NET.mode === 'server' && NET.ws && NET.ws.readyState === 1) { NET.ws.send(JSON.stringify(Object.assign({ t:'pos' }, p, p.leave ? {} : { act:Date.now() - (NET.actAt || 0) < 5000 }))); if (!p.leave) { NET.lastPos = p; NET.lastPosAt = Date.now(); } } }
+// keep showing up to everyone while the game is open, even when this tab is in the background (the 3D loop pauses there)
+setInterval(() => { if (typeof Game3D !== 'undefined' && Game3D.running && NET.lastPos && Date.now() - (NET.lastPosAt || 0) > 2500) sendPos(Object.assign({}, NET.lastPos, { mv:false })); }, 3000);
+['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev => addEventListener(ev, () => { NET.actAt = Date.now(); }, { passive:true, capture:true }));
 function setConn(state) {
   const el = $('connPill'); if (!el) return;
   el.className = 'conn-pill ' + state;
@@ -7784,6 +7787,7 @@ const Game3D = (() => {
   }
 
   function quit() {
+    sendPos({ leave:true }); NET.lastPos = null;   // others stop seeing you right away
     syncOff();
     if (G) {
       if (G.started && G.api) G.api.save(true);
