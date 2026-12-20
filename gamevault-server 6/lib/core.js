@@ -159,8 +159,10 @@
     const SHOP_ADMINS = ['gamevault', 'ethanh2905'];
     const SHOP_ITEMS = { polo:{ name:'GameVault Polo', desc:'Purple Gildan 8800 DryBlend sport shirt. Big GameVault logo on the front, GAME VAULT across the back and the logo on both sleeves.', sizes:['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] } };
     const isShopAdmin = w => !!(w && w.acct && SHOP_ADMINS.includes(key(w.acct.name)));
-    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; return C; };
+    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; if (C.payLinkBig === undefined) C.payLinkBig = 'https://square.link/u/r5urKnmd'; return C; };   // GameVault Polo (2XL–5XL) Square checkout
     const BIG_SIZES = ['2XL', '3XL', '4XL', '5XL'];
+    const linkFor = (C, size) => (BIG_SIZES.includes(size) && C.payLinkBig) || C.payLink || '';   // 2XL and up can have their own checkout link
+    const badPayLink = l => !/^https:\/\/\S+$/i.test(l) ? 'must start with https://' : /squareup\.com\/(dashboard|login)|\/dashboard\//i.test(l) ? 'is a Square dashboard page that only you can open. Use the item’s checkout link instead (Square → Payment links, it looks like https://square.link/u/…)' : '';
     const sizePrice = (C, size) => +((+C.price || 0) + (BIG_SIZES.includes(size) ? (+C.bigExtra || 0) : 0)).toFixed(2);   // 2XL and up cost a bit more to print
     function notify(db, name, icon, text) { const a = db.accounts[key(name)]; if (!a) return; a.notifs.unshift({ id:uid(), icon, text:String(text).slice(0, 200), at:now(), read:false }); a.notifs = a.notifs.slice(0, 50); }
     const E = err => ({ err });
@@ -1716,12 +1718,11 @@
         const C = shopCfg(db), it = SHOP_ITEMS[item] ? item : 'polo', I = SHOP_ITEMS[it];
         if (!C.open) return E('The shop is closed right now. Check back soon!');
         if (!I.sizes.includes(size)) return E('Pick a size.');
-        qty = 1;   // one shirt per person
+        qty = 1;   // one shirt per order (order again for more)
         note = String(note || '').trim().slice(0, 200);
         if (/\b\d{1,5}\s+\w+\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|ct|court|way)\b/i.test(note) || /\b\d{5}(-\d{4})?\b/.test(note)) return E('Please don’t put your address here. You’ll enter it on the secure payment page.');
         const O = db.shirtOrders || (db.shirtOrders = []);
-        const had = O.find(o => key(o.user) === key(w.acct.name) && !['declined', 'cancelled', 'refunded'].includes(o.status));
-        if (had) return E(`You already have a GameVault shirt order (#${had.n}). It’s one shirt per person.`);
+        if (O.filter(o => key(o.user) === key(w.acct.name) && ['pending', 'approved'].includes(o.status)).length >= 3) return E('You have 3 orders waiting to be approved or paid. Pay for or cancel one before ordering again.');
         const n = (db.shirtSeq = (db.shirtSeq || 0) + 1), at = now();
         const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:'pending', at, upd:at, history:[{ s:'pending', by:w.acct.name, at }] };
         O.unshift(o); if (O.length > 500) O.splice(500);
@@ -1743,8 +1744,9 @@
         const step = (s, msg, icon) => { o.status = s; o.upd = at; if (note) o.adminNote = note; o.history.push({ s, by:w.acct.name, at, note }); notify(db, o.user, icon, msg + (note ? ` Note: ${note.slice(0, 100)}` : '')); return OK(`Order #${o.n}: ${s}.`, { icon }); };
         if (action === 'approve') {
           if (o.status !== 'pending') return E('Only waiting orders can be approved.');
-          const link = String(payLink || C.payLink || '').trim();
-          if (!/^https:\/\/\S+$/i.test(link)) return E('Add a payment link first (in Shop settings, or for this order). It must start with https://');
+          const link = String(payLink || linkFor(C, o.size)).trim();
+          if (!link) return E(`Add a payment link for size ${o.size} first (in Shop settings, or for this order).`);
+          if (badPayLink(link)) return E('That payment link ' + badPayLink(link) + '.');
           if (price !== undefined && price !== '' && !(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.');
           o.price = +price > 0 ? +(+price).toFixed(2) : sizePrice(C, o.size); o.total = +(o.price * o.qty).toFixed(2);   // the shop's current price unless a special one is set
           o.payLink = link.slice(0, 300);
@@ -1758,13 +1760,14 @@
         if (action === 'delete') { db.shirtOrders = db.shirtOrders.filter(x => x !== o); return OK(`Order #${o.n} deleted.`, { icon:'🗑️' }); }
         return E('Unknown action.');
       },
-      shopConfig(db, actor, { open, price, bigExtra, payLink, notice }) {
+      shopConfig(db, actor, { open, price, bigExtra, payLink, payLinkBig, notice }) {
         const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can change the shop.');
         const C = shopCfg(db);
         if (open !== undefined) C.open = !!open;
         if (price !== undefined) { if (!(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.'); C.price = +(+price).toFixed(2); }
         if (bigExtra !== undefined && bigExtra !== '') { if (!(+bigExtra >= 0 && +bigExtra <= 100)) return E('The extra for 2XL and up must be between $0 and $100.'); C.bigExtra = +(+bigExtra).toFixed(2); }
-        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && !/^https:\/\/\S+$/i.test(payLink)) return E('The payment link must start with https://'); C.payLink = payLink.slice(0, 300); }
+        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && badPayLink(payLink)) return E('The S–XL payment link ' + badPayLink(payLink) + '.'); C.payLink = payLink.slice(0, 300); }
+        if (payLinkBig !== undefined) { payLinkBig = String(payLinkBig || '').trim(); if (payLinkBig && badPayLink(payLinkBig)) return E('The 2XL–5XL payment link ' + badPayLink(payLinkBig) + '.'); C.payLinkBig = payLinkBig.slice(0, 300); }
         if (notice !== undefined) C.notice = String(notice || '').trim().slice(0, 200);
         return OK('Shop settings saved.', { icon:'👕' });
       },
