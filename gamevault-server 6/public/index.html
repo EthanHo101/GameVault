@@ -5847,7 +5847,7 @@ const Game3D = (() => {
 
     /* ── STATE ── */
     const fresh = () => ({ x:camp.x + 3, z:camp.z + 4, yaw:Math.PI, hp:100, xp:0, lvl:1, gold:0, inv:Array(24).fill(null), equip:{ weapon:null, armor:null },
-      picked:[], opened:[], bossDead:false, kills:0, killsAtStep:0, step:0, tod:0.3, time:0, won:false, deaths:0, qv:2, wv:2, metMerchant:false });
+      picked:[], opened:[], bossDead:false, kills:0, killsAtStep:0, champs:0, step:0, tod:0.3, time:0, won:false, deaths:0, qv:3, wv:2, metMerchant:false });
     const P = Object.assign(fresh(), {});
     const pl = { x:P.x, y:0, z:P.z, vy:0, onGround:true, face:Math.PI, stam:100, stamLock:0, tonic:0, inv:0, swing:0, swingHit:false, walk:0, regen:0, swim:false, breath:100, drownT:0, stroke:0, rippleT:0 };
     const CAN_SWIM = !W.lava, SURF = W.water - 1.3;   // feet height while floating at the surface
@@ -5893,9 +5893,14 @@ const Game3D = (() => {
     addChest(ruinA.x - 5, ruinA.z + 4, [['chain', 1], ['elixir', 1], ['coin', 60]], { name:'Ruin Chest' });
     const royal = addChest(ruinA.x + 4, ruinA.z - 3, [['crown', 1], ['plate', 1], ['coin', 300], ['ruby', 5]], { royal:true, locked:true, name:'Royal Chest', rot:0.5 });
     // world loot (same layout every time thanks to the seeded RNG)
-    const SHARDS = 7, NEED = 5;
-    for (let i = 0; i < SHARDS; i++) { const s = freeSpot(25 * WK, 125 * WK); addPickup('shard', 1, s.x, s.z); }
+    const SHARDS = 14, NEED = 10;   // the longer quest line: 10 shards to find (7 placed here, 7 more after the loot so old saves keep their pickups)
+    for (let i = 0; i < 7; i++) { const s = freeSpot(25 * WK, 125 * WK); addPickup('shard', 1, s.x, s.z); }
     [['potion', 10], ['apple', 16], ['shroom', 12], ['coin', 24], ['ruby', 8], ['pearl', 9], ['tonic', 5]].forEach(([id, n]) => { for (let i = 0; i < n; i++) { const s = freeSpot(12, 130 * WK, 2); addPickup(id, id === 'coin' ? 5 + Math.floor(R() * 15) : 1, s.x, s.z); } });
+
+    for (let i = 7; i < SHARDS; i++) { const s = freeSpot(40 * WK, 135 * WK); addPickup('shard', 1, s.x, s.z); }
+    // more treasure out in the wilds for the longer Treasure Hunter quest
+    [[['coin', 45], ['potion', 2], ['ruby', 1]], [['tonic', 2], ['pearl', 3], ['coin', 35]], [['elixir', 1], ['apple', 4], ['coin', 55]], [['ruby', 3], ['potion', 1], ['coin', 70]]]
+      .forEach((loot, i) => { const s = freeSpot((40 + i * 20) * WK, (80 + i * 15) * WK); addChest(s.x, s.z, loot, { name:'Lost Chest', rot:R() * 6 }); });
 
     /* ── ENEMIES ── */
     const foes = [];
@@ -5915,6 +5920,13 @@ const Game3D = (() => {
     spawnPts.forEach(s => spawnFoe(s.type, s.x, s.z));
     for (let i = 0; i < 3; i++) { const a = i * 2.1; spawnFoe(W.foes[i % 2], ruinA.x + Math.cos(a) * 9, ruinA.z + Math.sin(a) * 9); }
     const boss = spawnFoe('boss', ruinA.x, ruinA.z + 1, true);
+    // ⭐ Champions: three big, tough versions of the local creatures, far out in the wilds
+    const CHAMPS = 3;
+    for (let i = 0; i < CHAMPS; i++) {
+      const s = freeSpot(60 * WK, 128 * WK, 6), f = spawnFoe(W.foes[i % W.foes.length], s.x, s.z);
+      f.champ = true; f.ranged = false; f.d = Object.assign({}, f.d, { name:'Champion ' + f.d.name, hp:Math.round(f.d.hp * 5), dmg:Math.round(f.d.dmg * 1.6), r:f.d.r * 1.5, xp:120, speed:f.d.speed * 0.9 });
+      f.hp = f.max = f.d.hp; f.m.g.scale.multiplyScalar(1.6); f.base = f.m.g.scale.x;
+    }
     const ripples = [], ripGeo = new T.RingGeometry(0.55, 0.75, 36); ripGeo.rotateX(-Math.PI / 2);
     function ripple(x, z, big) {
       let r = ripples.find(q => q.t >= q.life); if (!r) { if (ripples.length > 24) return; r = { m:new T.Mesh(ripGeo, new T.MeshBasicMaterial({ color:0xffffff, transparent:true, opacity:0, depthWrite:false })) }; scene.add(r.m); ripples.push(r); }
@@ -5944,6 +5956,7 @@ const Game3D = (() => {
     function applySave(sv) {
       Object.assign(P, JSON.parse(JSON.stringify(sv)));
       if (!P.qv) { P.step = [0, 2, 4, 6, 7, 9][Math.min(5, P.step || 0)]; P.qv = 2; if (P.step > 1) P.metMerchant = true; }
+      if (P.qv === 2) { if (P.step >= 5) P.step++; P.qv = 3; P.champs = P.champs || 0; }   // Champion Hunt was added before Grow Stronger
       if (P.wv !== 2) { P.picked = []; P.wv = 2; if (Math.hypot(P.x, P.z) > BOUND) { P.x = camp.x + 3; P.z = camp.z + 4; } }   // the worlds got bigger in v1.1   // saves from before the longer quest line
       pl.x = P.x; pl.z = P.z; pl.face = P.yaw; camYaw = P.yaw;
       P.picked.forEach(i => { const p = pickups[i]; if (p) { scene.remove(p.g); p.gone = true; } });
@@ -6039,9 +6052,10 @@ const Game3D = (() => {
       { title:'Arm Yourself', text:() => 'Open the Supply Chest at camp and equip a weapon (press I)', done:() => !!P.equip.weapon, target:() => chests[0].open ? null : chests[0], reward:[30, 10] },
       { title:'Meet the Merchant', text:() => 'Talk to the Merchant at camp (press E next to him)', done:() => !!P.metMerchant, target:() => ({ x:npc.g.position.x, z:npc.g.position.z }), reward:[40, 15] },
       { title:`Gather the ${W.shard}s`, text:() => `Collect ${NEED} ${W.shard}s (${Math.min(NEED, count('shard'))}/${NEED}). Open the map with M`, done:() => count('shard') >= NEED, target:() => near(pickups, p => p.id === 'shard' && !p.gone), reward:[120, 40] },
-      { title:'Treasure Hunter', text:() => `Open 4 treasure chests (${Math.min(4, P.opened.length)}/4)`, done:() => P.opened.length >= 4, target:() => near(chests, c => !c.open && !c.locked), reward:[100, 50] },
-      { title:'Clear the Wilds', text:() => `Defeat 12 creatures (${Math.min(12, P.kills - P.killsAtStep)}/12). Find better gear in chests!`, done:() => P.kills - P.killsAtStep >= 12, target:() => near(foes, f => !f.dead && !f.boss), reward:[150, 60] },
-      { title:'Grow Stronger', text:() => `Reach level 5 before you face the boss (level ${P.lvl}/5)`, done:() => P.lvl >= 5, target:() => near(foes, f => !f.dead && !f.boss), reward:[100, 40] },
+      { title:'Treasure Hunter', text:() => `Open 8 treasure chests (${Math.min(8, P.opened.length)}/8)`, done:() => P.opened.length >= 8, target:() => near(chests, c => !c.open && !c.locked), reward:[100, 50] },
+      { title:'Clear the Wilds', text:() => `Defeat 25 creatures (${Math.min(25, P.kills - P.killsAtStep)}/25). Find better gear in chests!`, done:() => P.kills - P.killsAtStep >= 25, target:() => near(foes, f => !f.dead && !f.boss), reward:[150, 60] },
+      { title:'Champion Hunt', text:() => `Defeat ${CHAMPS} ⭐ Champions roaming the wilds (${Math.min(CHAMPS, P.champs || 0)}/${CHAMPS}). They hit hard!`, done:() => (P.champs || 0) >= CHAMPS, target:() => near(foes, f => f.champ && !f.dead), reward:[250, 80] },
+      { title:'Grow Stronger', text:() => `Reach level 7 before you face the boss (level ${P.lvl}/7)`, done:() => P.lvl >= 7, target:() => near(foes, f => !f.dead && !f.boss), reward:[100, 40] },
       { title:`Slay the ${W.boss.name}`, text:() => `Defeat the ${W.boss.name} at the ruins`, done:() => P.bossDead, target:() => boss.dead ? null : boss, reward:[400, 100] },
       { title:'The Royal Chest', text:() => 'Use the Ancient Key to open the Royal Chest', done:() => royal.open, target:() => royal, reward:[200, 0] },
       { title:'Homecoming', text:() => 'Bring the treasure home: return to camp', done:() => Math.hypot(pl.x - camp.x, pl.z - camp.z) < 6, target:() => camp, reward:[150, 50] },
@@ -6166,7 +6180,7 @@ const Game3D = (() => {
       if (host && !remote) syncSend({ k:'kill', i:foes.indexOf(f), by:by || meN });
       const teamBoss = f.boss && Math.hypot(pl.x - f.x, pl.z - f.z) < 70;   // everyone at the fight shares a boss kill
       if (!mine && !teamBoss) return;
-      P.kills++; gainXp(f.d.xp);
+      P.kills++; if (f.champ) { P.champs = (P.champs || 0) + 1; banner(`⭐ ${f.d.name} defeated!`, `${Math.min(P.champs, CHAMPS)}/${CHAMPS} Champions`); } gainXp(f.d.xp);
       if (f.boss && P.bossDead) { banner(`${W.boss.name} defeated again!`, 'Great teamwork!'); sfx('quest'); }
       else if (f.boss) {
         P.bossDead = true; banner(`${W.boss.name} defeated!`, mine ? 'It dropped something shiny…' : 'Your team did it! It dropped something shiny…'); sfx('quest');
@@ -7220,7 +7234,7 @@ const Game3D = (() => {
 
   /* ────────────── 100 NIGHTS: forest survival ────────────── */
   function hundredNights() {
-    const GOAL = 100, DAY = 110, NIGHT = 70;      // seconds
+    const GOAL = 100, DAY = 130, NIGHT = 90;      // seconds
     const P = { night:1, phaseT:0, isNight:false, wood:3, food:4, meat:0, hp:100, hunger:100, fuel:60, fireLvl:1, axe:1, torch:false, bed:false, best:1, kills:0, won:false, deaths:0, x:0, z:6, face:Math.PI };
     let A = null, fire = null, fireLight = null, flames = null, torchLight = null;
     const trees = [], bushes = [], wolves = [], crates = [];
@@ -7504,18 +7518,18 @@ const Game3D = (() => {
   /* ────────────── TURBO CIRCUIT (racing) ────────────── */
   function turboCircuit() {
     const TRACKS = [
-      { id:'sunny', name:'Sunny Speedway', laps:3, sky:0x8ec5ff, grass:0x4f8f3a, night:false, scen:'trees', w:15,
+      { id:'sunny', name:'Sunny Speedway', laps:5, sky:0x8ec5ff, grass:0x4f8f3a, night:false, scen:'trees', w:15,
         pts:[[0,-120],[90,-120],[130,-80],[130,60],[95,110],[0,110],[-60,80],[-100,110],[-140,70],[-140,-80],[-100,-120]] },
-      { id:'canyon', name:'Canyon Run', laps:3, sky:0xf6c58e, grass:0xc0783f, night:false, scen:'rocks', w:14,
+      { id:'canyon', name:'Canyon Run', laps:5, sky:0xf6c58e, grass:0xc0783f, night:false, scen:'rocks', w:14,
         pts:[[0,-150],[80,-140],[120,-90],[80,-40],[130,10],[150,90],[90,140],[20,100],[-30,150],[-110,130],[-140,60],[-90,10],[-150,-50],[-120,-130],[-60,-110]] },
-      { id:'neon', name:'Neon City', laps:3, sky:0x0b1026, grass:0x1e293b, night:true, scen:'city', w:14,
+      { id:'neon', name:'Neon City', laps:5, sky:0x0b1026, grass:0x1e293b, night:true, scen:'city', w:14,
         pts:[[0,-130],[110,-130],[110,-40],[40,-40],[40,30],[130,30],[130,130],[-20,130],[-20,70],[-90,70],[-90,130],[-150,130],[-150,-60],[-80,-60],[-80,-130]] },
     ];
     const PAINT = { red:0xdc2626, blue:0x2563eb, yellow:0xfacc15, green:0x16a34a, orange:0xf97316, purple:0x7c3aed, white:0xf1f5f9, black:0x111827, pink:0xec4899, teal:0x14b8a6 };
     const RIVALS = [['Blaze', 'orange', 0.95], ['Vortex', 'purple', 0.92], ['Comet', 'teal', 0.9], ['Nitro Nova', 'pink', 0.97], ['Dash', 'white', 0.88]];
     const PAY = [150, 100, 70, 45, 35, 25];
     const P = { coins:0, color:'red', up:{ e:0, g:0, n:0 }, unlocked:1, track:0, best:{}, wins:{}, races:0, podiums:0, cup:false };
-    let A = null, TG = null, cur = 0, N = 0, SX = [], SZ = [], TX = [], TZ = [], HW = 7.5, LAPS = 3;
+    let A = null, TG = null, cur = 0, N = 0, SX = [], SZ = [], TX = [], TZ = [], HW = 7.5, LAPS = 5;
     let car = null, carColor = '', heading = 0, speed = 0, nitro = 100, idx = 0, lap = 0, half = false, raceT = 0, lapT = 0, bestLap = 0, mode = 'menu', countT = 0, place = 0, finishT = 0, lastCount = 0;
     const ais = [];
     const sm = (c, o) => new T.MeshStandardMaterial(Object.assign({ color:c, roughness:0.8, metalness:0.05 }, o || {}));
@@ -7721,7 +7735,7 @@ const Game3D = (() => {
       menu() {
         const btns = TRACKS.map((t, i) => ({ t:`${i < P.unlocked ? '🏁' : '🔒'} ${t.name}${P.best[t.id] ? ` · best ${fmt(P.best[t.id])}` : ''}${P.wins[t.id] ? ' 🏆' : ''}`, off:i >= P.unlocked, f:() => startRace(i) }));
         btns.push({ t:'🔧 Garage', f:() => garage() }, { t:'Close', ghost:true });
-        A.showDlg('🏎️ Turbo Circuit', `<p>3 laps against 5 rivals. Finish in the top 3 to unlock the next track. Win on every track for the Turbo Cup${P.cup ? ' (you have it! 🏆)' : ''}.</p><p>🪙 ${P.coins} coins · ${P.races} races · ${P.podiums} podiums</p>`, btns);
+        A.showDlg('🏎️ Turbo Circuit', `<p>${LAPS} laps against 5 rivals. Finish in the top 3 to unlock the next track. Win on every track for the Turbo Cup${P.cup ? ' (you have it! 🏆)' : ''}.</p><p>🪙 ${P.coins} coins · ${P.races} races · ${P.podiums} podiums</p>`, btns);
       },
       key(code) {
         if (code === 'KeyR') { W.menu(); return true; }
