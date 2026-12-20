@@ -71,7 +71,7 @@
     { n:'duty',     lvl:0.3, a:'',                          d:'Start or end your staff shift (shows 🟢 On duty on the site and on Discord)' },
     { n:'tp',       lvl:0.3, a:'<name>',                    d:'Teleport to a player in your game (staff, on duty only)' },
     { n:'status',   lvl:0.3, a:'<name> <status|clear>',     d:'Give someone a status shown next to their name (Management+). Presets: vip, mvp, og, builder, artist, eventwinner, champion, creator, supporter, bughunter, or your own text' },
-    { n:'mgmt',     lvl:0.3, a:'<name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', d:'Give or remove a management role (opens a Management Board vote; Owners apply it straight away)' },
+    { n:'mgmt',     lvl:0.3, a:'<name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt|mi> [on|off]', d:'Give or remove a management role (opens a Management Board vote; Owners apply it straight away)' },
     { n:'rank',     lvl:2, a:'<name> <rank>',             d:'Give a rank below yours (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)' },
     { n:'lockdown', lvl:3, a:'on|off [reason]',           d:'Lock or unlock the site' },
     { n:'link',     lvl:0, a:'<code>',                    d:'Link your Discord (type /link in Discord to get a code)' },
@@ -129,6 +129,7 @@
     d.settings = Object.assign({ ...DEFAULT_SETTINGS }, d.settings || {});
     d.lockdown = Object.assign(newDb().lockdown, d.lockdown || {}); d.lockdown.areas = Object.assign(newDb().lockdown.areas, d.lockdown.areas || {});
     d.stats = Object.assign({ signups:[] }, d.stats || {});
+    Object.values(d.accounts || {}).forEach(a => { if (Array.isArray(a.mgmt) && a.mgmt.length && !a.mgmt.includes('mi')) a.mgmt.push('mi'); });   // everyone in management is also a Management Intern
     Object.values(d.accounts).forEach(a => Object.assign(a, Object.assign({ rank:'member', warnings:0, violations:0, status:'active', library:[], plays:{}, best:{}, saves:{}, wishlist:[], notifs:[], annRead:[], reviewTimes:[] }, a)));
     return d;
   }
@@ -449,7 +450,7 @@
           return { ok:true, reply:`🌀 Teleporting to ${t.name}…`, client:{ tp:t.name } };
         }
         case 'status': return parts.length < 2 ? R('Usage: /status <name> <status|clear>. Presets: ' + Object.keys(STATUSES).join(', ') + ', or your own text (max 24 characters).', 'warn') : fromRes(setStatus(db, w, name, tail));
-        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
+        case 'mgmt': return parts.length < 2 ? R('Usage: /mgmt <name> <dir|chair|pres|svp|vp|shos|hos|sm|dsm|cm|dcm|mt|mi> [on|off]', 'warn') : fromRes(setMgmt(db, w, name, parts[1], parts[2] ? !/^(off|remove|no|false)$/i.test(parts[2]) : undefined));
         case 'rank': return parts.length < 2 ? R('Usage: /rank <name> <rank>  (member, helper, trialmod, mod, headmod, admin, superadmin, coowner)', 'warn') : fromRes(M.rank(db, w, name, parts[1]));
         case 'lockdown': { const on = (name || '').toLowerCase(); if (!['on', 'off'].includes(on)) return R('Usage: /lockdown on|off [reason]', 'warn'); return fromRes(M.lockdown(db, w, on === 'on', on === 'on' ? tail : undefined)); }
       }
@@ -706,7 +707,7 @@
     for (const a of ['board', 'mboard', 'managementboard', 'bod', 'boardofdirectors', 'managementboardtraining', 'boardtraining']) TR_ALIAS[a] = 'm_board';
     const trMinPeople = t => t ? (t.minPeople || (t.exec ? 3 : 0)) : 0;
     TR_ALIAS.admin = 'admin';   // "admin" stays Admin Training
-    const trElig = (t, acct) => { if (!acct) return false; if (t.board) return lvlOf(acct.rank) >= 0.3 && lvlOf(acct.rank) < 4 && !onBoard(acct) && (mgmtOf(acct).length > 0 || acct.rank === 'superadmin'); if (t.team) return lvlOf(acct.rank) >= t.minLvl && !(acct.teams || []).includes(t.team); if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.length; };
+    const trElig = (t, acct) => { if (!acct) return false; if (t.board) return lvlOf(acct.rank) >= 0.3 && lvlOf(acct.rank) < 4 && !onBoard(acct) && (mgmtOf(acct).some(k => k !== 'mi') || acct.rank === 'superadmin'); if (t.team) return lvlOf(acct.rank) >= t.minLvl && !(acct.teams || []).includes(t.team); if (!t.mgmt) return acct.rank === t.need; const L = ((acct.mgmt) || []); if (L.includes(t.mgmt)) return false; return t.prev ? L.includes(t.prev) : lvlOf(acct.rank) >= 1 && !L.filter(k => k !== 'mi').length; };
     const trNeedText = t => t.board ? 'management members and Superadmins who aren\'t on the Management Board yet' : t.team ? (t.minLvl ? `${(RANK_ORDER.map(k => RANKS[k]).find(r => r.lvl >= t.minLvl) || RANKS.owner).label}s and above who aren't in the ${t.team} yet` : `anyone who isn't in the ${t.team} yet`) : t.mgmt ? (t.prev ? MT_LABEL[t.prev].replace(/Head of Staff$|$/, m => m ? 'Heads of Staff' : 's') : 'Moderators+ who aren\'t in management yet') : RANKS[t.need].label + 's';
     const trToLabel = t => t.board ? t.toLabel : t.team ? `${t.team} member` : t.mgmt ? t.toLabel : RANKS[t.to].label;
     const aToLabel = t => { const l = trToLabel(t); return (/^[AEIOU]/.test(l) ? 'an ' : 'a ') + l; };
@@ -715,7 +716,7 @@
       if (t.board) { const S0 = boardSeats(seatDb), k0 = key(acct.name); if (!S0.includes(k0)) seatDb.boardSeats = [...S0, k0]; return; }
       if (t.team) { const T = acct.teams || (acct.teams = []); if (!T.includes(t.team)) T.push(t.team); return; }
       if (!t.mgmt) { acct.rank = t.to; return; }
-      const L = (acct.mgmt || []).filter(k => k !== t.prev || k === 'mt'); if (!L.includes(t.mgmt)) L.push(t.mgmt); if (!L.includes('mt')) L.push('mt'); acct.mgmt = L;
+      const L = (acct.mgmt || []).filter(k => k !== t.prev || k === 'mt'); if (!L.includes(t.mgmt)) L.push(t.mgmt); if (!L.includes('mt')) L.push('mt'); if (!L.includes('mi')) L.push('mi'); acct.mgmt = L;
     }
     const trList = db => db.training || (db.training = {});
     // rooms D–W in the Training Wing: one room per training (Interview Rooms A–C are for interviews and group sessions)
@@ -1206,6 +1207,7 @@
       cm:   { lvl:3, label:'Community Manager',        icon:'🌐', color:'#2dd4bf', desc:'Events, announcements and giveaways' },
       dcm:  { lvl:2, label:'Deputy Community Manager', icon:'🌐', color:'#14b8a6', desc:'Helps the Community Managers' },
       mt:   { lvl:1, label:'Management Team',          icon:'👔', color:'#94a3b8', desc:'Opens the Management panel' },
+      mi:   { lvl:0.5, label:'Management Intern',      icon:'🔰', color:'#cbd5e1', desc:'Learning the ropes; comes with Management Team' },
     };
     const BOARD_MIN = 4;   // Deputy Staff Manager+
     const EXEC_MIN = 8;    // Vice President and up (and Directive): only Co-Owners and Owners give these
@@ -1222,8 +1224,8 @@
     function setMgmt(db, w, name, role, on, viaVote, reason) {
       if (!w.acct && !viaVote) return E('Please sign in first.');
       role = { dir:'dir', directive:'dir', director:'dir', chair:'chair', chairman:'chair', pres:'pres', president:'pres', svp:'svp', seniorvicepresident:'svp', vp:'vp', vicepresident:'vp', shos:'shos', seniorheadofstaff:'shos', hos:'hos', headofstaff:'hos', sm:'sm', staffmanager:'sm', dsm:'dsm', deputystaffmanager:'dsm',
-               cm:'cm', communitymanager:'cm', dcm:'dcm', deputycommunitymanager:'dcm', mt:'mt', management:'mt', managementteam:'mt' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
-      if (!role) return E('Management roles: dir (Directive), chair (Chairman), pres (President), svp (Senior Vice President), vp (Vice President), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team).');
+               cm:'cm', communitymanager:'cm', dcm:'dcm', deputycommunitymanager:'dcm', mt:'mt', management:'mt', managementteam:'mt', mi:'mi', intern:'mi', managementintern:'mi', mgmtintern:'mi' }[String(role || '').toLowerCase().replace(/[\s_-]/g, '')];
+      if (!role) return E('Management roles: dir (Directive), chair (Chairman), pres (President), svp (Senior Vice President), vp (Vice President), shos (Senior Head of Staff), hos (Head of Staff), sm (Staff Manager), dsm (Deputy Staff Manager), cm (Community Manager), dcm (Deputy Community Manager), mt (Management Team), mi (Management Intern).');
       if (PRES_ROLES.includes(role) && w.lvl < 5) return E(`Only Owners choose the President ranks (${MGMT[role].label}).`);
       if (!viaVote && w.lvl < 5 && !isBoard(w)) return E('Only the Management Board and Owners can change management roles.');
       const a = db.accounts[key(name)]; if (!a) return E(`No member called “${name || ''}”.`);
@@ -1233,8 +1235,10 @@
       if (has === want) return E(`${a.name} ${want ? 'already has' : 'doesn\'t have'} ${MGMT[role].label}.`);
       if (!viaVote && w.lvl < 5) return boardOpen(db, w, { kind:'role', target:a.name, role, on:want, reason });   // the Management Board votes on every role change
       a.mgmt = want ? [...list, role] : list.filter(k => k !== role);
-      if (want && role !== 'mt' && !a.mgmt.includes('mt')) a.mgmt.push('mt');          // every manager is on the Management Team
-      if (!want && role === 'mt') a.mgmt = [];                                           // leaving the team removes the rest too
+      if (want && role !== 'mt' && role !== 'mi' && !a.mgmt.includes('mt')) a.mgmt.push('mt');   // every manager is on the Management Team
+      if (want && role !== 'mi' && !a.mgmt.includes('mi')) a.mgmt.push('mi');                    // and the Management Team comes with Management Intern
+      if (!want && role === 'mt') a.mgmt = a.mgmt.includes('mi') ? ['mi'] : [];                   // leaving the team removes the roles above it (they stay an Intern)
+      if (!want && role === 'mi') a.mgmt = [];                                                     // removing Intern takes them out of management
       const M2 = MGMT[role];
       log(db, w, M2.icon, `<strong>${esc(a.name)}</strong> ${want ? 'is now' : 'is no longer'} <strong>${M2.label}</strong>.`, 'rank');
       notify(db, a.name, M2.icon, want ? `You're now ${M2.label}! Open the shield button → 👔 Management.` : `You're no longer ${M2.label}.`);
