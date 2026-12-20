@@ -1843,8 +1843,10 @@
     const SHOP_ADMINS = ['gamevault', 'ethanh2905'];
     const SHOP_ITEMS = { polo:{ name:'GameVault Polo', desc:'Purple Gildan 8800 DryBlend sport shirt. Big GameVault logo on the front, GAME VAULT across the back and the logo on both sleeves.', sizes:['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] } };
     const isShopAdmin = w => !!(w && w.acct && SHOP_ADMINS.includes(key(w.acct.name)));
-    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; return C; };
+    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; if (C.payLinkBig === undefined) C.payLinkBig = 'https://square.link/u/r5urKnmd'; return C; };   // GameVault Polo (2XL–5XL) Square checkout
     const BIG_SIZES = ['2XL', '3XL', '4XL', '5XL'];
+    const linkFor = (C, size) => (BIG_SIZES.includes(size) && C.payLinkBig) || C.payLink || '';   // 2XL and up can have their own checkout link
+    const badPayLink = l => !/^https:\/\/\S+$/i.test(l) ? 'must start with https://' : /squareup\.com\/(dashboard|login)|\/dashboard\//i.test(l) ? 'is a Square dashboard page that only you can open. Use the item’s checkout link instead (Square → Payment links, it looks like https://square.link/u/…)' : '';
     const sizePrice = (C, size) => +((+C.price || 0) + (BIG_SIZES.includes(size) ? (+C.bigExtra || 0) : 0)).toFixed(2);   // 2XL and up cost a bit more to print
     function notify(db, name, icon, text) { const a = db.accounts[key(name)]; if (!a) return; a.notifs.unshift({ id:uid(), icon, text:String(text).slice(0, 200), at:now(), read:false }); a.notifs = a.notifs.slice(0, 50); }
     const E = err => ({ err });
@@ -3400,12 +3402,11 @@
         const C = shopCfg(db), it = SHOP_ITEMS[item] ? item : 'polo', I = SHOP_ITEMS[it];
         if (!C.open) return E('The shop is closed right now. Check back soon!');
         if (!I.sizes.includes(size)) return E('Pick a size.');
-        qty = 1;   // one shirt per person
+        qty = 1;   // one shirt per order (order again for more)
         note = String(note || '').trim().slice(0, 200);
         if (/\b\d{1,5}\s+\w+\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|ct|court|way)\b/i.test(note) || /\b\d{5}(-\d{4})?\b/.test(note)) return E('Please don’t put your address here. You’ll enter it on the secure payment page.');
         const O = db.shirtOrders || (db.shirtOrders = []);
-        const had = O.find(o => key(o.user) === key(w.acct.name) && !['declined', 'cancelled', 'refunded'].includes(o.status));
-        if (had) return E(`You already have a GameVault shirt order (#${had.n}). It’s one shirt per person.`);
+        if (O.filter(o => key(o.user) === key(w.acct.name) && ['pending', 'approved'].includes(o.status)).length >= 3) return E('You have 3 orders waiting to be approved or paid. Pay for or cancel one before ordering again.');
         const n = (db.shirtSeq = (db.shirtSeq || 0) + 1), at = now();
         const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:'pending', at, upd:at, history:[{ s:'pending', by:w.acct.name, at }] };
         O.unshift(o); if (O.length > 500) O.splice(500);
@@ -3427,8 +3428,9 @@
         const step = (s, msg, icon) => { o.status = s; o.upd = at; if (note) o.adminNote = note; o.history.push({ s, by:w.acct.name, at, note }); notify(db, o.user, icon, msg + (note ? ` Note: ${note.slice(0, 100)}` : '')); return OK(`Order #${o.n}: ${s}.`, { icon }); };
         if (action === 'approve') {
           if (o.status !== 'pending') return E('Only waiting orders can be approved.');
-          const link = String(payLink || C.payLink || '').trim();
-          if (!/^https:\/\/\S+$/i.test(link)) return E('Add a payment link first (in Shop settings, or for this order). It must start with https://');
+          const link = String(payLink || linkFor(C, o.size)).trim();
+          if (!link) return E(`Add a payment link for size ${o.size} first (in Shop settings, or for this order).`);
+          if (badPayLink(link)) return E('That payment link ' + badPayLink(link) + '.');
           if (price !== undefined && price !== '' && !(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.');
           o.price = +price > 0 ? +(+price).toFixed(2) : sizePrice(C, o.size); o.total = +(o.price * o.qty).toFixed(2);   // the shop's current price unless a special one is set
           o.payLink = link.slice(0, 300);
@@ -3442,13 +3444,14 @@
         if (action === 'delete') { db.shirtOrders = db.shirtOrders.filter(x => x !== o); return OK(`Order #${o.n} deleted.`, { icon:'🗑️' }); }
         return E('Unknown action.');
       },
-      shopConfig(db, actor, { open, price, bigExtra, payLink, notice }) {
+      shopConfig(db, actor, { open, price, bigExtra, payLink, payLinkBig, notice }) {
         const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can change the shop.');
         const C = shopCfg(db);
         if (open !== undefined) C.open = !!open;
         if (price !== undefined) { if (!(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.'); C.price = +(+price).toFixed(2); }
         if (bigExtra !== undefined && bigExtra !== '') { if (!(+bigExtra >= 0 && +bigExtra <= 100)) return E('The extra for 2XL and up must be between $0 and $100.'); C.bigExtra = +(+bigExtra).toFixed(2); }
-        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && !/^https:\/\/\S+$/i.test(payLink)) return E('The payment link must start with https://'); C.payLink = payLink.slice(0, 300); }
+        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && badPayLink(payLink)) return E('The S–XL payment link ' + badPayLink(payLink) + '.'); C.payLink = payLink.slice(0, 300); }
+        if (payLinkBig !== undefined) { payLinkBig = String(payLinkBig || '').trim(); if (payLinkBig && badPayLink(payLinkBig)) return E('The 2XL–5XL payment link ' + badPayLink(payLinkBig) + '.'); C.payLinkBig = payLinkBig.slice(0, 300); }
         if (notice !== undefined) C.notice = String(notice || '').trim().slice(0, 200);
         return OK('Shop settings saved.', { icon:'👕' });
       },
@@ -4928,7 +4931,7 @@ function renderMod() {
   }).join('') + `<div class="mp-me">${S.user ? `${avatarSVG(avatarOf(S.user), 26)}<div><b>${esc(S.user)}</b>${rankBadge(r, true)}</div>` : `<div class="mp-note">Signed in with a code. <a href="#" onclick="closeMod();openAuth('signin');return false;">Sign in</a> to chat as staff.</div>`}</div>`;
   const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, shirts:viewShirts, board:viewBoard, meetings:viewMeetings, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
   const body = $('mpBody'), y = body.scrollTop, f = document.activeElement, fid = f && body.contains(f) && f.id, sel = fid && f.selectionStart;
-  if (fid && /^(shPrice|shBig|shLink|shNotice|soNote_[a-z0-9]+|soPrice_[a-z0-9]+|soLink_[a-z0-9]+|annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason|mcTitle|mcAgenda|mcAgItem|mcDec|mcAct|mcActWho|mcNotes|gbReason|spReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
+  if (fid && /^(shPrice|shBig|shLink|shLinkBig|shNotice|soNote_[a-z0-9]+|soPrice_[a-z0-9]+|soLink_[a-z0-9]+|annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason|mcTitle|mcAgenda|mcAgItem|mcDec|mcAct|mcActWho|mcNotes|gbReason|spReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
     refreshModLive(); return;
   }
   body.innerHTML = views[modTab](); body.dataset.tab = modTab; body.scrollTop = y;
@@ -10820,9 +10823,8 @@ function renderShop() {
         ${sh.notice ? `<div class="so-note">📣 ${esc(sh.notice)}</div>` : ''}</div></div>
       ${!sh.open ? '<div class="mod-empty">🔒 The shop is closed right now. Check back soon!</div>'
       : !S.me ? `<button class="btn-primary btn-block" onclick="pendingAfterAuth=()=>openShop();openAuth('signin','Sign in to order a GameVault shirt.')">Sign in to order</button>`
-      : mine.some(o => !['declined', 'cancelled', 'refunded'].includes(o.status)) ? `<div class="mod-empty">👕 You’ve already got a shirt order. It’s one per person. <a href="#" onclick="shTab='mine';renderShop();return false">See my order →</a></div>`
       : `<div class="sp-form">
-        <div class="sp-note">One shirt per person.</div>
+        <div class="sp-note">One shirt per order. Want another? Just order again.</div>
         <label for="shSize">Size</label><select class="select" id="shSize"><option value="">Pick a size…</option>${(it ? it.sizes : []).map(z => `<option value="${z}">${z} · ${money(+sh.price + (['2XL', '3XL', '4XL', '5XL'].includes(z) ? (+sh.bigExtra || 0) : 0))}</option>`).join('')}</select>
         <label for="shNote">Anything we should know? <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input class="input" id="shNote" maxlength="200" placeholder="e.g. it’s a gift">
         <div class="sp-note">🔒 Don’t put your address or any personal details here. After your order is approved you’ll get a 🔔 notification and a <b>Pay</b> button. You enter payment and shipping on the secure payment page, never on GameVault. Ask a parent or guardian before you order.</div>
@@ -10849,9 +10851,10 @@ function viewShirts() {
       <div class="so-row"><label style="flex:1">Price, S–XL ($)<input class="input" id="shPrice" type="number" min="1" max="500" step="0.01" value="${esc(String(C.price))}"></label>
       <label style="flex:1">Extra for 2XL–5XL ($)<input class="input" id="shBig" type="number" min="0" max="100" step="0.01" value="${esc(String(C.bigExtra ?? 4.84))}"></label></div>
       <div class="mp-note">Print site cost for one polo: $53.50 (S–XL), $58.34 (2XL–5XL). Charge at least that, or a little more to cover fees.</div>
-      <label>Payment link <span class="mp-note">(e.g. your Square or PayPal checkout link)</span><input class="input" id="shLink" maxlength="300" placeholder="https://square.link/u/…" value="${esc(C.payLink || '')}"></label>
+      <label>Payment link, S–XL <span class="mp-note">(the item’s checkout link, e.g. Square → Payment links)</span><input class="input" id="shLink" maxlength="300" placeholder="https://square.link/u/…" value="${esc(C.payLink || '')}"></label>
+      <label>Payment link, 2XL–5XL <span class="mp-note">(leave empty to use the S–XL link)</span><input class="input" id="shLinkBig" maxlength="300" placeholder="https://square.link/u/…" value="${esc(C.payLinkBig || '')}"></label>
       <label>Shop notice <span class="mp-note">(optional, shown to buyers)</span><input class="input" id="shNotice" maxlength="200" placeholder="e.g. Orders ship in about 2 weeks" value="${esc(C.notice || '')}"></label>
-      <button class="btn-primary" onclick="soCfg({ price:$('shPrice').value, bigExtra:$('shBig').value, payLink:$('shLink').value, notice:$('shNotice').value })">Save settings</button>
+      <button class="btn-primary" onclick="soCfg({ price:$('shPrice').value, bigExtra:$('shBig').value, payLink:$('shLink').value, payLinkBig:$('shLinkBig').value, notice:$('shNotice').value })">Save settings</button>
       <div class="mp-note">Buyers pay on the link you set. Make it a checkout link that asks for a shipping address, so you get the address straight from the payment and never through GameVault.</div></div>`);
   const filters = [['pending', 'Waiting'], ['approved', 'Awaiting payment'], ['paid', 'Paid'], ['shipped', 'Shipped'], ['done', 'Done'], ['all', 'All']];
   const list = O.filter(o => soFilter === 'all' || o.status === soFilter);
@@ -10861,7 +10864,7 @@ function viewShirts() {
       <div class="so-sub">GameVault Polo · size <b>${esc(o.size)}</b> · ${money(o.total)} · ${timeAgo(o.at)}</div>
       ${o.note ? `<div class="so-note">📝 ${esc(o.note)}</div>` : ''}${o.adminNote ? `<div class="so-note">💬 ${esc(o.adminNote)}</div>` : ''}
       ${['pending', 'approved', 'paid', 'shipped'].includes(o.status) ? `<input class="input" id="soNote_${o.id}" maxlength="300" placeholder="Note to the buyer (optional, e.g. tracking number)">` : ''}
-      ${o.status === 'pending' ? `<div class="so-row"><input class="input" id="soPrice_${o.id}" type="number" min="1" step="0.01" placeholder="Special price (default ${money(+C.price + (['2XL', '3XL', '4XL', '5XL'].includes(o.size) ? (+C.bigExtra || 0) : 0))})"><input class="input" id="soLink_${o.id}" maxlength="300" placeholder="Payment link (default: shop link)"></div>` : ''}
+      ${o.status === 'pending' ? `<div class="so-row"><input class="input" id="soPrice_${o.id}" type="number" min="1" step="0.01" placeholder="Special price (default ${money(+C.price + (['2XL', '3XL', '4XL', '5XL'].includes(o.size) ? (+C.bigExtra || 0) : 0))})"><input class="input" id="soLink_${o.id}" maxlength="300" placeholder="Payment link (default: the shop link for ${esc(o.size)})"></div>` : ''}
       <div class="so-row">${o.status === 'pending' ? act2('approve', '✅ Approve', 'btn-primary') + act2('decline', '❌ Decline') : ''}${o.status === 'approved' ? act2('paid', '💸 Mark paid', 'btn-primary') + act2('decline', '❌ Decline') : ''}${o.status === 'paid' ? act2('shipped', '📦 Mark shipped', 'btn-primary') + act2('done', '🎉 Done') + act2('refunded', '↩️ Refunded') : ''}${o.status === 'shipped' ? act2('done', '🎉 Done', 'btn-primary') + act2('refunded', '↩️ Refunded') : ''}${act2('delete', '🗑️')}</div>
       ${o.payLink ? `<div class="mp-note">Pay link: ${esc(o.payLink)}</div>` : ''}
     </div>`; };
