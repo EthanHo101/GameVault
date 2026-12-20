@@ -925,7 +925,7 @@ async function trPromote(g, m, t) {   // gives the Discord role for passing t; r
   if (t.team || t.board) { await m.roles.add(role).catch(() => {}); return ''; }
   if (t.mgmt) {
     if (t.prevWord && t.prevWord !== 'Management Team') { const pr = roleByWord(g, t.prevWord); if (pr && m.roles.cache.has(pr.id)) await m.roles.remove(pr).catch(() => {}); }
-    await m.roles.add(role).catch(() => {}); const mt = roleByWord(g, 'Management Team'); if (mt) await m.roles.add(mt).catch(() => {});
+    await m.roles.add(role).catch(() => {}); for (const w of ['Management Team', 'Management Intern']) { const r2 = roleByWord(g, w); if (r2) await m.roles.add(r2).catch(() => {}); }   // Management Team comes with Management Intern
     return '';
   }
   for (const x of RANKS) { const rr = roleByWord(g, x.word); if (rr && m.roles.cache.has(rr.id)) await m.roles.remove(rr).catch(() => {}); }
