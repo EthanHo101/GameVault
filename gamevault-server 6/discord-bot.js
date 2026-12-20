@@ -920,6 +920,23 @@ const trCanHost = (m, t) => levelOf(m) >= t.host || (!!t.mgmt && !t.exec && mgmt
 const trNeedText = t => t.board ? '**management members and Superadmins** not already on the Management Board' : t.team ? (t.needMin ? `**${rankName(t.needMin)}s and above** not already in the ${t.team}` : `anyone not already in the ${t.team}`) : t.mgmt ? (t.prevWord ? `**${t.prevWord}** members` : '**Moderators+** who aren\'t in management yet') : `**${t.from}s**`;
 const myRankTraining = m => RANK_TR.find(k => levelOf(m) === TRAINING[k].need) || null;
 const roomName = x => 'ABC'.includes(x) ? `Interview Room ${x}` : `Room ${x} in the Training Wing`;
+/* 🔰 Management Intern: made by the bot if it's missing (just under Management Team), and everyone with Management Team gets it too */
+async function internRole(client) {
+  for (const g of client.guilds.cache.values()) {
+    const mt = g.roles.cache.find(r => strip(r.name) === 'management team');
+    let mi = g.roles.cache.find(r => strip(r.name) === 'management intern');
+    if (!mi) {
+      mi = await g.roles.create({ name:'Management Intern', color:0xcbd5e1, hoist:false, mentionable:true, permissions:[], reason:'GameVault: Management Intern comes with Management Team' }).catch(e => { console.log(`Couldn't make the Management Intern role in ${g.name}: ${e.message}`); return null; });
+      if (!mi) continue;
+      if (mt) await mi.setPosition(Math.max(1, mt.position - 1)).catch(e => console.log(`Made Management Intern but couldn't move it under Management Team: ${e.message}`));
+      console.log(`🔰 Made the Management Intern role in ${g.name}.`);
+    }
+    if (!mt) continue;
+    await g.members.fetch().catch(() => {});
+    let n = 0; for (const m of mt.members.values()) if (!m.roles.cache.has(mi.id)) { await m.roles.add(mi, 'Management Team comes with Management Intern').then(() => n++).catch(() => {}); }
+    if (n) console.log(`🔰 Gave Management Intern to ${n} Management Team member(s) in ${g.name}.`);
+  }
+}
 async function trPromote(g, m, t) {   // gives the Discord role for passing t; returns an error text or ''
   const role = roleByWord(g, t.to); if (!role) return `No **${t.to}** role found.`;
   if (t.team || t.board) { await m.roles.add(role).catch(() => {}); return ''; }
@@ -1973,6 +1990,7 @@ function stopOtherCopies() {
   client.once('ready', async () => {
     console.log(`✅ Online as ${client.user.tag} in ${client.guilds.cache.size} server(s).`);
     BOT_CLIENT = client;
+    if (!STANDBY) internRole(client).catch(e => console.log('Management Intern role: ' + e.message));
     if (!HOOKS) setInterval(() => trTickLocal(client).catch(e => console.log('training timer: ' + e.message)), 60000);   // on the website server, the site runs these
     setTimeout(() => meetSync(client), 15000); setInterval(() => meetSync(client), 60000);   // 📅 meeting channels
     if (HOOKS) {   // let the website ask for Discord ranks and tell us about training
