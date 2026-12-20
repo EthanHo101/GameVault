@@ -156,6 +156,12 @@
     const lockOn = (db, area) => !!(db.lockdown.on && (!area || db.lockdown.areas[area]));
     function log(db, w, icon, html, type) { db.log.unshift({ icon, html, actor:w ? w.label : 'System', type:type || 'mod', at:now() }); db.log = db.log.slice(0, 500); }
     function chatPush(db, m) { db.chat.push(Object.assign({ id:uid(), at:now(), type:'msg' }, m)); if (db.chat.length > 500) db.chat = db.chat.slice(-500); }
+    const SHOP_ADMINS = ['gamevault', 'ethanh2905'];
+    const SHOP_ITEMS = { polo:{ name:'GameVault Polo', desc:'Purple Gildan 8800 DryBlend sport shirt. Big GameVault logo on the front, GAME VAULT across the back and the logo on both sleeves.', sizes:['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] } };
+    const isShopAdmin = w => !!(w && w.acct && SHOP_ADMINS.includes(key(w.acct.name)));
+    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; return C; };
+    const BIG_SIZES = ['2XL', '3XL', '4XL', '5XL'];
+    const sizePrice = (C, size) => +((+C.price || 0) + (BIG_SIZES.includes(size) ? (+C.bigExtra || 0) : 0)).toFixed(2);   // 2XL and up cost a bit more to print
     function notify(db, name, icon, text) { const a = db.accounts[key(name)]; if (!a) return; a.notifs.unshift({ id:uid(), icon, text:String(text).slice(0, 200), at:now(), read:false }); a.notifs = a.notifs.slice(0, 50); }
     const E = err => ({ err });
     const OK = (msg, extra) => Object.assign({ ok:true, msg }, extra || {});
@@ -202,6 +208,7 @@
       // support requests, staff notes
       db.tickets = drop(db.tickets, t => is(t.user) || is(t.contact)); (db.tickets || []).forEach(t => { (t.replies || []).forEach(r => { if (is(r.by)) r.by = DEL; }); });
       db.mgmtNotes = drop(db.mgmtNotes, x => is(x.by) || is(x.about)); db.ownerNotes = drop(db.ownerNotes, x => is(x.by));
+      db.shirtOrders = drop(db.shirtOrders, o => is(o.user));
       // trainings and training sessions
       const T = trList(db); for (const [id, r] of Object.entries(T)) { if (is(r.user)) { delete T[id]; n++; } else if (is(r.trainerName)) { r.trainerName = DEL; } }
       for (const sx of Object.values(db.sessions || {})) {
@@ -1702,6 +1709,65 @@
         if (status === 'delete') { if (w.lvl < 4) return E('Only the Owner and Co-Owners can delete requests.'); db.tickets = db.tickets.filter(x => x !== t); return OK(`Request #${t.n} deleted.`, { icon:'🗑️' }); }
         return E('Unknown action.');
       },
+      /* 👕 SHOP: members ask for a GameVault shirt; only the GameVault and EthanH2905 accounts review the orders.
+         Money and shipping addresses are handled by the payment link (e.g. a Square checkout), never stored here. */
+      shirtOrder(db, actor, { item, size, qty, note }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        const C = shopCfg(db), it = SHOP_ITEMS[item] ? item : 'polo', I = SHOP_ITEMS[it];
+        if (!C.open) return E('The shop is closed right now. Check back soon!');
+        if (!I.sizes.includes(size)) return E('Pick a size.');
+        qty = 1;   // one shirt per person
+        note = String(note || '').trim().slice(0, 200);
+        if (/\b\d{1,5}\s+\w+\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|ct|court|way)\b/i.test(note) || /\b\d{5}(-\d{4})?\b/.test(note)) return E('Please don’t put your address here. You’ll enter it on the secure payment page.');
+        const O = db.shirtOrders || (db.shirtOrders = []);
+        const had = O.find(o => key(o.user) === key(w.acct.name) && !['declined', 'cancelled', 'refunded'].includes(o.status));
+        if (had) return E(`You already have a GameVault shirt order (#${had.n}). It’s one shirt per person.`);
+        const n = (db.shirtSeq = (db.shirtSeq || 0) + 1), at = now();
+        const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:'pending', at, upd:at, history:[{ s:'pending', by:w.acct.name, at }] };
+        O.unshift(o); if (O.length > 500) O.splice(500);
+        SHOP_ADMINS.forEach(k => { if (db.accounts[k]) notify(db, k, '👕', `New shirt order #${n} from ${w.acct.name}: ${qty} × ${I.name} (${size}).`); });
+        log(db, w, '👕', `Shirt order <strong>#${n}</strong>: ${qty} × ${esc(I.name)} (${esc(size)})`, 'system');
+        return OK(`Order #${n} sent! You’ll get a 🔔 notification when it’s approved and ready to pay.`, { icon:'👕', data:{ id:o.id, n } });
+      },
+      shirtCancel(db, actor, { id }) {
+        const w = who(db, actor), o = (db.shirtOrders || []).find(x => x.id === id); if (!o) return E('That order no longer exists.');
+        if (!w.acct || key(o.user) !== key(w.acct.name)) return E('That isn’t your order.');
+        if (!['pending', 'approved'].includes(o.status)) return E('This order can’t be cancelled any more. Open a support request if something’s wrong.');
+        o.status = 'cancelled'; o.upd = now(); o.history.push({ s:'cancelled', by:w.acct.name, at:o.upd });
+        return OK(`Order #${o.n} cancelled.`, { icon:'👕' });
+      },
+      shirtReview(db, actor, { id, action, note, payLink, price }) {
+        const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can review shirt orders.');
+        const o = (db.shirtOrders || []).find(x => x.id === id); if (!o) return E('That order no longer exists.');
+        note = String(note || '').trim().slice(0, 300); const I = SHOP_ITEMS[o.item] || SHOP_ITEMS.polo, C = shopCfg(db), at = now();
+        const step = (s, msg, icon) => { o.status = s; o.upd = at; if (note) o.adminNote = note; o.history.push({ s, by:w.acct.name, at, note }); notify(db, o.user, icon, msg + (note ? ` Note: ${note.slice(0, 100)}` : '')); return OK(`Order #${o.n}: ${s}.`, { icon }); };
+        if (action === 'approve') {
+          if (o.status !== 'pending') return E('Only waiting orders can be approved.');
+          const link = String(payLink || C.payLink || '').trim();
+          if (!/^https:\/\/\S+$/i.test(link)) return E('Add a payment link first (in Shop settings, or for this order). It must start with https://');
+          if (price !== undefined && price !== '' && !(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.');
+          o.price = +price > 0 ? +(+price).toFixed(2) : sizePrice(C, o.size); o.total = +(o.price * o.qty).toFixed(2);   // the shop's current price unless a special one is set
+          o.payLink = link.slice(0, 300);
+          return step('approved', `👕 Your shirt order #${o.n} was approved! Total $${o.total.toFixed(2)}. Open the Shop to pay.`, '✅');
+        }
+        if (action === 'decline') { if (!['pending', 'approved'].includes(o.status)) return E('Only waiting or approved orders can be declined.'); return step('declined', `Your shirt order #${o.n} was declined.`, '❌'); }
+        if (action === 'paid') { if (o.status !== 'approved') return E('Mark it paid after it’s approved and you’ve seen the payment come in.'); return step('paid', `💸 Payment received for shirt order #${o.n}. Thanks! We’ll let you know when it ships.`, '💸'); }
+        if (action === 'shipped') { if (o.status !== 'paid') return E('Only paid orders can be marked shipped.'); return step('shipped', `📦 Your shirt order #${o.n} has shipped!`, '📦'); }
+        if (action === 'done') { if (!['shipped', 'paid'].includes(o.status)) return E('Only paid or shipped orders can be finished.'); return step('done', `🎉 Shirt order #${o.n} is complete. Enjoy your ${I.name}!`, '🎉'); }
+        if (action === 'refunded') { if (!['paid', 'shipped'].includes(o.status)) return E('Only paid or shipped orders can be refunded.'); return step('refunded', `Your shirt order #${o.n} was refunded.`, '↩️'); }
+        if (action === 'delete') { db.shirtOrders = db.shirtOrders.filter(x => x !== o); return OK(`Order #${o.n} deleted.`, { icon:'🗑️' }); }
+        return E('Unknown action.');
+      },
+      shopConfig(db, actor, { open, price, bigExtra, payLink, notice }) {
+        const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can change the shop.');
+        const C = shopCfg(db);
+        if (open !== undefined) C.open = !!open;
+        if (price !== undefined) { if (!(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.'); C.price = +(+price).toFixed(2); }
+        if (bigExtra !== undefined && bigExtra !== '') { if (!(+bigExtra >= 0 && +bigExtra <= 100)) return E('The extra for 2XL and up must be between $0 and $100.'); C.bigExtra = +(+bigExtra).toFixed(2); }
+        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && !/^https:\/\/\S+$/i.test(payLink)) return E('The payment link must start with https://'); C.payLink = payLink.slice(0, 300); }
+        if (notice !== undefined) C.notice = String(notice || '').trim().slice(0, 200);
+        return OK('Shop settings saved.', { icon:'👕' });
+      },
       /* GameVault account only: set a one-time password for a member who is locked out.
          Passwords are stored scrambled (hashed), so nobody can read them; this replaces it instead. */
       setPassword(db, actor, { name, pw, temp }) {
@@ -1769,6 +1835,9 @@
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
         ticketCats:TICKET_CATS, isGV:!!(w.acct && key(w.acct.name) === 'gamevault'),
+        shop:(() => { const C = shopCfg(db); return { open:C.open, price:C.price, bigExtra:C.bigExtra, notice:C.notice || '', items:SHOP_ITEMS }; })(),
+        myOrders:w.acct ? (db.shirtOrders || []).filter(o => key(o.user) === key(w.acct.name)).slice(0, 30) : [],
+        shopAdmin:isShopAdmin(w) ? { cfg:Object.assign({}, shopCfg(db)), orders:(db.shirtOrders || []).slice(0, 500) } : null,
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], meetings:meetView(db, w), announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
