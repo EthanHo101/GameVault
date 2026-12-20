@@ -534,6 +534,16 @@
   }
   .badge-3d { background:linear-gradient(90deg,#7c3aed,#00d4ff); color:#fff; }
   .user-chip .un { max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+/* shop */
+.so-product{display:flex;gap:14px;align-items:flex-start;margin:6px 0 12px}.so-img{width:150px;border-radius:12px;background:#f0f1f5;flex:none}
+.so-name{font-weight:800;font-size:17px}.so-price{font-size:22px;font-weight:800;color:#4ade80;margin:2px 0 6px}.so-price span{font-size:12px;color:var(--muted);font-weight:600}
+.so-desc{font-size:13px;color:var(--muted);line-height:1.45}.so-card{border:1px solid rgba(255,255,255,.1);border-radius:12px;padding:10px 12px;margin:8px 0;background:rgba(255,255,255,.03)}
+.so-top{display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap}.so-sub{font-size:12.5px;color:var(--muted);margin:4px 0}.so-note{font-size:12.5px;margin:6px 0;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.05)}
+.so-badge{font-size:11.5px;font-weight:700;border:1px solid;border-radius:999px;padding:2px 8px;white-space:nowrap}.so-pay{display:block;text-align:center;text-decoration:none;margin-top:8px}.so-cancel{margin-top:8px;font-size:12px}
+.so-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.so-row .input{flex:1;min-width:140px}.so-set{display:grid;gap:8px}.so-set label{display:grid;gap:4px;font-size:13px;font-weight:600}.so-set .so-tog{display:flex;gap:8px;align-items:center}
+.so-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+@media (max-width:520px){.so-product{flex-direction:column;align-items:center}.so-img{width:200px}}
 </style>
 <style>
   /* ══ MODERATION SYSTEM ══ */
@@ -1272,6 +1282,7 @@
   <div class="nav-actions">
     <span class="conn-pill" id="connPill"><i></i>Connecting…</span>
     <button class="icon-nav" id="helpNav" onclick="openSupport()" aria-label="Help &amp; support" title="Help &amp; support">🎫</button>
+    <button class="icon-nav" id="shopNav" onclick="openShop()" aria-label="Shop" title="GameVault Shop">👕<span class="count-pill" id="shopCount" hidden>0</span></button>
     <button class="icon-nav" id="sfxBtn" onclick="sfxSet('on', !sfxCfg().on)" aria-label="Sounds" title="Sounds on (click to mute)">🔊</button><div class="bell-wrap" id="bellArea" hidden><button class="icon-nav" onclick="toggleBell()" aria-label="Notifications" title="Notifications">🔔<span class="count-pill" id="bellCount">0</span></button><div class="bell-menu" id="bellMenu"></div></div>
     <button class="icon-nav" onclick="openDrawer('wishlist')" aria-label="Wishlist" title="Wishlist">♡<span class="count-pill" id="wishCount">0</span></button>
     <button class="icon-nav" onclick="openDrawer('library')" aria-label="Library" title="Library">📚<span class="count-pill" id="libCount">0</span></button>
@@ -1573,6 +1584,10 @@
 </div>
 
 <!-- HELP & SUPPORT -->
+<div class="modal small" id="shopModal" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+  <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
+  <div class="auth-body modal-scroll"><div class="auth-title" id="shTitle">👕 GameVault Shop</div><div id="shBody"></div></div>
+</div>
 <div class="modal small" id="supportModal" role="dialog" aria-modal="true" aria-labelledby="spTitle">
   <button class="modal-close" onclick="closeAll()" aria-label="Close">✕</button>
   <div class="auth-body"><div class="auth-title" id="spTitle">🎫 Help &amp; support</div><div id="spBody"></div></div>
@@ -1825,6 +1840,12 @@
     const lockOn = (db, area) => !!(db.lockdown.on && (!area || db.lockdown.areas[area]));
     function log(db, w, icon, html, type) { db.log.unshift({ icon, html, actor:w ? w.label : 'System', type:type || 'mod', at:now() }); db.log = db.log.slice(0, 500); }
     function chatPush(db, m) { db.chat.push(Object.assign({ id:uid(), at:now(), type:'msg' }, m)); if (db.chat.length > 500) db.chat = db.chat.slice(-500); }
+    const SHOP_ADMINS = ['gamevault', 'ethanh2905'];
+    const SHOP_ITEMS = { polo:{ name:'GameVault Polo', desc:'Purple Gildan 8800 DryBlend sport shirt. Big GameVault logo on the front, GAME VAULT across the back and the logo on both sleeves.', sizes:['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] } };
+    const isShopAdmin = w => !!(w && w.acct && SHOP_ADMINS.includes(key(w.acct.name)));
+    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; return C; };
+    const BIG_SIZES = ['2XL', '3XL', '4XL', '5XL'];
+    const sizePrice = (C, size) => +((+C.price || 0) + (BIG_SIZES.includes(size) ? (+C.bigExtra || 0) : 0)).toFixed(2);   // 2XL and up cost a bit more to print
     function notify(db, name, icon, text) { const a = db.accounts[key(name)]; if (!a) return; a.notifs.unshift({ id:uid(), icon, text:String(text).slice(0, 200), at:now(), read:false }); a.notifs = a.notifs.slice(0, 50); }
     const E = err => ({ err });
     const OK = (msg, extra) => Object.assign({ ok:true, msg }, extra || {});
@@ -1871,6 +1892,7 @@
       // support requests, staff notes
       db.tickets = drop(db.tickets, t => is(t.user) || is(t.contact)); (db.tickets || []).forEach(t => { (t.replies || []).forEach(r => { if (is(r.by)) r.by = DEL; }); });
       db.mgmtNotes = drop(db.mgmtNotes, x => is(x.by) || is(x.about)); db.ownerNotes = drop(db.ownerNotes, x => is(x.by));
+      db.shirtOrders = drop(db.shirtOrders, o => is(o.user));
       // trainings and training sessions
       const T = trList(db); for (const [id, r] of Object.entries(T)) { if (is(r.user)) { delete T[id]; n++; } else if (is(r.trainerName)) { r.trainerName = DEL; } }
       for (const sx of Object.values(db.sessions || {})) {
@@ -3371,6 +3393,65 @@
         if (status === 'delete') { if (w.lvl < 4) return E('Only the Owner and Co-Owners can delete requests.'); db.tickets = db.tickets.filter(x => x !== t); return OK(`Request #${t.n} deleted.`, { icon:'🗑️' }); }
         return E('Unknown action.');
       },
+      /* 👕 SHOP: members ask for a GameVault shirt; only the GameVault and EthanH2905 accounts review the orders.
+         Money and shipping addresses are handled by the payment link (e.g. a Square checkout), never stored here. */
+      shirtOrder(db, actor, { item, size, qty, note }) {
+        const w = who(db, actor); if (!w.acct) return E(needAcct(w));
+        const C = shopCfg(db), it = SHOP_ITEMS[item] ? item : 'polo', I = SHOP_ITEMS[it];
+        if (!C.open) return E('The shop is closed right now. Check back soon!');
+        if (!I.sizes.includes(size)) return E('Pick a size.');
+        qty = 1;   // one shirt per person
+        note = String(note || '').trim().slice(0, 200);
+        if (/\b\d{1,5}\s+\w+\s+(st|street|ave|avenue|rd|road|dr|drive|ln|lane|blvd|ct|court|way)\b/i.test(note) || /\b\d{5}(-\d{4})?\b/.test(note)) return E('Please don’t put your address here. You’ll enter it on the secure payment page.');
+        const O = db.shirtOrders || (db.shirtOrders = []);
+        const had = O.find(o => key(o.user) === key(w.acct.name) && !['declined', 'cancelled', 'refunded'].includes(o.status));
+        if (had) return E(`You already have a GameVault shirt order (#${had.n}). It’s one shirt per person.`);
+        const n = (db.shirtSeq = (db.shirtSeq || 0) + 1), at = now();
+        const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:'pending', at, upd:at, history:[{ s:'pending', by:w.acct.name, at }] };
+        O.unshift(o); if (O.length > 500) O.splice(500);
+        SHOP_ADMINS.forEach(k => { if (db.accounts[k]) notify(db, k, '👕', `New shirt order #${n} from ${w.acct.name}: ${qty} × ${I.name} (${size}).`); });
+        log(db, w, '👕', `Shirt order <strong>#${n}</strong>: ${qty} × ${esc(I.name)} (${esc(size)})`, 'system');
+        return OK(`Order #${n} sent! You’ll get a 🔔 notification when it’s approved and ready to pay.`, { icon:'👕', data:{ id:o.id, n } });
+      },
+      shirtCancel(db, actor, { id }) {
+        const w = who(db, actor), o = (db.shirtOrders || []).find(x => x.id === id); if (!o) return E('That order no longer exists.');
+        if (!w.acct || key(o.user) !== key(w.acct.name)) return E('That isn’t your order.');
+        if (!['pending', 'approved'].includes(o.status)) return E('This order can’t be cancelled any more. Open a support request if something’s wrong.');
+        o.status = 'cancelled'; o.upd = now(); o.history.push({ s:'cancelled', by:w.acct.name, at:o.upd });
+        return OK(`Order #${o.n} cancelled.`, { icon:'👕' });
+      },
+      shirtReview(db, actor, { id, action, note, payLink, price }) {
+        const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can review shirt orders.');
+        const o = (db.shirtOrders || []).find(x => x.id === id); if (!o) return E('That order no longer exists.');
+        note = String(note || '').trim().slice(0, 300); const I = SHOP_ITEMS[o.item] || SHOP_ITEMS.polo, C = shopCfg(db), at = now();
+        const step = (s, msg, icon) => { o.status = s; o.upd = at; if (note) o.adminNote = note; o.history.push({ s, by:w.acct.name, at, note }); notify(db, o.user, icon, msg + (note ? ` Note: ${note.slice(0, 100)}` : '')); return OK(`Order #${o.n}: ${s}.`, { icon }); };
+        if (action === 'approve') {
+          if (o.status !== 'pending') return E('Only waiting orders can be approved.');
+          const link = String(payLink || C.payLink || '').trim();
+          if (!/^https:\/\/\S+$/i.test(link)) return E('Add a payment link first (in Shop settings, or for this order). It must start with https://');
+          if (price !== undefined && price !== '' && !(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.');
+          o.price = +price > 0 ? +(+price).toFixed(2) : sizePrice(C, o.size); o.total = +(o.price * o.qty).toFixed(2);   // the shop's current price unless a special one is set
+          o.payLink = link.slice(0, 300);
+          return step('approved', `👕 Your shirt order #${o.n} was approved! Total $${o.total.toFixed(2)}. Open the Shop to pay.`, '✅');
+        }
+        if (action === 'decline') { if (!['pending', 'approved'].includes(o.status)) return E('Only waiting or approved orders can be declined.'); return step('declined', `Your shirt order #${o.n} was declined.`, '❌'); }
+        if (action === 'paid') { if (o.status !== 'approved') return E('Mark it paid after it’s approved and you’ve seen the payment come in.'); return step('paid', `💸 Payment received for shirt order #${o.n}. Thanks! We’ll let you know when it ships.`, '💸'); }
+        if (action === 'shipped') { if (o.status !== 'paid') return E('Only paid orders can be marked shipped.'); return step('shipped', `📦 Your shirt order #${o.n} has shipped!`, '📦'); }
+        if (action === 'done') { if (!['shipped', 'paid'].includes(o.status)) return E('Only paid or shipped orders can be finished.'); return step('done', `🎉 Shirt order #${o.n} is complete. Enjoy your ${I.name}!`, '🎉'); }
+        if (action === 'refunded') { if (!['paid', 'shipped'].includes(o.status)) return E('Only paid or shipped orders can be refunded.'); return step('refunded', `Your shirt order #${o.n} was refunded.`, '↩️'); }
+        if (action === 'delete') { db.shirtOrders = db.shirtOrders.filter(x => x !== o); return OK(`Order #${o.n} deleted.`, { icon:'🗑️' }); }
+        return E('Unknown action.');
+      },
+      shopConfig(db, actor, { open, price, bigExtra, payLink, notice }) {
+        const w = who(db, actor); if (!isShopAdmin(w)) return E('Only the GameVault and EthanH2905 accounts can change the shop.');
+        const C = shopCfg(db);
+        if (open !== undefined) C.open = !!open;
+        if (price !== undefined) { if (!(+price > 0 && +price <= 500)) return E('Price must be between $0.01 and $500.'); C.price = +(+price).toFixed(2); }
+        if (bigExtra !== undefined && bigExtra !== '') { if (!(+bigExtra >= 0 && +bigExtra <= 100)) return E('The extra for 2XL and up must be between $0 and $100.'); C.bigExtra = +(+bigExtra).toFixed(2); }
+        if (payLink !== undefined) { payLink = String(payLink || '').trim(); if (payLink && !/^https:\/\/\S+$/i.test(payLink)) return E('The payment link must start with https://'); C.payLink = payLink.slice(0, 300); }
+        if (notice !== undefined) C.notice = String(notice || '').trim().slice(0, 200);
+        return OK('Shop settings saved.', { icon:'👕' });
+      },
       /* GameVault account only: set a one-time password for a member who is locked out.
          Passwords are stored scrambled (hashed), so nobody can read them; this replaces it instead. */
       setPassword(db, actor, { name, pw, temp }) {
@@ -3438,6 +3519,9 @@
         tickets:(db.tickets || []).filter(x => w.lvl >= 0.3 || (w.acct && x.user && key(x.user) === key(w.acct.name))).slice(0, 300)
           .map(x => { const mine = w.acct && x.user && key(x.user) === key(w.acct.name); return Object.assign({}, x, (w.lvl >= 4 && w.acct) || mine ? {} : { email:'', hasEmail:!!x.email }); }),
         ticketCats:TICKET_CATS, isGV:!!(w.acct && key(w.acct.name) === 'gamevault'),
+        shop:(() => { const C = shopCfg(db); return { open:C.open, price:C.price, bigExtra:C.bigExtra, notice:C.notice || '', items:SHOP_ITEMS }; })(),
+        myOrders:w.acct ? (db.shirtOrders || []).filter(o => key(o.user) === key(w.acct.name)).slice(0, 30) : [],
+        shopAdmin:isShopAdmin(w) ? { cfg:Object.assign({}, shopCfg(db)), orders:(db.shirtOrders || []).slice(0, 500) } : null,
         reviews:db.reviews.filter(r => r.status === 'published' || staff || (w.acct && key(r.user) === key(w.acct.name) && r.status === 'pending')),
         reports:staff ? db.reports : [], log:staff ? db.log : [], chat:db.chat.slice(-200), staffChat:w.acct && w.lvl >= 0.3 ? (db.staffChat || []).slice(-150) : [], meetings:meetView(db, w), announcements,
         lockdown:db.lockdown, slowMode:db.slowMode, settings:staff ? db.settings : { links:db.settings.links, aiFilter:db.settings.aiFilter }, approved:staff ? db.approved : 0,
@@ -3567,7 +3651,74 @@ const GAMES = [
     blurb:'Survive 100 nights in the Deep Woods. Keep the fire burning.',
     desc:'A forest survival game you can beat. Chop wood, pick berries and keep your campfire burning. Every night, creatures come out of the dark, and they can\'t enter the firelight. Craft an iron axe, a torch, a bigger fire, a bedroll and a flare blaster. Every 10th night something bigger hunts. Survive all 100 nights to see the ending.' },
 
+  /* 🎉 Holiday worlds: one adventure for every holiday */
+  { id:'new-years-eve', title:"New Year's Eve: Midnight Countdown", dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:["New Year's",'Fireworks','Night'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#0b0a24,#312e81 55%,#facc15)', icon:'🎆' },
+    blurb:'Get the countdown going before midnight.',
+    desc:'A night-time valley full of balloons and fireworks. The Clockwork Colossus froze the clock one minute before midnight. Collect the Party Poppers, open the treasure, beat the Champions and start the new year.' },
+  { id:'lunar-new-year', title:'Lunar New Year: Lantern Valley', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Lunar New Year','Lanterns','Dragons'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#7f1d1d,#dc2626 55%,#facc15)', icon:'🏮' },
+    blurb:'Red lanterns, blossom trees and the Nian Beast.',
+    desc:'A valley of cherry blossoms and red lanterns. Gather the Red Envelopes and chase off the Nian Beast so the new year can begin.' },
+  { id:'valentines-day', title:"Valentine's Day: Heartwood Glade", dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:["Valentine's",'Hearts','Cozy'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#831843,#ec4899 55%,#fbcfe8)', icon:'💝' },
+    blurb:'Win back the Valentines from the Heartbreak Golem.',
+    desc:'A pink glade full of hearts and balloons. Deliver the Love Letters, open the chests and face the Heartbreak Golem.' },
+  { id:'st-patricks-day', title:"St. Patrick's Day: Emerald Hills", dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:["St. Patrick's",'Clovers','Gold'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#052e16,#16a34a 55%,#facc15)', icon:'🍀' },
+    blurb:'Lucky clovers, pots of gold and the Gold Hoarder.',
+    desc:'Rolling green hills dotted with clovers and pots of gold. Find the Lucky Clovers and take the gold back from the Gold Hoarder.' },
+  { id:'easter-egg-hunt', title:'Easter: Spring Egg Hunt', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Easter','Eggs','Spring'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#7dd3fc,#f9a8d4 55%,#fde68a)', icon:'🥚' },
+    blurb:'A meadow full of painted eggs and a Chocolate Golem.',
+    desc:'A sunny spring meadow covered in painted eggs. Hunt down the Golden Eggs before the Chocolate Golem melts spring away.' },
+  { id:'fourth-of-july', title:'Fourth of July: Firework Frontier', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Fourth of July','Fireworks','Sunset'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#1e3a8a,#f8fafc 50%,#b91c1c)', icon:'🎇' },
+    blurb:'Flags, fireworks and a Thunderbird at sunset.',
+    desc:'A summer valley at sunset, lined with flags and fireworks. Collect the Sparklers and save the big show from the Thunderbird.' },
+  { id:'halloween-night', title:'Halloween: Pumpkin Hollow', dev:'GameVault Holidays', genres:['Holiday','Horror'], tags:['Halloween','Pumpkins','Ghosts'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#0c0518,#4c1d95 50%,#ea580c)', icon:'🎃' },
+    blurb:'Glowing pumpkins, ghosts and the Pumpkin King.',
+    desc:'A spooky night of glowing jack-o-lanterns, gravestones and ghosts. Gather the Treat Bags and take the treats back from the Pumpkin King.' },
+  { id:'diwali-lights', title:'Diwali: Festival of Lamps', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Diwali','Lamps','Night'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#1a0b2e,#db2777 50%,#fbbf24)', icon:'🪔' },
+    blurb:'Light every lamp and drive back the shadows.',
+    desc:'A night valley glowing with hundreds of diya lamps and lanterns. Light the Diya Lamps and defeat the Lord of Shadows.' },
+  { id:'thanksgiving-harvest', title:'Thanksgiving: Harvest Fields', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Thanksgiving','Harvest','Autumn'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#7c2d12,#d97706 55%,#fde68a)', icon:'🦃' },
+    blurb:'Hay bales, pumpkins and the Harvest Scarecrow.',
+    desc:'Golden autumn fields full of hay bales and pumpkins. Gather the Golden Acorns and get everyone home for the harvest feast.' },
+  { id:'hanukkah-lights', title:'Hanukkah: Eight Nights', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Hanukkah','Lights','Snow'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#0c1a3a,#1d4ed8 55%,#e2e8f0)', icon:'🕎' },
+    blurb:'Menorahs in the snow and the Frost Shadow.',
+    desc:'A snowy valley lit by menorahs, with dreidels everywhere. Find the Silver Dreidels and keep the lights burning.' },
+  { id:'christmas-peaks', title:'Christmas: Candy Cane Peaks', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Christmas','Snow','Presents'],
+    released:'2026-12-20', platforms:['PC'], featured:true,
+    cover:{ g:'linear-gradient(135deg,#14532d,#b91c1c 55%,#f8fafc)', icon:'🎄' },
+    blurb:'Find the Lost Presents and stop the Yeti King.',
+    desc:'Snowy mountains full of presents, snowmen and candy canes. The Yeti King scattered the presents everywhere. Find them all and save Christmas.' },
+  { id:'kwanzaa-harvest', title:'Kwanzaa: Harvest of Unity', dev:'GameVault Holidays', genres:['Holiday','Adventure'], tags:['Kwanzaa','Candles','Harvest'],
+    released:'2026-12-20', platforms:['PC'],
+    cover:{ g:'linear-gradient(135deg,#7f1d1d,#111827 50%,#15803d)', icon:'🕯️' },
+    blurb:'Light the seven candles and calm the Storm Golem.',
+    desc:'A warm harvest valley with kinaras lit in red, black and green. Find the Unity Candles and bring the village back together.' },
   /* Collections: one click adds every included game */
+  { id:'holiday-collection', title:'Holiday Collection', dev:'GameVault Collections', genres:['Collections','Holiday'], tags:['Collection','12 worlds'],
+    bundle:['new-years-eve','lunar-new-year','valentines-day','st-patricks-day','easter-egg-hunt','fourth-of-july','halloween-night','diwali-lights','thanksgiving-harvest','hanukkah-lights','christmas-peaks','kwanzaa-harvest'],
+    released:'2026-12-20', platforms:['PC'], featured:true,
+    cover:{ g:'linear-gradient(135deg,#b91c1c,#7c3aed 50%,#16a34a)', icon:'🎉' },
+    blurb:'Every holiday of the year in one collection.',
+    desc:"All 12 holiday worlds together: New Year's Eve, Lunar New Year, Valentine's Day, St. Patrick's Day, Easter, Fourth of July, Halloween, Diwali, Thanksgiving, Hanukkah, Christmas and Kwanzaa." },
   { id:'elemental-collection', title:'Elemental Collection', dev:'GameVault Collections', genres:['Collections'], tags:['Collection','4 worlds'],
     bundle:['ashen-reach','frostfall-saga','dune-sovereign','sunken-isles'],
     released:'2026-12-02', platforms:['PC'],
@@ -3590,7 +3741,7 @@ const GAMES = [
 
 const CATEGORIES = [
   { name:'RPG', icon:'⚔️' }, { name:'Adventure', icon:'🗺️' }, { name:'Action', icon:'💥' },
-  { name:'Exploration', icon:'🧭' }, { name:'Horror', icon:'👻' }, { name:'Survival', icon:'🔥' }, { name:'Racing', icon:'🏎️' }, { name:'Collections', icon:'🎁' },
+  { name:'Exploration', icon:'🧭' }, { name:'Horror', icon:'👻' }, { name:'Survival', icon:'🔥' }, { name:'Racing', icon:'🏎️' }, { name:'Holiday', icon:'🎉' }, { name:'Collections', icon:'🎁' },
 ];
 
 if (typeof module !== 'undefined' && module.exports) module.exports = { GAMES, CATEGORIES };
@@ -3985,6 +4136,8 @@ function refreshAll() {
   renderTrPanel();
   if ($('verifyModal') && $('verifyModal').classList.contains('open')) renderVerify();
   if ($('supportModal') && $('supportModal').classList.contains('open')) renderSupport();
+  if ($('shopModal') && $('shopModal').classList.contains('open')) renderShop();
+  renderShopCount();
   watchVerify();
   if (typeof Game3D !== 'undefined' && Game3D.running) { refreshAll.pending = true; return; }   // the 3D world covers the page
   renderHome(); renderHero(); renderBrowse(); renderAuth(); renderCounts(); renderHub(); renderChat(); renderBell(); checkPopups();
@@ -4381,6 +4534,7 @@ function renderAuth() {
         <div class="user-menu" id="userMenu" role="menu">
           <div class="um-head"><div class="um-name">${esc(S.user)} ${rankBadge(rankOf(S.user), true)}${S.me.locked ? ' 🔐' : ''}</div><div class="um-sub">${libraryOf().length} games · member since ${fmtDate(a?.created || Date.now(), {month:'short', year:'numeric'})}</div></div>
           <button role="menuitem" onclick="closeUserMenu();openDrawer('library')">📚 My Library</button>
+          <button role="menuitem" onclick="closeUserMenu();openShop()">👕 GameVault Shop${(S.myOrders || []).some(o => o.status === 'approved') ? ' <b style="color:#4ade80">· ready to pay!</b>' : ''}</button>
           <button role="menuitem" onclick="closeUserMenu();openDrawer('wishlist')">♡ Wishlist</button>
           <button role="menuitem" onclick="closeUserMenu();openProfile(S.user)">👤 My profile</button>
           <button role="menuitem" onclick="closeUserMenu();openAvatar()">🎨 Customise avatar</button>
@@ -4412,7 +4566,7 @@ function accountClick() { S.user ? openDrawer('library') : openAuth('signin'); }
 let lastFocus = null;
 function rememberFocus() { if (!lastFocus) lastFocus = document.activeElement; }
 function closeAll(keepFocus) {
-  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','delModal','popupModal','verifyModal','supportModal'].forEach(id => $(id).classList.remove('open'));
+  ['gameModal','authModal','reportModal','drawer','avatarModal','newsModal','profileModal','pwModal','delModal','popupModal','verifyModal','supportModal','shopModal'].forEach(id => $(id).classList.remove('open'));
   setTimeout(() => { if (typeof checkPopups === 'function') checkPopups(); }, 400);
   $('scrim').classList.remove('open');
   document.body.classList.remove('no-scroll');
@@ -4749,10 +4903,10 @@ function renderGfx() {
     ${row('Invert look', 'Up/down', tog('invert'))}
     <div class="gfx-note">Resolution, FOV, FPS and controls change straight away. Shadows, anti-aliasing, quality and distance apply next time you open a world.</div>`;
 }
-const tabOK = t => t[3] === 'mgmt' ? !!(S && S.isMgmt) : t[3] === 'board' ? !!(S && S.board) : t[3] <= myLvl();
+const tabOK = t => t[3] === 'shop' ? !!(S && S.shopAdmin) : t[3] === 'mgmt' ? !!(S && S.isMgmt) : t[3] === 'board' ? !!(S && S.board) : t[3] <= myLvl();
 const TABS = [
   ['dash', '📊', 'Dashboard', 1], ['queue', '📥', 'Queue', 1], ['users', '👥', 'Users', 1], ['online', '🟢', 'Online', 0.3], ['chat', '💬', 'Chat', 1],
-  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 0.3], ['training', '🎓', 'Training', 0.3], ['staffchat', '🛡️', 'Staff chat', 0.3], ['support', '🎫', 'Support', 0.3], ['mgmt', '👔', 'Management', 'mgmt'], ['board', '⚖️', 'Management Board', 'board'], ['meetings', '📅', 'Meetings', 0.3], ['super', '🔱', 'Superadmin', 3], ['owner', '👑', 'Owner', 4], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
+  ['news', '📣', 'Announcements', 2], ['staff', '⭐', 'Staff', 0.3], ['training', '🎓', 'Training', 0.3], ['staffchat', '🛡️', 'Staff chat', 0.3], ['support', '🎫', 'Support', 0.3], ['shirts', '👕', 'Shirt Orders', 'shop'], ['mgmt', '👔', 'Management', 'mgmt'], ['board', '⚖️', 'Management Board', 'board'], ['meetings', '📅', 'Meetings', 0.3], ['super', '🔱', 'Superadmin', 3], ['owner', '👑', 'Owner', 4], ['lockdown', '🔒', 'Lockdown', 3], ['log', '📜', 'Log', 1], ['settings', '⚙️', 'Settings', 2],
 ];
 function renderMod() {
   if (!S) return;
@@ -4769,12 +4923,12 @@ function renderMod() {
   $('lockPill').hidden = !lockdownOn();
   const t = TABS.find(x => x[0] === modTab); if (!t || !tabOK(t)) modTab = (TABS.find(tabOK) || TABS[0])[0];
   $('mpNav').innerHTML = TABS.filter(tabOK).map(([id, ic, label]) => {
-    const n = id === 'board' ? ((S.board && S.board.motions) || []).filter(m => m.status === 'open' && !m.myVote && key(m.target) !== S.board.me).length : id === 'queue' ? pendingTotal() : id === 'online' ? S.online.length : id === 'support' ? (S.tickets || []).filter(t => t.status === 'open').length : id === 'meetings' ? meetBadge() : 0;
+    const n = id === 'board' ? ((S.board && S.board.motions) || []).filter(m => m.status === 'open' && !m.myVote && key(m.target) !== S.board.me).length : id === 'queue' ? pendingTotal() : id === 'online' ? S.online.length : id === 'shirts' ? ((S.shopAdmin && S.shopAdmin.orders) || []).filter(o => o.status === 'pending').length : id === 'support' ? (S.tickets || []).filter(t => t.status === 'open').length : id === 'meetings' ? meetBadge() : 0;
     return `<button class="mp-tab ${modTab === id ? 'on' : ''}" data-tab="${id}" onclick="modGo('${id}')"><span>${ic}</span>${label}${n ? `<i class="${id === 'online' ? 'g' : ''}">${n}</i>` : ''}</button>`;
   }).join('') + `<div class="mp-me">${S.user ? `${avatarSVG(avatarOf(S.user), 26)}<div><b>${esc(S.user)}</b>${rankBadge(r, true)}</div>` : `<div class="mp-note">Signed in with a code. <a href="#" onclick="closeMod();openAuth('signin');return false;">Sign in</a> to chat as staff.</div>`}</div>`;
-  const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, board:viewBoard, meetings:viewMeetings, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
+  const views = { dash:viewDash, queue:viewQueue, users:viewUsers, online:viewOnline, chat:viewChat, news:viewNews, staff:viewStaff, training:viewTraining, staffchat:viewStaffChat, support:viewSupport, shirts:viewShirts, board:viewBoard, meetings:viewMeetings, mgmt:viewMgmt, super:viewSuper, owner:viewOwner, lockdown:viewLockdown, log:viewLog, settings:viewSettings };
   const body = $('mpBody'), y = body.scrollTop, f = document.activeElement, fid = f && body.contains(f) && f.id, sel = fid && f.selectionStart;
-  if (fid && /^(annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason|mcTitle|mcAgenda|mcAgItem|mcDec|mcAct|mcActWho|mcNotes|gbReason|spReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
+  if (fid && /^(shPrice|shBig|shLink|shNotice|soNote_[a-z0-9]+|soPrice_[a-z0-9]+|soLink_[a-z0-9]+|annTitle|annBody|noteBox|lockReason|annBox|userSearch|logSearch|trWhy\d+|scBox|mgText|mgAbout|ownText|stName|stCustom|tkR_[a-z0-9]+|emSearch|pwrName|pwrNew|bdName|bdReason|bdSeat|btName|bxTitle|bxName|bxStatus|bxReason|mcTitle|mcAgenda|mcAgItem|mcDec|mcAct|mcActWho|mcNotes|gbReason|spReason)$/.test(fid) && modTab === body.dataset.tab) {   // don't wipe what someone is typing
     refreshModLive(); return;
   }
   body.innerHTML = views[modTab](); body.dataset.tab = modTab; body.scrollTop = y;
@@ -5313,6 +5467,79 @@ const Game3D = (() => {
       trees:['dead', 'oak'], leaf:0x365314, leaf2:0x4d7c0f, rock:0x52525b, foes:['slime', 'wisp'], foeColors:{ slime:0x65a30d, wisp:0xa78bfa },
       boss:{ model:'golem', name:'Bog Horror', color:0x3f6212, hp:520, dmg:24, scale:2.7 }, hero:{ shirt:0x1e3a8a, cape:0x4c1d95 },
       ruin:0x6b7280, story:'Fog rolls over the marsh. Follow the wisps to the Bog Shards and the Bog Horror.' },
+    /* 🎉 Holiday worlds: same adventure, dressed up for each holiday (deco: see HOLIDAY DECO below) */
+    'new-years-eve': { seed:211, name:'Midnight Countdown', shard:'Party Popper', shardColor:0xfacc15, alwaysNight:true,
+      sky:0x1e1b4b, dusk:0x6d28d9, night:0x0b0a24, fogFar:150,
+      ground:[0xcbd5e1, 0x3f4a6b, 0x2e3756, 0x64748b, 0xe2e8f0], amp:8, rough:1, water:-2.5, waterColor:0x312e81,
+      trees:['pine', 'oak'], leaf:0x1e3a5f, leaf2:0x334f7a, rock:0x64748b, foes:['wisp', 'slime'], foeColors:{ wisp:0xfde047, slime:0xc0c0c0 },
+      boss:{ model:'golem', name:'Clockwork Colossus', color:0xb45309, hp:520, dmg:24, scale:2.7 }, hero:{ shirt:0x111827, cape:0xfacc15 },
+      ruin:0x94a3b8, deco:['balloon', 'firework'], story:'The Clockwork Colossus has frozen the clock one minute before midnight. Pop the Party Poppers to get the countdown going again.' },
+    'lunar-new-year': { seed:223, name:'Lantern Valley', shard:'Red Envelope', shardColor:0xdc2626,
+      sky:0xfecaca, dusk:0xf97316, night:0x1c0a0a, fogFar:170,
+      ground:[0xe7d3b0, 0x6b8f3a, 0x4f7a2c, 0x8a7f74, 0xfde68a], amp:10, rough:1.1, water:-2.5, waterColor:0x0f766e,
+      trees:['oak', 'oak'], leaf:0xf9a8d4, leaf2:0xfbcfe8, rock:0x8a7f74, foes:['goblin', 'wisp'], foeColors:{ goblin:0xb91c1c, wisp:0xfbbf24 },
+      boss:{ model:'dragon', name:'Nian Beast', color:0xb91c1c, hp:500, dmg:24 }, hero:{ shirt:0xdc2626, cape:0xfacc15 },
+      ruin:0xb91c1c, deco:['lantern', 'firework'], story:'The Nian Beast scares off the New Year every spring. Gather the Red Envelopes and chase it away with lanterns and noise.' },
+    'valentines-day': { seed:227, name:'Heartwood Glade', shard:'Love Letter', shardColor:0xf472b6,
+      sky:0xfbcfe8, dusk:0xfb7185, night:0x2a0a1e, fogFar:170,
+      ground:[0xfce7f3, 0x86b86a, 0x6a9c50, 0xc4a4b4, 0xfdf2f8], amp:8, rough:0.9, water:-2.5, waterColor:0xf472b6,
+      trees:['oak', 'oak'], leaf:0xec4899, leaf2:0xf9a8d4, rock:0xc4a4b4, foes:['slime', 'wisp'], foeColors:{ slime:0xf472b6, wisp:0xfda4af },
+      boss:{ model:'golem', name:'Heartbreak Golem', color:0x9f1239, hp:480, dmg:22, scale:2.7 }, hero:{ shirt:0xbe123c, cape:0xfbcfe8 },
+      ruin:0xfbcfe8, deco:['heart', 'balloon'], story:'The Heartbreak Golem stole every Valentine in the glade. Deliver the Love Letters and win them back.' },
+    'st-patricks-day': { seed:229, name:'Emerald Hills', shard:'Lucky Clover', shardColor:0x22c55e,
+      sky:0xa7f3d0, dusk:0xfacc15, night:0x052e16, fogFar:190,
+      ground:[0xd9f99d, 0x22a046, 0x15803d, 0x6b7280, 0xecfccb], amp:12, rough:1.1, water:-3, waterColor:0x0ea5e9,
+      trees:['oak', 'pine'], leaf:0x15803d, leaf2:0x22c55e, rock:0x6b7280, foes:['goblin', 'slime'], foeColors:{ goblin:0x16a34a, slime:0xfacc15 },
+      boss:{ model:'golem', name:'Gold Hoarder', color:0xca8a04, hp:500, dmg:24, scale:2.7 }, hero:{ shirt:0x15803d, cape:0xfacc15 },
+      ruin:0xa3e635, deco:['clover', 'potofgold'], story:'The Gold Hoarder sits on every pot of gold at the end of the rainbow. Find the Lucky Clovers to break its luck.' },
+    'easter-egg-hunt': { seed:233, name:'Spring Egg Hunt', shard:'Golden Egg', shardColor:0xfcd34d,
+      sky:0xbae6fd, dusk:0xfda4af, night:0x1e1b4b, fogFar:190,
+      ground:[0xfef9c3, 0x7cc46a, 0x5fa64e, 0xa8a29e, 0xf5f5f4], amp:8, rough:0.9, water:-2.5, waterColor:0x38bdf8,
+      trees:['oak', 'oak'], leaf:0xf0abfc, leaf2:0xbbf7d0, rock:0xa8a29e, foes:['slime', 'wisp'], foeColors:{ slime:0xa5b4fc, wisp:0xfde68a },
+      boss:{ model:'golem', name:'Chocolate Golem', color:0x78350f, hp:480, dmg:22, scale:2.7 }, hero:{ shirt:0x7dd3fc, cape:0xf9a8d4 },
+      ruin:0xfde68a, deco:['egg', 'egg'], story:'The Chocolate Golem hid the Golden Eggs all over the meadow. Find them before it melts the spring away.' },
+    'fourth-of-july': { seed:239, name:'Firework Frontier', shard:'Sparkler', shardColor:0xf8fafc, fixedTod:0.47,
+      sky:0xfdba74, dusk:0xf97316, night:0x0f172a, fogFar:200,
+      ground:[0xe7d3b0, 0x5d9a3e, 0x467d2e, 0x8b8b8b, 0xf1f5f9], amp:9, rough:1, water:-2.5, waterColor:0x1d4ed8,
+      trees:['oak', 'pine'], leaf:0x2f6b3a, leaf2:0x4d8b3a, rock:0x8b8b8b, foes:['goblin', 'wisp'], foeColors:{ goblin:0x1d4ed8, wisp:0xef4444 },
+      boss:{ model:'dragon', name:'Thunderbird', color:0x1e3a8a, hp:520, dmg:24 }, hero:{ shirt:0xb91c1c, cape:0x1d4ed8 },
+      ruin:0xe5e7eb, deco:['firework', 'flag'], story:'The Thunderbird soaked the fireworks before the big show. Collect the Sparklers and light up the sky.' },
+    'halloween-night': { seed:241, name:'Pumpkin Hollow', shard:'Treat Bag', shardColor:0xfb923c, alwaysNight:true,
+      sky:0x2e1065, dusk:0xea580c, night:0x0c0518, fogFar:100,
+      ground:[0x57534e, 0x3f3a2a, 0x2f2a1e, 0x44403c, 0x78716c], amp:9, rough:1.2, water:-3, waterColor:0x4c1d95,
+      trees:['dead', 'pine'], leaf:0x1c1917, leaf2:0x292524, rock:0x44403c, foes:['wisp', 'slime'], foeColors:{ wisp:0xf1f5f9, slime:0x84cc16 },
+      boss:{ model:'golem', name:'Pumpkin King', color:0xea580c, hp:540, dmg:25, scale:2.8 }, hero:{ shirt:0x581c87, cape:0xea580c },
+      ruin:0x57534e, deco:['pumpkin', 'grave'], story:'The Pumpkin King has stolen all the treats. Gather the Treat Bags, dodge the ghosts and take them back before sunrise.' },
+    'diwali-lights': { seed:251, name:'Festival of Lamps', shard:'Diya Lamp', shardColor:0xfbbf24, alwaysNight:true,
+      sky:0x4c1d95, dusk:0xf97316, night:0x1a0b2e, fogFar:150,
+      ground:[0xe7c88e, 0x6b7f3a, 0x55692c, 0x8b7355, 0xfde68a], amp:8, rough:1, water:-2.5, waterColor:0x6d28d9,
+      trees:['oak', 'palm'], leaf:0x3f6212, leaf2:0xf59e0b, rock:0x8b7355, foes:['wisp', 'goblin'], foeColors:{ wisp:0x1f2937, goblin:0x4c1d95 },
+      boss:{ model:'golem', name:'Lord of Shadows', color:0x1f2937, hp:520, dmg:24, scale:2.8 }, hero:{ shirt:0xf59e0b, cape:0xdb2777 },
+      ruin:0xfbbf24, deco:['diya', 'lantern'], story:'The Lord of Shadows put out every lamp in the valley. Light the Diya Lamps and let the light win.' },
+    'thanksgiving-harvest': { seed:257, name:'Harvest Fields', shard:'Golden Acorn', shardColor:0xd97706,
+      sky:0xfed7aa, dusk:0xf97316, night:0x1c1009, fogFar:190,
+      ground:[0xe7c88e, 0xa16207, 0x854d0e, 0x78716c, 0xfef3c7], amp:7, rough:0.8, water:-2.5, waterColor:0x0f766e,
+      trees:['oak', 'oak'], leaf:0xc2410c, leaf2:0xf59e0b, rock:0x78716c, foes:['goblin', 'slime'], foeColors:{ goblin:0x92400e, slime:0xea580c },
+      boss:{ model:'golem', name:'Harvest Scarecrow', color:0xa16207, hp:480, dmg:22, scale:2.7 }, hero:{ shirt:0x7c2d12, cape:0xf59e0b },
+      ruin:0xd6d3d1, deco:['haybale', 'pumpkin'], story:'A giant Scarecrow guards the harvest feast. Gather the Golden Acorns and bring everyone home for dinner.' },
+    'hanukkah-lights': { seed:263, name:'Eight Nights', shard:'Silver Dreidel', shardColor:0xe2e8f0, fixedTod:0.47,
+      sky:0x93c5fd, dusk:0x60a5fa, night:0x0c1a3a, fogFar:160,
+      ground:[0xe2e8f0, 0xf1f5f9, 0xdbe6f0, 0x94a3b8, 0xffffff], amp:10, rough:1.1, water:-3, waterColor:0x1d4ed8,
+      trees:['snowpine', 'snowpine'], leaf:0x1e3a5f, leaf2:0xffffff, rock:0x64748b, foes:['wolf', 'wisp'], foeColors:{ wolf:0x334155, wisp:0x93c5fd },
+      boss:{ model:'golem', name:'Frost Shadow', color:0x1e3a8a, hp:520, dmg:24, scale:2.7 }, hero:{ shirt:0x1d4ed8, cape:0xe2e8f0 },
+      ruin:0xbfdbfe, deco:['menorah', 'dreidel'], story:'For eight nights the lights must stay lit. Find the Silver Dreidels and drive the Frost Shadow away.' },
+    'christmas-peaks': { seed:269, name:'Candy Cane Peaks', shard:'Lost Present', shardColor:0xef4444,
+      sky:0xbfd8ee, dusk:0xfca5a5, night:0x0c1a2e, fogFar:150,
+      ground:[0xe2e8f0, 0xf8fafc, 0xdbe6f0, 0x94a3b8, 0xffffff], amp:13, rough:1.2, water:-4, waterColor:0x93c5fd,
+      trees:['snowpine', 'pine'], leaf:0x14532d, leaf2:0xffffff, rock:0x64748b, foes:['wolf', 'golem'], foeColors:{ golem:0xe2e8f0 },
+      boss:{ model:'golem', name:'Yeti King', color:0xf8fafc, hp:560, dmg:26, scale:2.9 }, hero:{ shirt:0xb91c1c, cape:0x15803d },
+      ruin:0xfecaca, deco:['present', 'snowman', 'candycane'], story:'The Yeti King grabbed the sleigh and scattered the presents over the mountains. Find the Lost Presents and save Christmas.' },
+    'kwanzaa-harvest': { seed:271, name:'Harvest of Unity', shard:'Unity Candle', shardColor:0x16a34a, fixedTod:0.46,
+      sky:0xfcd34d, dusk:0xea580c, night:0x14100a, fogFar:190,
+      ground:[0xd9b77a, 0x6b8f3a, 0x4f7a2c, 0x8b6b3a, 0xfef3c7], amp:8, rough:0.9, water:-3, waterColor:0x0e7490,
+      trees:['oak', 'palm'], leaf:0x15803d, leaf2:0x4d7c0f, rock:0x8b6b3a, foes:['goblin', 'wisp'], foeColors:{ goblin:0x7c2d12, wisp:0xdc2626 },
+      boss:{ model:'golem', name:'Storm Golem', color:0x1f2937, hp:500, dmg:24, scale:2.7 }, hero:{ shirt:0xb91c1c, cape:0x15803d },
+      ruin:0xd6d3d1, deco:['kinara', 'haybale'], story:'A Storm Golem blew out the seven candles of the harvest. Find the Unity Candles and bring the village back together.' },
   };
 
   /* ── NOISE ── */
@@ -5793,6 +6020,52 @@ const Game3D = (() => {
     for (let i = 0; i < 240; i++) { const x = (R() - 0.5) * 270 * WK, z = (R() - 0.5) * 270 * WK; if (!dryAt(x, z) || Math.hypot(x - camp.x, z - camp.z) < 10 || Math.hypot(x - ruinA.x, z - ruinA.z) < 18) continue; rocks.push({ x, z, s:0.5 + R() * 1.4, rot:R() * 6 }); }
     instanced(new T.DodecahedronGeometry(1, 0), M(W.rock), rocks, (s, d) => { d.position.set(s.x, heightAt(s.x, s.z) + 0.3 * s.s, s.z); d.scale.set(s.s * 1.2, s.s * 0.8, s.s); d.rotation.set(s.rot, s.rot * 2, 0); });
     rocks.forEach(r => addCol(r.x, r.z, r.s * 1.0));
+
+    /* 🎉 HOLIDAY DECO: themed props scattered over the holiday worlds (instanced, so they're cheap) */
+    if (W.deco) {
+      const SPH = r => new T.SphereGeometry(r, 12, 9), CYL = (a, b, h, n) => new T.CylinderGeometry(a, b, h, n || 8), BOX = (x, y, z) => box(x, y, z), CON = (r, h, n) => new T.ConeGeometry(r, h, n || 8);
+      const heartGeo = (() => { const s = new T.Shape(); s.moveTo(0, -0.5); s.bezierCurveTo(-0.6, -0.05, -0.6, 0.45, -0.28, 0.5); s.bezierCurveTo(-0.08, 0.53, 0, 0.35, 0, 0.28); s.bezierCurveTo(0, 0.35, 0.08, 0.53, 0.28, 0.5); s.bezierCurveTo(0.6, 0.45, 0.6, -0.05, 0, -0.5);
+        const g = new T.ExtrudeGeometry(s, { depth:0.18, bevelEnabled:true, bevelSize:0.05, bevelThickness:0.05, bevelSegments:2 }); g.center(); return g; })();
+      const FLAME = 0xfde047, CANDLES = (n, w, h, cols) => Array.from({ length:n }, (_, i) => { const x = (i - (n - 1) / 2) * w; return [[CYL(0.05, 0.05, h), cols ? cols[i] : 0xf8fafc, [x, 0.55 + h / 2, 0]], [SPH(0.07), FLAME, [x, 0.6 + h, 0], [1, 1.6, 1], 1.4]]; }).flat();
+      // parts: [geometry, colour ('pal' = one of the palette per prop), offset [x,y,z], scale [x,y,z], glow, rotation [x,y,z]]
+      const DECO = {
+        balloon:  { n:70, col:0, pal:[0xef4444, 0x3b82f6, 0xfacc15, 0xa855f7, 0x22c55e, 0xf472b6], parts:[[SPH(0.55), 'pal', [0, 3.2, 0], [1, 1.2, 1], 0.15], [CYL(0.015, 0.015, 2.6, 4), 0xe5e7eb, [0, 1.6, 0]]] },
+        firework: { n:60, col:0.4, pal:[0xef4444, 0x3b82f6, 0xf8fafc, 0xfacc15, 0xa855f7], parts:[[CYL(0.18, 0.18, 1.6), 'pal', [0, 0.8, 0]], [CON(0.22, 0.5), 0xfacc15, [0, 1.85, 0]], [CYL(0.02, 0.02, 1.2, 4), 0x92400e, [0.25, 0.6, 0], [1, 1, 1], 0, [0, 0, 0.15]]] },
+        lantern:  { n:70, col:0.3, parts:[[CYL(0.06, 0.08, 3, 6), 0x3f2a1d, [0, 1.5, 0]], [BOX(0.9, 0.06, 0.06), 0x3f2a1d, [0.4, 2.9, 0]], [SPH(0.42), 0xdc2626, [0.75, 2.35, 0], [1, 1.25, 1], 0.7], [CYL(0.22, 0.22, 0.1), 0xfacc15, [0.75, 2.85, 0]], [CYL(0.22, 0.22, 0.1), 0xfacc15, [0.75, 1.85, 0]]] },
+        heart:    { n:70, col:0, pal:[0xec4899, 0xf43f5e, 0xfda4af, 0xdb2777], parts:[[heartGeo, 'pal', [0, 1.6, 0], [1.5, 1.5, 1.5], 0.25], [CYL(0.03, 0.03, 1.1, 4), 0x4d7c0f, [0, 0.55, 0]]] },
+        clover:   { n:90, col:0, parts:[[SPH(0.32), 0x16a34a, [0.22, 0.5, 0], [1, 0.35, 1]], [SPH(0.32), 0x16a34a, [-0.12, 0.5, 0.2], [1, 0.35, 1]], [SPH(0.32), 0x16a34a, [-0.12, 0.5, -0.2], [1, 0.35, 1]], [CYL(0.03, 0.04, 0.5, 4), 0x166534, [0, 0.25, 0]]] },
+        potofgold:{ n:28, col:0.6, parts:[[CYL(0.55, 0.42, 0.7, 10), 0x111827, [0, 0.35, 0]], [CYL(0.58, 0.58, 0.08, 10), 0x111827, [0, 0.72, 0]], [SPH(0.5), 0xfacc15, [0, 0.75, 0], [1, 0.45, 1], 0.4]] },
+        egg:      { n:80, col:0, pal:[0xf9a8d4, 0xa5b4fc, 0xfde68a, 0x86efac, 0x7dd3fc, 0xfdba74, 0xc4b5fd], parts:[[SPH(0.38), 'pal', [0, 0.45, 0], [1, 1.35, 1]], [CYL(0.39, 0.39, 0.09, 12), 0xffffff, [0, 0.5, 0]]] },
+        flag:     { n:45, col:0.15, pal:[0xb91c1c, 0x1d4ed8, 0xf8fafc], parts:[[CYL(0.04, 0.05, 3, 6), 0xd1d5db, [0, 1.5, 0]], [BOX(1.2, 0.75, 0.04), 'pal', [0.62, 2.55, 0]], [SPH(0.08), 0xfacc15, [0, 3.05, 0]]] },
+        pumpkin:  { n:80, col:0.5, parts:[[SPH(0.6), 0xea580c, [0, 0.45, 0], [1.15, 0.8, 1.15], 0.25], [CYL(0.06, 0.08, 0.3, 5), 0x3f6212, [0, 0.98, 0]], [BOX(0.16, 0.14, 0.05), 0xfde047, [-0.2, 0.55, 0.66], [1, 1, 1], 1.1], [BOX(0.16, 0.14, 0.05), 0xfde047, [0.2, 0.55, 0.66], [1, 1, 1], 1.1], [BOX(0.4, 0.08, 0.05), 0xfde047, [0, 0.32, 0.66], [1, 1, 1], 1.1]] },
+        grave:    { n:45, col:0.4, parts:[[BOX(0.8, 1.1, 0.22), 0x6b7280, [0, 0.55, 0]], [CYL(0.4, 0.4, 0.22, 12, 1), 0x6b7280, [0, 1.1, 0], [1, 1, 1], 0, [Math.PI / 2, 0, 0]], [BOX(0.9, 0.08, 1.3), 0x3f3a2a, [0, 0.04, 0.5]]] },
+        diya:     { n:110, col:0, parts:[[CYL(0.28, 0.16, 0.2, 10), 0xb45309, [0, 0.1, 0]], [SPH(0.11), 0xfbbf24, [0, 0.32, 0], [1, 1.8, 1], 1.6]] },
+        haybale:  { n:45, col:0.8, parts:[[CYL(0.7, 0.7, 1.3, 12), 0xd4a54a, [0, 0.7, 0], [1, 1, 1], 0, [0, 0, Math.PI / 2]], [CYL(0.72, 0.72, 0.06, 12), 0x92400e, [0.3, 0.7, 0], [1, 1, 1], 0, [0, 0, Math.PI / 2]], [CYL(0.72, 0.72, 0.06, 12), 0x92400e, [-0.3, 0.7, 0], [1, 1, 1], 0, [0, 0, Math.PI / 2]]] },
+        menorah:  { n:24, col:0.5, parts:[[CYL(0.35, 0.45, 0.15), 0xcbd5e1, [0, 0.08, 0]], [CYL(0.05, 0.05, 0.4), 0xcbd5e1, [0, 0.35, 0]], [BOX(2, 0.06, 0.08), 0xcbd5e1, [0, 0.55, 0]], ...CANDLES(9, 0.24, 0.32, [0, 0, 0, 0, 0xfacc15, 0, 0, 0, 0].map(c => c || 0x93c5fd))] },
+        dreidel:  { n:45, col:0, pal:[0x1d4ed8, 0xcbd5e1, 0x3b82f6], parts:[[BOX(0.5, 0.5, 0.5), 'pal', [0, 0.65, 0], [1, 1, 1], 0.1], [CON(0.35, 0.35, 4), 'pal', [0, 0.23, 0], [1, 1, 1], 0, [Math.PI, Math.PI / 4, 0]], [CYL(0.05, 0.05, 0.3), 0xcbd5e1, [0, 1.05, 0]]] },
+        present:  { n:80, col:0.5, pal:[0xdc2626, 0x16a34a, 0x2563eb, 0xa855f7, 0xf8fafc], parts:[[BOX(0.9, 0.75, 0.9), 'pal', [0, 0.38, 0]], [BOX(0.94, 0.77, 0.16), 0xfacc15, [0, 0.38, 0]], [BOX(0.16, 0.77, 0.94), 0xfacc15, [0, 0.38, 0]], [SPH(0.16), 0xfacc15, [0, 0.82, 0], [1.4, 0.7, 1.4]]] },
+        snowman:  { n:30, col:0.6, parts:[[SPH(0.62), 0xf8fafc, [0, 0.55, 0]], [SPH(0.45), 0xf8fafc, [0, 1.4, 0]], [SPH(0.32), 0xf8fafc, [0, 2.05, 0]], [CON(0.06, 0.35, 6), 0xf97316, [0, 2.05, 0.4], [1, 1, 1], 0, [Math.PI / 2, 0, 0]], [CYL(0.24, 0.24, 0.35, 10), 0x111827, [0, 2.42, 0]], [CYL(0.38, 0.38, 0.04, 12), 0x111827, [0, 2.26, 0]], [CYL(0.46, 0.46, 0.12, 12), 0xdc2626, [0, 1.78, 0]]] },
+        candycane:{ n:40, col:0.15, parts:[[CYL(0.09, 0.09, 2.2), 0xf8fafc, [0, 1.1, 0]], [CYL(0.1, 0.1, 0.18), 0xdc2626, [0, 0.5, 0]], [CYL(0.1, 0.1, 0.18), 0xdc2626, [0, 1.0, 0]], [CYL(0.1, 0.1, 0.18), 0xdc2626, [0, 1.5, 0]], [new T.TorusGeometry(0.3, 0.09, 6, 12, Math.PI), 0xdc2626, [0.3, 2.2, 0]]] },
+        kinara:   { n:24, col:0.5, parts:[[BOX(1.9, 0.4, 0.4), 0x5b3a1e, [0, 0.2, 0]], [BOX(1.9, 0.12, 0.3), 0x3f2a1d, [0, 0.46, 0]], ...CANDLES(7, 0.27, 0.45, [0xdc2626, 0xdc2626, 0xdc2626, 0x111827, 0x16a34a, 0x16a34a, 0x16a34a])] },
+      };
+      W.deco.forEach((kind, ki) => {
+        const D = DECO[kind]; if (!D) return;
+        const spots = [], pick = () => D.pal ? D.pal[Math.floor(R() * D.pal.length)] : 0;
+        for (let i = 0; i < Math.round(D.n * (GR.low ? 0.5 : 1)); i++) {
+          const x = (R() - 0.5) * 260 * WK, z = (R() - 0.5) * 260 * WK;
+          if (!dryAt(x, z) || heightAt(x, z) > 12 || Math.hypot(x - camp.x, z - camp.z) < 9 || Math.hypot(x - ruinA.x, z - ruinA.z) < 16) continue;
+          spots.push({ x, z, s:0.85 + R() * 0.45, rot:R() * 6.28, c:pick() });
+        }
+        for (let i = 0; i < 4; i++) { const a = (i + ki * 0.5) / 4 * Math.PI * 2 + 0.4, x = camp.x + Math.cos(a) * (9 + ki * 2), z = camp.z + Math.sin(a) * (9 + ki * 2); if (dryAt(x, z)) spots.push({ x, z, s:1, rot:a + Math.PI, c:pick() }); }   // a few around camp
+        if (!spots.length) return;
+        for (const [geo, colr, off, sc = [1, 1, 1], glow = 0, rot = [0, 0, 0]] of D.parts) {
+          const pal = colr === 'pal', mat = new T.MeshStandardMaterial({ color:pal ? 0xffffff : colr, roughness:0.55, metalness:0.05, emissive:pal ? (glow ? 0x222222 : 0) : (glow ? colr : 0), emissiveIntensity:glow ? Math.max(glow, 0.0) : 0 });
+          const im = instanced(geo, mat, spots, (s, d) => { const c = Math.cos(s.rot), sn = Math.sin(s.rot); d.position.set(s.x + (off[0] * c + off[2] * sn) * s.s, heightAt(s.x, s.z) + off[1] * s.s, s.z + (-off[0] * sn + off[2] * c) * s.s); d.scale.set(sc[0] * s.s, sc[1] * s.s, sc[2] * s.s); d.rotation.set(rot[0], s.rot + rot[1], rot[2]); });
+          if (pal) { spots.forEach((s, i) => im.setColorAt(i, new T.Color(s.c))); if (im.instanceColor) im.instanceColor.needsUpdate = true; }
+        }
+        if (D.col) spots.forEach(s => addCol(s.x, s.z, D.col * s.s));
+      });
+    }
 
     /* camp: fire, tent, logs */
     const campG = new T.Group(); campG.position.set(camp.x, heightAt(camp.x, camp.z), camp.z); scene.add(campG);
@@ -10511,6 +10784,96 @@ async function bdDecide(id, decision) { const r = await act('boardDecide', { id,
 let spTab = 'new', tkOpen = {}, spGuest = false;
 const tkStatus = t => `<span class="tk-st ${t.status}">${t.status === 'open' ? 'WAITING' : t.status === 'answered' ? 'ANSWERED' : 'CLOSED'}</span>`;
 const tkCat = c => (S.ticketCats || {})[c] || c;
+/* ══════════════ 👕 SHOP ══════════════
+   Members ask for a shirt here. The GameVault / EthanH2905 accounts approve it in the mod panel (👕 Shirt Orders),
+   then the buyer gets a Pay button that opens the shop's payment link (e.g. Square checkout), which also collects the
+   shipping address. GameVault itself never sees card details or home addresses. */
+const SHOP_IMG = 'data:image/jpeg;base64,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';
+const SO_STATUS = { pending:['⏳', 'Waiting for review', '#fbbf24'], approved:['💳', 'Approved · ready to pay', '#4ade80'], paid:['💸', 'Paid · being made', '#38bdf8'], shipped:['📦', 'Shipped', '#a78bfa'], done:['🎉', 'Complete', '#4ade80'], declined:['❌', 'Declined', '#f87171'], cancelled:['🚫', 'Cancelled', '#94a3b8'], refunded:['↩️', 'Refunded', '#94a3b8'] };
+const soBadge = st => { const [ic, lb, c] = SO_STATUS[st] || ['•', st, '#94a3b8']; return `<span class="so-badge" style="color:${c};border-color:${c}55;background:${c}14">${ic} ${lb}</span>`; };
+const money = v => '$' + (+v || 0).toFixed(2);
+let shTab = 'buy', cfmKey = '', cfmAt = 0;
+// no pop-up dialogs on GameVault: press the button twice within 4 seconds to confirm
+function confirmBox(msg, k = msg) { const t = Date.now(); if (cfmKey === k && t - cfmAt < 4000) { cfmKey = ''; return true; } cfmKey = k; cfmAt = t; toast('❓', msg + ' Press again to confirm.', 'warn'); return false; }
+function openShop(tab) {
+  closeAll(true); rememberFocus();
+  shTab = tab || ((S.myOrders || []).some(o => o.status === 'approved') ? 'mine' : 'buy');
+  renderShop(); $('shopModal').classList.add('open'); $('scrim').classList.add('open');
+}
+function renderShopCount() { const c = $('shopCount'); if (!c) return; const n = (S.myOrders || []).filter(o => o.status === 'approved').length + (S.shopAdmin ? S.shopAdmin.orders.filter(o => o.status === 'pending').length : 0); c.hidden = !n; c.textContent = n; }
+function renderShop() {
+  const box = $('shBody'); if (!box || !S) return;
+  const sh = S.shop || { open:false, price:0, items:{} }, it = (sh.items || {}).polo, mine = S.myOrders || [];
+  const tabs = S.me ? `<div class="sp-tabs"><button class="sp-tab ${shTab === 'buy' ? 'on' : ''}" onclick="shTab='buy';renderShop()">🛍️ Shop</button><button class="sp-tab ${shTab === 'mine' ? 'on' : ''}" onclick="shTab='mine';renderShop()">📦 My orders${mine.length ? ` (${mine.length})` : ''}</button></div>` : '';
+  let body = '';
+  if (shTab === 'mine' && S.me) body = mine.length ? mine.map(o => `<div class="so-card">
+      <div class="so-top"><b>#${o.n} · ${esc((sh.items[o.item] || it || {}).name || 'Shirt')} (${esc(o.size)})</b>${soBadge(o.status)}</div>
+      <div class="so-sub">${money(o.total)} · ordered ${timeAgo(o.at)}${o.note ? ` · “${esc(o.note)}”` : ''}</div>
+      ${o.adminNote ? `<div class="so-note">💬 ${esc(o.adminNote)}</div>` : ''}
+      ${o.status === 'approved' && o.payLink ? `<a class="btn-primary btn-block so-pay" href="${esc(o.payLink)}" target="_blank" rel="noopener noreferrer">💳 Pay ${money(o.total)}</a><div class="sp-note">Opens the secure payment page in a new tab. Enter your shipping address there. Ask a parent or guardian before you pay. Order #${o.n} gets marked paid once the payment comes in.</div>` : ''}
+      ${['pending', 'approved'].includes(o.status) ? `<button class="btn-ghost so-cancel" onclick="shCancel('${o.id}')">Cancel order</button>` : ''}
+    </div>`).join('') : '<div class="mod-empty">No orders yet.</div>';
+  else body = `<div class="so-product">
+      <img src="${SHOP_IMG}" alt="GameVault polo, purple, with the GameVault logo on the front" class="so-img">
+      <div class="so-info"><div class="so-name">${esc(it ? it.name : 'GameVault Polo')}</div><div class="so-price">${money(sh.price)} <span>S–XL · ${money(+sh.price + (+sh.bigExtra || 0))} for 2XL–5XL</span></div>
+        <div class="so-desc">${esc(it ? it.desc : '')}</div>
+        ${sh.notice ? `<div class="so-note">📣 ${esc(sh.notice)}</div>` : ''}</div></div>
+      ${!sh.open ? '<div class="mod-empty">🔒 The shop is closed right now. Check back soon!</div>'
+      : !S.me ? `<button class="btn-primary btn-block" onclick="pendingAfterAuth=()=>openShop();openAuth('signin','Sign in to order a GameVault shirt.')">Sign in to order</button>`
+      : mine.some(o => !['declined', 'cancelled', 'refunded'].includes(o.status)) ? `<div class="mod-empty">👕 You’ve already got a shirt order. It’s one per person. <a href="#" onclick="shTab='mine';renderShop();return false">See my order →</a></div>`
+      : `<div class="sp-form">
+        <div class="sp-note">One shirt per person.</div>
+        <label for="shSize">Size</label><select class="select" id="shSize"><option value="">Pick a size…</option>${(it ? it.sizes : []).map(z => `<option value="${z}">${z} · ${money(+sh.price + (['2XL', '3XL', '4XL', '5XL'].includes(z) ? (+sh.bigExtra || 0) : 0))}</option>`).join('')}</select>
+        <label for="shNote">Anything we should know? <span style="font-weight:500;color:var(--muted)">(optional)</span></label><input class="input" id="shNote" maxlength="200" placeholder="e.g. it’s a gift">
+        <div class="sp-note">🔒 Don’t put your address or any personal details here. After your order is approved you’ll get a 🔔 notification and a <b>Pay</b> button. You enter payment and shipping on the secure payment page, never on GameVault. Ask a parent or guardian before you order.</div>
+        <button class="btn-primary btn-block" onclick="shOrder()">Request my shirt</button><div class="form-error" id="shErr" role="alert"></div></div>`}`;
+  const vals = {}; box.querySelectorAll('input,select').forEach(el => { if (el.id) vals[el.id] = el.value; });
+  box.innerHTML = tabs + body;
+  for (const [id, v] of Object.entries(vals)) if ($(id)) $(id).value = v;
+}
+async function shOrder() {
+  const r = await act('shirtOrder', { item:'polo', size:$('shSize').value, qty:1, note:$('shNote').value });
+  if (r && r.err) { $('shErr').textContent = r.err; return; }
+  toast('👕', r.msg || 'Order sent!'); $('shNote').value = ''; shTab = 'mine'; renderShop(); renderShopCount();
+}
+async function shCancel(id) { if (!confirmBox('Cancel this shirt order?', 'c' + id)) return; const r = await act('shirtCancel', { id }); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast('👕', r.msg); renderShop(); renderShopCount(); }
+/* mod panel: 👕 Shirt Orders (GameVault and EthanH2905 only) */
+let soFilter = 'pending';
+function viewShirts() {
+  const A = S.shopAdmin; if (!A) return '<div class="mod-empty">Only the GameVault and EthanH2905 accounts can see shirt orders.</div>';
+  const C = A.cfg, O = A.orders, cnt = st => O.filter(o => o.status === st).length;
+  const earned = O.filter(o => ['paid', 'shipped', 'done'].includes(o.status)).reduce((t, o) => t + (+o.total || 0), 0);
+  const stats = `<div class="mp-stats">${statBox(cnt('pending'), 'Waiting', '#fbbf24')}${statBox(cnt('approved'), 'Awaiting payment', '#4ade80')}${statBox(cnt('paid'), 'To make & ship', '#38bdf8')}${statBox(money(earned), 'Paid so far', '#a78bfa')}</div>`;
+  const settings = mpCard('Shop settings', `<div class="so-set">
+      <label class="so-tog"><input type="checkbox" ${C.open ? 'checked' : ''} onchange="soCfg({ open:this.checked })"> Shop open for orders</label>
+      <div class="so-row"><label style="flex:1">Price, S–XL ($)<input class="input" id="shPrice" type="number" min="1" max="500" step="0.01" value="${esc(String(C.price))}"></label>
+      <label style="flex:1">Extra for 2XL–5XL ($)<input class="input" id="shBig" type="number" min="0" max="100" step="0.01" value="${esc(String(C.bigExtra ?? 4.84))}"></label></div>
+      <div class="mp-note">Print site cost for one polo: $53.50 (S–XL), $58.34 (2XL–5XL). Charge at least that, or a little more to cover fees.</div>
+      <label>Payment link <span class="mp-note">(e.g. your Square or PayPal checkout link)</span><input class="input" id="shLink" maxlength="300" placeholder="https://square.link/u/…" value="${esc(C.payLink || '')}"></label>
+      <label>Shop notice <span class="mp-note">(optional, shown to buyers)</span><input class="input" id="shNotice" maxlength="200" placeholder="e.g. Orders ship in about 2 weeks" value="${esc(C.notice || '')}"></label>
+      <button class="btn-primary" onclick="soCfg({ price:$('shPrice').value, bigExtra:$('shBig').value, payLink:$('shLink').value, notice:$('shNotice').value })">Save settings</button>
+      <div class="mp-note">Buyers pay on the link you set. Make it a checkout link that asks for a shipping address, so you get the address straight from the payment and never through GameVault.</div></div>`);
+  const filters = [['pending', 'Waiting'], ['approved', 'Awaiting payment'], ['paid', 'Paid'], ['shipped', 'Shipped'], ['done', 'Done'], ['all', 'All']];
+  const list = O.filter(o => soFilter === 'all' || o.status === soFilter);
+  const row = o => { const act2 = (a, l, cls = 'btn-ghost') => `<button class="${cls}" onclick="soAct('${o.id}','${a}')">${l}</button>`;
+    return `<div class="so-card">
+      <div class="so-top"><b>#${o.n} · ${esc(o.user)}</b>${soBadge(o.status)}</div>
+      <div class="so-sub">GameVault Polo · size <b>${esc(o.size)}</b> · ${money(o.total)} · ${timeAgo(o.at)}</div>
+      ${o.note ? `<div class="so-note">📝 ${esc(o.note)}</div>` : ''}${o.adminNote ? `<div class="so-note">💬 ${esc(o.adminNote)}</div>` : ''}
+      ${['pending', 'approved', 'paid', 'shipped'].includes(o.status) ? `<input class="input" id="soNote_${o.id}" maxlength="300" placeholder="Note to the buyer (optional, e.g. tracking number)">` : ''}
+      ${o.status === 'pending' ? `<div class="so-row"><input class="input" id="soPrice_${o.id}" type="number" min="1" step="0.01" placeholder="Special price (default ${money(+C.price + (['2XL', '3XL', '4XL', '5XL'].includes(o.size) ? (+C.bigExtra || 0) : 0))})"><input class="input" id="soLink_${o.id}" maxlength="300" placeholder="Payment link (default: shop link)"></div>` : ''}
+      <div class="so-row">${o.status === 'pending' ? act2('approve', '✅ Approve', 'btn-primary') + act2('decline', '❌ Decline') : ''}${o.status === 'approved' ? act2('paid', '💸 Mark paid', 'btn-primary') + act2('decline', '❌ Decline') : ''}${o.status === 'paid' ? act2('shipped', '📦 Mark shipped', 'btn-primary') + act2('done', '🎉 Done') + act2('refunded', '↩️ Refunded') : ''}${o.status === 'shipped' ? act2('done', '🎉 Done', 'btn-primary') + act2('refunded', '↩️ Refunded') : ''}${act2('delete', '🗑️')}</div>
+      ${o.payLink ? `<div class="mp-note">Pay link: ${esc(o.payLink)}</div>` : ''}
+    </div>`; };
+  return stats + settings + mpCard('Orders', `<div class="so-filters">${filters.map(([k, l]) => `<button class="sp-tab ${soFilter === k ? 'on' : ''}" onclick="soFilter='${k}';renderMod()">${l}${k !== 'all' && cnt(k) ? ` (${cnt(k)})` : ''}</button>`).join('')}</div>${list.map(row).join('') || '<div class="mod-empty">No orders here.</div>'}`);
+}
+async function soCfg(a) { const r = await act('shopConfig', a); if (r && r.err) return toast('⚠️', r.err, 'warn'); toast('👕', r.msg); renderMod(); }
+async function soAct(id, action) {
+  if (action === 'delete' && !confirmBox('Delete this order for good?', 'd' + id)) return;
+  const v = x => ($(x + id) || {}).value || '';
+  const r = await act('shirtReview', { id, action, note:v('soNote_'), price:v('soPrice_'), payLink:v('soLink_') });
+  if (r && r.err) return toast('⚠️', r.err, 'warn'); toast(r.icon || '👕', r.msg); renderMod(); renderShopCount();
+}
 function openSupport(tab) {
   closeAll(true); rememberFocus();
   spGuest = !S.me; spTab = tab || (S.me && (S.tickets || []).some(t => t.status !== 'closed') ? 'mine' : 'new');
