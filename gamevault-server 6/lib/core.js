@@ -159,7 +159,7 @@
     const SHOP_ADMINS = ['gamevault', 'ethanh2905'];
     const SHOP_ITEMS = { polo:{ name:'GameVault Polo', desc:'Purple Gildan 8800 DryBlend sport shirt. Big GameVault logo on the front, GAME VAULT across the back and the logo on both sleeves.', sizes:['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL'] } };
     const isShopAdmin = w => !!(w && w.acct && SHOP_ADMINS.includes(key(w.acct.name)));
-    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; if (C.payLinkBig === undefined) C.payLinkBig = 'https://square.link/u/r5urKnmd'; return C; };   // GameVault Polo (2XL–5XL) Square checkout
+    const shopCfg = db => { const C = db.shop || (db.shop = { open:true, price:53.5, bigExtra:4.84, payLink:'', notice:'' }); if (C.bigExtra === undefined) C.bigExtra = 4.84; if (!C.v) { if (!C.payLink) C.payLink = 'https://square.link/u/pyLxLeO0'; if (!C.payLinkBig) C.payLinkBig = 'https://square.link/u/r5urKnmd'; C.v = 2; } return C; };   // GameVault Polo Square checkouts: S–XL and 2XL–5XL
     const BIG_SIZES = ['2XL', '3XL', '4XL', '5XL'];
     const linkFor = (C, size) => (BIG_SIZES.includes(size) && C.payLinkBig) || C.payLink || '';   // 2XL and up can have their own checkout link
     const badPayLink = l => !/^https:\/\/\S+$/i.test(l) ? 'must start with https://' : /squareup\.com\/(dashboard|login)|\/dashboard\//i.test(l) ? 'is a Square dashboard page that only you can open. Use the item’s checkout link instead (Square → Payment links, it looks like https://square.link/u/…)' : '';
@@ -1724,11 +1724,13 @@
         const O = db.shirtOrders || (db.shirtOrders = []);
         if (O.filter(o => key(o.user) === key(w.acct.name) && ['pending', 'approved'].includes(o.status)).length >= 3) return E('You have 3 orders waiting to be approved or paid. Pay for or cancel one before ordering again.');
         const n = (db.shirtSeq = (db.shirtSeq || 0) + 1), at = now();
-        const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:'pending', at, upd:at, history:[{ s:'pending', by:w.acct.name, at }] };
+        // no review step: the order is ready to pay straight away, using the checkout link for its size
+        const link = linkFor(C, size), ready = !!link && !badPayLink(link);
+        const o = { id:uid(), n, user:w.acct.name, item:it, size, qty, note, price:sizePrice(C, size), total:sizePrice(C, size), status:ready ? 'approved' : 'pending', payLink:ready ? link : '', at, upd:at, history:[{ s:ready ? 'approved' : 'pending', by:w.acct.name, at }] };
         O.unshift(o); if (O.length > 500) O.splice(500);
-        SHOP_ADMINS.forEach(k => { if (db.accounts[k]) notify(db, k, '👕', `New shirt order #${n} from ${w.acct.name}: ${qty} × ${I.name} (${size}).`); });
-        log(db, w, '👕', `Shirt order <strong>#${n}</strong>: ${qty} × ${esc(I.name)} (${esc(size)})`, 'system');
-        return OK(`Order #${n} sent! You’ll get a 🔔 notification when it’s approved and ready to pay.`, { icon:'👕', data:{ id:o.id, n } });
+        SHOP_ADMINS.forEach(k => { if (db.accounts[k]) notify(db, k, '👕', `New shirt order #${n} from ${w.acct.name}: ${I.name} (${size}), $${o.total.toFixed(2)}. ${ready ? 'Waiting for payment.' : 'No payment link for this size yet: add one in Shop settings.'}`); });
+        log(db, w, '👕', `Shirt order <strong>#${n}</strong>: ${esc(I.name)} (${esc(size)})`, 'system');
+        return OK(ready ? `Order #${n} is ready! Press 💳 Pay to finish on the secure payment page.` : `Order #${n} sent! The payment link for size ${size} isn’t set up yet. You’ll get a 🔔 notification when you can pay.`, { icon:'👕', data:{ id:o.id, n } });
       },
       shirtCancel(db, actor, { id }) {
         const w = who(db, actor), o = (db.shirtOrders || []).find(x => x.id === id); if (!o) return E('That order no longer exists.');
