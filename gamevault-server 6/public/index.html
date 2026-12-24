@@ -544,6 +544,35 @@
 .so-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.so-row .input{flex:1;min-width:140px}.so-set{display:grid;gap:8px}.so-set label{display:grid;gap:4px;font-size:13px;font-weight:600}.so-set .so-tog{display:flex;gap:8px;align-items:center}
 .so-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
 @media (max-width:520px){.so-product{flex-direction:column;align-items:center}.so-img{width:200px}}
+
+/* ══════════ 🎄 CHRISTMAS THEME (Dec 1 – Jan 6, can be switched off with ❄️) ══════════ */
+body.xmas nav { border-bottom:none; box-shadow:0 1px 0 rgba(220,38,38,.35); }
+body.xmas nav::after { content:''; position:absolute; left:0; right:0; bottom:-9px; height:14px; pointer-events:none;
+  background:
+    radial-gradient(circle at 50% 70%, #ef4444 0 3.5px, transparent 4.5px) 0 0/48px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #22c55e 0 3.5px, transparent 4.5px) 12px 0/48px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #facc15 0 3.5px, transparent 4.5px) 24px 0/48px 14px repeat-x,
+    radial-gradient(circle at 50% 70%, #38bdf8 0 3.5px, transparent 4.5px) 36px 0/48px 14px repeat-x;
+  filter:drop-shadow(0 0 4px rgba(250,204,21,.55)); animation:xmasTwinkle 1.6s steps(2) infinite; }
+body.xmas nav::before { content:''; position:absolute; left:0; right:0; bottom:-3px; height:6px; pointer-events:none;
+  background:radial-gradient(ellipse at 50% 0, transparent 9px, rgba(20,83,45,.9) 10px, transparent 11px) 0 0/48px 8px repeat-x; }
+@keyframes xmasTwinkle { 0% { filter:drop-shadow(0 0 4px rgba(250,204,21,.6)) brightness(1.15); } 100% { filter:drop-shadow(0 0 1px rgba(250,204,21,.2)) brightness(.75); } }
+body.xmas .logo .gv-logo { position:relative; }
+body.xmas .logo .gv-logo::after { content:'🎅'; position:absolute; font-size:15px; top:-11px; right:-8px; transform:rotate(18deg); }
+body.xmas .logo .wm b { color:#ef4444; }
+#xmasSnow { position:fixed; inset:0; pointer-events:none; z-index:99; }
+.xmas-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:16px 0 4px; padding:12px 16px; border-radius:14px; position:relative; overflow:hidden;
+  background:linear-gradient(110deg, #7f1d1d, #b91c1c 40%, #14532d 75%, #166534); border:1px solid rgba(255,255,255,.12); box-shadow:0 6px 24px rgba(185,28,28,.25); }
+.xmas-bar::before { content:''; position:absolute; inset:0; background:radial-gradient(circle, rgba(255,255,255,.18) 1px, transparent 1.5px) 0 0/22px 22px; opacity:.5; pointer-events:none; }
+.xmas-bar .xb-emoji { font-size:30px; }
+.xmas-bar .xb-text { flex:1; min-width:200px; position:relative; }
+.xmas-bar .xb-text b { display:block; font-family:var(--head); font-size:18px; color:#fff; }
+.xmas-bar .xb-text span { font-size:13px; color:#fde68a; }
+.xmas-bar button { position:relative; }
+.xmas-bar .xb-play { background:#fff; color:#b91c1c; border:none; border-radius:999px; padding:8px 16px; font-weight:800; cursor:pointer; }
+.xmas-bar .xb-close { background:rgba(0,0,0,.25); color:#fff; border:none; border-radius:50%; width:28px; height:28px; cursor:pointer; }
+#xmasToggle { font-size:16px; }
+body.xmas .btn-primary { background-image:linear-gradient(135deg, rgba(220,38,38,.0), rgba(220,38,38,.18)); }
 </style>
 <style>
   /* ══ MODERATION SYSTEM ══ */
@@ -1282,6 +1311,7 @@
   <div class="nav-actions">
     <span class="conn-pill" id="connPill"><i></i>Connecting…</span>
     <button class="icon-nav" id="helpNav" onclick="openSupport()" aria-label="Help &amp; support" title="Help &amp; support">🎫</button>
+    <button class="icon-nav" id="xmasToggle" onclick="xmasToggle()" aria-label="Christmas theme on or off" title="Christmas theme" hidden>❄️</button>
     <button class="icon-nav" id="shopNav" onclick="openShop()" aria-label="Shop" title="GameVault Shop">👕<span class="count-pill" id="shopCount" hidden>0</span></button>
     <button class="icon-nav" id="sfxBtn" onclick="sfxSet('on', !sfxCfg().on)" aria-label="Sounds" title="Sounds on (click to mute)">🔊</button><div class="bell-wrap" id="bellArea" hidden><button class="icon-nav" onclick="toggleBell()" aria-label="Notifications" title="Notifications">🔔<span class="count-pill" id="bellCount">0</span></button><div class="bell-menu" id="bellMenu"></div></div>
     <button class="icon-nav" onclick="openDrawer('wishlist')" aria-label="Wishlist" title="Wishlist">♡<span class="count-pill" id="wishCount">0</span></button>
@@ -1306,6 +1336,12 @@
 
 <main>
   <div id="homeSections">
+    <div class="xmas-bar" id="xmasBar" hidden role="note">
+      <span class="xb-emoji" aria-hidden="true">🎄</span>
+      <div class="xb-text"><b>Merry Christmas from GameVault!</b><span>Find the Lost Presents and stop the Yeti King in Candy Cane Peaks. 🎁</span></div>
+      <button class="xb-play" onclick="openGame('christmas-peaks')">🎅 Play now</button>
+      <button class="xb-close" onclick="xmasHideBar()" aria-label="Hide the Christmas banner">✕</button>
+    </div>
     <div class="ann-bar" id="annBar" hidden></div>
     <div class="online-strip" id="onlineStrip" hidden></div>
     <section class="hub" id="hub" aria-label="Your hub">
@@ -4043,6 +4079,7 @@ function renderHome() {
 
 /* ── HERO ── */
 const featured = GAMES.filter(g => g.featured);
+{ const d = new Date(); if (d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6)) { const i = featured.findIndex(g => g.id === 'christmas-peaks'); if (i > 0) featured.unshift(featured.splice(i, 1)[0]); } }   // 🎄 Christmas game first in the season
 let heroIdx = 0, heroTimer = null;
 function renderHero() {
   $('slides').innerHTML = featured.map((g, i) => {
@@ -10789,6 +10826,48 @@ async function bdDecide(id, decision) { const r = await act('boardDecide', { id,
 let spTab = 'new', tkOpen = {}, spGuest = false;
 const tkStatus = t => `<span class="tk-st ${t.status}">${t.status === 'open' ? 'WAITING' : t.status === 'answered' ? 'ANSWERED' : 'CLOSED'}</span>`;
 const tkCat = c => (S.ticketCats || {})[c] || c;
+/* ══════════ 🎄 CHRISTMAS THEME ══════════
+   On by itself from Dec 1 to Jan 6. The ❄️ button turns it off or on for this browser.
+   Snow pauses while a 3D game is open, in background tabs, and for people who prefer less motion. */
+const XMAS = (() => {
+  const d = new Date(), m = d.getMonth(), day = d.getDate(), season = m === 11 || (m === 0 && day <= 6);
+  const get = k => { try { return localStorage.getItem(k); } catch (_) { return null; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch (_) {} };
+  const yr = m === 0 ? d.getFullYear() - 1 : d.getFullYear();   // one Christmas season = Dec of year + early Jan
+  return { season, on:season && get('gvXmasOff') !== String(yr), barHidden:get('gvXmasBar') === String(yr), yr, put };
+})();
+let xmasSnowRAF = 0;
+function xmasApply() {
+  document.body.classList.toggle('xmas', XMAS.on);
+  const t = $('xmasToggle'); if (t) { t.hidden = !XMAS.season; t.style.opacity = XMAS.on ? 1 : .5; t.title = XMAS.on ? 'Turn off the Christmas theme' : 'Turn on the Christmas theme'; }
+  const bar = $('xmasBar'); if (bar) bar.hidden = !(XMAS.on && !XMAS.barHidden);
+  XMAS.on ? xmasSnowStart() : xmasSnowStop();
+}
+function xmasToggle() { XMAS.on = !XMAS.on; XMAS.put('gvXmasOff', XMAS.on ? '' : String(XMAS.yr)); xmasApply(); toast(XMAS.on ? '🎄' : '❄️', XMAS.on ? 'Christmas theme on. Merry Christmas!' : 'Christmas theme off.'); }
+function xmasHideBar() { XMAS.barHidden = true; XMAS.put('gvXmasBar', String(XMAS.yr)); xmasApply(); }
+function xmasSnowStop() { cancelAnimationFrame(xmasSnowRAF); xmasSnowRAF = 0; const c = $('xmasSnow'); if (c) c.remove(); }
+function xmasSnowStart() {
+  if ($('xmasSnow') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const c = document.createElement('canvas'); c.id = 'xmasSnow'; c.setAttribute('aria-hidden', 'true'); document.body.appendChild(c);
+  const g = c.getContext('2d'); let W = 0, H = 0, flakes = [], last = 0;
+  const size = () => { const r = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight; c.width = W * r; c.height = H * r; c.style.width = W + 'px'; c.style.height = H + 'px'; g.setTransform(r, 0, 0, r, 0, 0);
+    const n = Math.round(Math.min(110, W * H / 14000)); while (flakes.length < n) flakes.push(mk(true)); flakes.length = n; };
+  const mk = any => ({ x:Math.random() * W, y:any ? Math.random() * H : -6, r:.8 + Math.random() * 2.4, v:.25 + Math.random() * .7, w:Math.random() * 6.28, a:.45 + Math.random() * .5 });
+  addEventListener('resize', size); size();
+  const step = t => {
+    xmasSnowRAF = requestAnimationFrame(step);
+    if (document.hidden || (typeof Game3D !== 'undefined' && Game3D.running)) { if (c.style.display !== 'none') c.style.display = 'none'; return; }
+    if (c.style.display === 'none') c.style.display = '';
+    const dt = Math.min(50, t - (last || t)); last = t; g.clearRect(0, 0, W, H);
+    for (const f of flakes) {
+      f.w += dt * .0012; f.y += f.v * dt * .06 * (1 + f.r * .25); f.x += Math.sin(f.w) * .35;
+      if (f.y > H + 6 || f.x < -10 || f.x > W + 10) Object.assign(f, mk(false));
+      g.globalAlpha = f.a; g.fillStyle = '#fff'; g.beginPath(); g.arc(f.x, f.y, f.r, 0, 6.283); g.fill();
+    }
+    g.globalAlpha = 1;
+  };
+  xmasSnowRAF = requestAnimationFrame(step);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', xmasApply); else xmasApply();
 /* ══════════════ 👕 SHOP ══════════════
    Members ask for a shirt here. The GameVault / EthanH2905 accounts approve it in the mod panel (👕 Shirt Orders),
    then the buyer gets a Pay button that opens the shop's payment link (e.g. Square checkout), which also collects the
